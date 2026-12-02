@@ -1,0 +1,163 @@
+import { NextRequest, NextResponse } from 'next/server'
+import {
+  battlecardCoachFallback,
+  briefFallback,
+  debriefFallback,
+  drawdownFallback,
+  knowledgeFallback,
+  SAMPLE_TRANSCRIPTS,
+  translateFallback,
+} from '@/data/cached-ai-fallbacks'
+import { getEnrichedClient } from '@/lib/enrich-client'
+import { getSupabaseAdmin } from '@/lib/supabase'
+import type { Battlecard, EnrichedClient } from '@/lib/types'
+import { generateStructuredJson, LITE_MODEL, PRIMARY_MODEL } from '@/lib/vertex'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const ACTIONS = ['brief', 'drawdown', 'translate', 'debrief', 'knowledge', 'battlecard-coach'] as const
+
+function verifiedPayload(client: EnrichedClient) {
+  return {
+    client: {
+      full_name: client.full_name,
+      age: client.age,
+      risk_profile: client.risk_profile,
+      cohort: client.cohort_label,
+      occupation: client.occupation,
+      digital_intent_score: client.digital_intent_score,
+      lapse_risk_flag: client.lapse_risk_flag,
+      days_since_last_contact: client.days_since_last_contact,
+    },
+    verifiedMetrics: client.health,
+    tax: client.tax,
+    drawdown: client.drawdown,
+    holdings: client.holdings.map((holding) => ({
+      product_name: holding.product_name,
+      category: holding.category,
+      market_value_hkd: holding.market_value_hkd,
+      cost_basis_hkd: holding.cost_basis_hkd,
+      asset_class: holding.asset_class,
+      annual_fee_pct: holding.annual_fee_pct,
+      maturity_date: holding.maturity_date,
+    })),
+    policies: client.policies,
+    goals: client.goals,
+    latestCrm: client.crm_notes[0]?.summary || null,
+  }
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ action: string }> }) {
+  const { action } = await context.params
+  if (!ACTIONS.includes(action as (typeof ACTIONS)[number])) {
+    return NextResponse.json({ error: 'Unknown AI action' }, { status: 404 })
+  }
+  if (action === 'battlecard-coach' && req.headers.get('x-demo-surface') !== 'advisor') {
+    return NextResponse.json(
+      { error: 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.' },
+      { status: 403 },
+    )
+  }
+  try {
+    const body = await req.json()
+    const fallbackMode = Boolean(body.fallbackMode)
+    const client = body.clientId ? await getEnrichedClient(String(body.clientId)) : null
+    if (body.clientId && !client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+    if (!client) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const facts = JSON.stringify(verifiedPayload(client))
+
+    if (action === 'brief') {
+      const result = await generateStructuredJson({
+        model: PRIMARY_MODEL,
+        systemInstruction: 'You are a senior Hong Kong Wealth & Insurance Advisory Copilot for a Manulife advisor preparing for a face-to-face or telephone meeting. You receive verified JSON of non-banking holdings, MPF, VHIS/CI policies, deterministic health score, and CRM/digital signals. NEVER invent or recalculate numbers—cite only provided figures. Return strict JSON: { "whatChanged": string[], "topOpportunities": string[], "riskAndLossSensitivity": string, "recommendedOpeningQuestion": string, "complianceFlags": string[] }.',
+        userPrompt: facts,
+        fallbackData: briefFallback(client),
+        fallbackMode,
+      })
+      return NextResponse.json(result)
+    }
+
+    if (action === 'drawdown') {
+      const result = await generateStructuredJson({
+        model: PRIMARY_MODEL,
+        systemInstruction: 'You are a behavioral finance coach helping a Hong Kong advisor conduct a difficult F2F conversation with an underwater client. Using verified P&L and deterministic 3-Path JSON, return strict JSON: { "empathyOpener": string, "behavioralAnchor": string, "pathComparisonNarrative": string, "deEscalationTips": string[] }. Never blame the client or use clichés like "just stay the course."',
+        userPrompt: facts,
+        fallbackData: drawdownFallback(client, client.drawdown),
+        fallbackMode,
+      })
+      return NextResponse.json(result)
+    }
+
+    if (action === 'translate') {
+      const result = await generateStructuredJson({
+        model: PRIMARY_MODEL,
+        systemInstruction: 'You are an investment specialist coaching a Hong Kong insurance agent strong on protection but less experienced pitching investment products. Translate the provided product and client JSON into strict JSON: { "oneSentenceEngine": string, "realisticDownside": string, "everydayAnalogy": string, "vsTimeDepositComparison": string, "top3Objections": [{ "objection": string, "compliantResponse": string }] }. Avoid jargon; never imply guaranteed returns on non-guaranteed funds.',
+        userPrompt: facts,
+        fallbackData: translateFallback(client, client.tax),
+        fallbackMode,
+      })
+      return NextResponse.json(result)
+    }
+
+    if (action === 'debrief') {
+      const preset = SAMPLE_TRANSCRIPTS.find((item) => item.id === body.transcriptId)
+      const transcript = String(body.transcript || preset?.text || '')
+      if (!transcript) return NextResponse.json({ error: 'A transcript is required' }, { status: 400 })
+      const result = await generateStructuredJson({
+        model: PRIMARY_MODEL,
+        systemInstruction: 'You are a Hong Kong financial advisory compliance assistant. From the provided F2F/phone transcript and client JSON, return strict JSON: { "crmSummary": string, "updatedGoalsOrLifeEvents": string[], "suitabilityAuditTrail": { "clientObjective": string, "riskAlignment": string, "alternativesConsidered": string, "advisorAccountabilityNote": string }, "clientFollowUpEmailEn": string, "clientFollowUpSummaryZhHK": string }. State clearly that no execution occurs without explicit client approval.',
+        userPrompt: JSON.stringify({ transcript, facts: verifiedPayload(client) }),
+        fallbackData: debriefFallback(client, transcript),
+        fallbackMode,
+      })
+      if (!fallbackMode && result.mode === 'live_vertex_ai') {
+        const supabase = getSupabaseAdmin()
+        await supabase.from('crm_notes').insert({
+          client_id: client.id,
+          channel: preset?.channel || 'Face-to-Face',
+          summary: result.data.crmSummary,
+          suitability_audit_log: result.data.suitabilityAuditTrail,
+        })
+      }
+      return NextResponse.json({ ...result, transcript })
+    }
+
+    if (action === 'knowledge') {
+      if (body.escalate) {
+        const supabase = getSupabaseAdmin()
+        await supabase.from('crm_notes').insert({
+          client_id: client.id,
+          channel: 'Digital Signal',
+          summary: 'Client requested an F2F or phone call from the knowledge guide.',
+        })
+        return NextResponse.json({ mode: 'fallback', data: { answer: 'Your advisor has been asked to call. Nothing will be executed from this chat.', citations: [], escalation: 'Requested' } })
+      }
+      const question = String(body.question || '')
+      const result = await generateStructuredJson({
+        model: PRIMARY_MODEL,
+        systemInstruction: 'You are a grounded Hong Kong wealth education assistant. Answer only from the verified client JSON and general public rules for VHIS and diversification. Return strict JSON: { "answer": string, "citations": string[], "escalation": string }. Never tell the client to buy.',
+        userPrompt: JSON.stringify({ question, facts: verifiedPayload(client) }),
+        fallbackData: knowledgeFallback(question, client),
+        fallbackMode,
+      })
+      return NextResponse.json(result)
+    }
+
+    const supabase = getSupabaseAdmin()
+    const { data: cards } = await supabase.from('competitor_battlecards').select('*').eq('is_active', true)
+    const card = ((cards || []) as Battlecard[]).find((item) => item.id === body.battlecardId) || ((cards || []) as Battlecard[])[0]
+    const guardrail = card?.compliance_guardrail || 'Do not invent competitor pricing or clauses.'
+    const result = await generateStructuredJson({
+      model: LITE_MODEL,
+      systemInstruction: 'You are an internal Manulife HK sales-enablement coach. Adapt the provided compliance-approved Battlecard JSON to the active client\'s verified figures. NEVER invent competitor pricing or clauses. Obey compliance_guardrail strictly. Return strict JSON: { "openingReframe": string, "clientSpecificProofPoint": string, "twoDiagnosticQuestions": [string, string], "complianceReminder": string }.',
+      userPrompt: JSON.stringify({ battlecard: card, facts: verifiedPayload(client) }),
+      fallbackData: battlecardCoachFallback(client, guardrail),
+      fallbackMode,
+    })
+    return NextResponse.json(result)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'AI request failed'
+    return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
+  }
+}

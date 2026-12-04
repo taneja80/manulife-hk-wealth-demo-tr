@@ -71,17 +71,19 @@ export interface HolisticFinancialSummary {
 }
 
 export function inferHoldingPillar(h: HoldingRow): 'ilp' | 'mpf' | 'investment' | 'life' {
-  if (h.pillar === 'ilp' || h.pillar === 'mpf' || h.pillar === 'investment' || h.pillar === 'life') {
-    return h.pillar;
-  }
+  // Category is authoritative for well-known product lines (avoids bad backfills
+  // that stamped MPF rows with pillar='investment').
   if (h.category === 'ILAS') return 'ilp';
   if (h.category === 'MPF') return 'mpf';
   if (h.category === 'Endowment') return 'life';
+  if (h.pillar === 'ilp' || h.pillar === 'mpf' || h.pillar === 'investment' || h.pillar === 'life') {
+    return h.pillar;
+  }
   return 'investment';
 }
 
 export function inferPolicyPillar(p: PolicyRow): 'life' | 'health' {
-  if (p.pillar === 'health' || p.policy_type === 'VHIS') return 'health';
+  if (p.policy_type === 'VHIS' || p.pillar === 'health') return 'health';
   return 'life';
 }
 

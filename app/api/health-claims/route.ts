@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { appendCaseTimeline } from '@/lib/case-timeline'
 import { demoSurface } from '@/lib/demo-surface'
 import { advisorHealthClaimSummary } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -13,6 +14,11 @@ function apiError(error: unknown, fallback: string) {
 
 function summaryResponse(rows: Array<{ status: string; allow_status_flag_for_advisor: boolean }>) {
   return NextResponse.json(advisorHealthClaimSummary(rows))
+}
+
+function generateClaimRef() {
+  const suffix = String(Math.floor(10000 + Math.random() * 90000))
+  return `CLM-2026-${suffix}`
 }
 
 export async function GET(req: NextRequest) {
@@ -44,15 +50,27 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (demoSurface(req) !== 'client') {
+      return NextResponse.json(
+        { error: 'Private health claims can only be submitted from the client surface' },
+        { status: 403 },
+      )
+    }
+
     const body = await req.json() as Record<string, unknown>
     const clientId = String(body.clientId || body.client_id || '')
-    const claimRef = String(body.claim_ref || body.claimRef || '')
     const diagnosis = String(body.diagnosis_or_treatment_private || '')
     const provider = String(body.provider_name || '')
     const amount = Number(body.amount_hkd)
-    if (!clientId || !claimRef || !diagnosis || !provider || !Number.isFinite(amount)) {
-      return NextResponse.json({ error: 'client_id, claim_ref, diagnosis_or_treatment_private, provider_name, and amount_hkd are required' }, { status: 400 })
+    if (!clientId || !diagnosis || !provider || !Number.isFinite(amount)) {
+      return NextResponse.json(
+        { error: 'client_id, diagnosis_or_treatment_private, provider_name, and amount_hkd are required' },
+        { status: 400 },
+      )
     }
+
+    const claimRef = String(body.claim_ref || body.claimRef || '').trim() || generateClaimRef()
+    const allowStatusFlag = body.allow_status_flag_for_advisor !== false
     const supabase = getSupabaseAdmin()
     const row = {
       client_id: clientId,
@@ -61,21 +79,35 @@ export async function POST(req: NextRequest) {
       provider_name: provider,
       amount_hkd: amount,
       status: String(body.status || 'In Review'),
-      allow_status_flag_for_advisor: body.allow_status_flag_for_advisor !== false,
+      allow_status_flag_for_advisor: allowStatusFlag,
       is_seed_data: false,
       submitted_at: new Date().toISOString(),
     }
     const { data, error } = await supabase.from('health_claims').insert(row).select('*').single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    if (demoSurface(req) !== 'client') {
-      const { data: flags, error: flagError } = await supabase
-        .from('health_claims')
-        .select('status, allow_status_flag_for_advisor')
+
+    if (allowStatusFlag) {
+      const { data: caseRows } = await supabase
+        .from('cases')
+        .select('id')
         .eq('client_id', clientId)
-        .eq('allow_status_flag_for_advisor', true)
-      if (flagError) return NextResponse.json({ error: flagError.message }, { status: 500 })
-      return summaryResponse(flags || [])
+        .order('updated_at', { ascending: false })
+        .limit(1)
+      const caseId = (caseRows || [])[0]?.id as string | undefined
+      await appendCaseTimeline({
+        case_id: caseId,
+        client_id: clientId,
+        pillar: 'health',
+        actor_role: 'Client',
+        event_type: 'health_service_request_open',
+        title: 'Health service request open (details private to client)',
+        status_badge: 'Private',
+        source_system: 'LifeCo Health & Claims',
+        next_actor: 'LifeCo Health',
+        payload: { claim_ref: claimRef, status_flag_only: true },
+      })
     }
+
     return NextResponse.json({ claim: data }, { status: 201 })
   } catch (error) {
     return apiError(error, 'Unable to record health claim')

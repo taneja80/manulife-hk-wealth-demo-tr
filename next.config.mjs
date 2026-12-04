@@ -7,6 +7,8 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // Allow both localhost and 127.0.0.1 for Cloud Agent browser tooling
+  allowedDevOrigins: ['127.0.0.1', 'localhost'],
   async headers() {
     return [{ source: '/:path*', headers: [
       { key: 'X-Content-Type-Options', value: 'nosniff' },

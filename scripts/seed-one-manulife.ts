@@ -91,7 +91,18 @@ async function seedOneManulife() {
     .upsert(KELVIN_INITIAL_TIMELINE, { onConflict: 'id' });
   if (tlErr) throw tlErr;
 
-  console.log('3. Backfilling default Cases & Consents for all 16 clients...');
+  console.log('3. Backfilling holding pillars from category (MPF/ILAS/Endowment)...');
+  await supabase.from('holdings').update({ pillar: 'mpf', source_system: 'HK Retirement / eMPF' }).eq('category', 'MPF');
+  await supabase.from('holdings').update({ pillar: 'ilp', source_system: 'LifeCo ILAS Policy Admin' }).eq('category', 'ILAS');
+  await supabase.from('holdings').update({ pillar: 'life', source_system: 'LifeCo Policy Admin' }).eq('category', 'Endowment');
+  await supabase
+    .from('holdings')
+    .update({ pillar: 'investment', source_system: 'GWAM iFUNDS / InvestChoice' })
+    .not('category', 'in', '(MPF,ILAS,Endowment)')
+    .is('pillar', null);
+  await supabase.from('policies').update({ pillar: 'health', source_system: 'LifeCo Health & Claims' }).eq('policy_type', 'VHIS');
+
+  console.log('4. Backfilling default Cases & Consents for all 16 clients...');
   const { data: allClients, error: allErr } = await supabase
     .from('clients')
     .select('id, full_name, days_since_last_contact')

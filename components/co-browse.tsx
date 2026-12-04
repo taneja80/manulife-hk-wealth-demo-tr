@@ -3,22 +3,45 @@
 import Link from 'next/link'
 import { useEffect } from 'react'
 import { ArrowLeft, BadgeCheck, HeartPulse, Landmark, ShieldCheck, TrendingUp } from 'lucide-react'
-import { selectPersona, useDemoState } from '@/lib/demo-state'
+import { refreshClients, selectPersona, useDemoState, useOneManulifeSync } from '@/lib/demo-state'
 import { hkd, hkdMillions } from '@/lib/format'
 import type { EnrichedClient } from '@/lib/types'
 import { FinancialChart } from './financial-chart'
 import { ManulifeLogo } from './manulife-logo'
+import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
+import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 
 export function CoBrowse({ id }: { id: string }) {
   const demo = useDemoState()
   const person = demo.clients.find((client) => client.id === id || client.slug === id)
+  useOneManulifeSync('co_browse')
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   if (!demo.loaded) return <main className="cobrowse"><p className="empty-state">Loading the presentation…</p></main>
   if (!person) return <main className="cobrowse"><p className="empty-state">{demo.error || 'This client is not on the book.'}</p></main>
   const end = person.drawdown.projections[person.drawdown.projections.length - 1]
   const series = person.drawdown.projections.map((point) => ({ year: String(point.year), stay: point.pathA_HoldRebalance / 1_000_000, rebalance: point.pathB_PivotIncomeTotalWealth / 1_000_000, protect: point.pathC_PhasedDcaExit / 1_000_000 }))
+  const holistic = person.computed?.holisticSummary
+  const consents = person.consents || []
+  const hasOpenHealthRequest = Boolean(person.hasOpenHealthRequest)
+
   return <main className="cobrowse"><div className="cobrowse-top"><Link href={`/advisor/clients/${person.id}`}><ArrowLeft size={15}/> Return to workspace</Link><div className="cobrowse-brand"><ManulifeLogo/></div><span><BadgeCheck size={16}/> PRESENTATION MODE</span></div>
-    <div className="cobrowse-content"><div className="eyebrow"><span/> YOUR FINANCIAL PICTURE</div><h1>Let&apos;s plan for what matters, {person.full_name.split(' ')[0]}.</h1><p>A shared view of the balance sheet, the paths, and any proposal. Internal scores and competitor notes stay with the advisor.</p>
+    <div className="cobrowse-content"><div className="eyebrow"><span/> YOUR FINANCIAL PICTURE</div><h1>Let&apos;s plan for what matters, {person.full_name.split(' ')[0]}.</h1><p>A shared view of the balance sheet, the paths, and any proposal. Internal scores and competitor notes stay with the advisor. Private health claim details never appear in this room.</p>
+      {holistic ? (
+        <div className="space-y-4 mb-6">
+          <HolisticSummaryStrip
+            summary={holistic}
+            surface="co_browse"
+            hasOpenHealthRequest={hasOpenHealthRequest}
+          />
+          <FourPillarGrid
+            clientId={person.id}
+            pillars={holistic.pillars}
+            consents={consents}
+            surface="co_browse"
+            onConsentMutated={() => { void refreshClients('co_browse') }}
+          />
+        </div>
+      ) : null}
       <div className="cobrowse-grid"><section className="panel work-panel"><h2>Your 360° balance sheet</h2><p className="side-description">{person.household_summary}</p><Balance person={person}/></section><section className="panel work-panel"><h2>Goal Monte Carlo chart</h2><p className="side-description">1,000 illustrative simulations · 5% annual return, 12% volatility. Not a forecast.</p><FinancialChart monte startAmount={person.health.totalAumHkd / 1_000_000}/></section></div>
       <section className="panel work-panel"><h2>Three forward paths</h2><p className="side-description">Illustrative values in HKD millions. Not a recommendation.</p><FinancialChart series={series}/><div className="paths-grid">{[['A', 'Hold & Rebalance', end?.pathA_HoldRebalance || 0], ['B', 'Pivot 40% to income', end?.pathB_PivotIncomeTotalWealth || 0], ['C', 'Phased exit', end?.pathC_PhasedDcaExit || 0]].map(([n, title, value]) => <div className="path-card" key={String(n)}><span>PATH {n}</span><h3>{title}</h3><strong>{hkdMillions(Number(value))}</strong><small>Illustrative value in {end?.year}</small></div>)}</div></section>
       <section className="panel work-panel"><h2>Proposal comparison</h2>{person.proposals.length === 0 && <p className="side-description">No proposal has been shared yet.</p>}{person.proposals.map((proposal) => <div className="proposal-card" key={proposal.id}><div className="proposal-top"><span className="intent-badge">{proposal.status}</span><span>{proposal.initiated_by}</span></div><h3>{proposal.title}</h3><p>{proposal.recommended_actions.map((action) => action.description).join(' ')}</p></div>)}</section>

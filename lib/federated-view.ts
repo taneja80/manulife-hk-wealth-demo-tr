@@ -68,7 +68,8 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
       ...client,
       cases: clientCases,
       consents: clientConsents,
-      hasOpenHealthRequest: summary.hasOpenHealthRequest,
+      // Boolean flag is advisor / co-browse only — never leak claim payload, only the flag
+      ...(surface !== 'client' ? { hasOpenHealthRequest: summary.hasOpenHealthRequest } : {}),
       computed: {
         holisticSummary: buildHolisticSummary({
           holdings: client.holdings,

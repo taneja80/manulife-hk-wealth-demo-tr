@@ -39,6 +39,10 @@ export type Holding = QuantHolding & {
   category: string
   product_name: string
   currency: string
+  pillar?: string | null
+  source_system?: string | null
+  as_of_at?: string | null
+  future_premium_allocation_pct?: number | null
 }
 
 export type Policy = QuantPolicy & {
@@ -51,6 +55,10 @@ export type Policy = QuantPolicy & {
   status: string
   tax_deductible: boolean
   covered_person: string
+  pillar?: string | null
+  source_system?: string | null
+  as_of_at?: string | null
+  payment_mode?: string | null
 }
 
 export type Goal = {
@@ -224,6 +232,26 @@ export type SeedPersona = {
   crm_notes: CrmNote[]
 }
 
+export type ConsentPillar = 'life' | 'health' | 'ilp' | 'mpf' | 'investment'
+
+export type ClientConsent = {
+  id?: string
+  client_id?: string
+  pillar: ConsentPillar
+  shared_with_advisor: boolean
+  purpose?: string
+  expires_at?: string
+  access_requested_at?: string | null
+  version?: number
+}
+
+export type HolisticComputed = {
+  holisticSummary: import('@/lib/quant/holisticSummary').HolisticFinancialSummary
+  protection360?: unknown
+  retirementReadiness?: unknown
+  contextualNudges?: unknown
+}
+
 export type EnrichedClient = {
   id: string
   slug: string | null
@@ -258,6 +286,10 @@ export type EnrichedClient = {
   tax: HkTaxOptimizationResult
   drawdown: DrawdownPathsResult
   pillars: { wealth: number; retirement: number; health: number; protection: number }
+  consents?: ClientConsent[]
+  hasOpenHealthRequest?: boolean
+  cases?: Array<Record<string, unknown>>
+  computed?: HolisticComputed
 }
 
 export type Battlecard = {

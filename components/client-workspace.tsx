@@ -4,16 +4,17 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, HeartPulse, Landmark, Mail, Presentation, ShieldCheck, Sparkles, TrendingUp, Upload, X } from 'lucide-react'
 import { modeLabel, postAi } from '@/lib/api-client'
-import { refreshClients, selectPersona, useDemoState } from '@/lib/demo-state'
+import { refreshClients, selectPersona, useDemoState, useOneManulifeSync } from '@/lib/demo-state'
 import { hkd, hkdMillions } from '@/lib/format'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
 import { AdvisorBattlecards } from './advisor-battlecards'
 import { FinancialChart } from './financial-chart'
-import { ManulifeLogo } from './manulife-logo'
 import { PolicyXray } from './policy-xray'
 import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
 import { openProposalPdf } from '@/lib/open-proposal-pdf'
+import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
+import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 
 const tabs = ['10-Sec Brief', 'Drawdown Workbench', 'Investment Translator', '2-Way Proposals', 'Meeting Debrief']
 
@@ -22,11 +23,15 @@ function findClient(clients: EnrichedClient[], id: string) {
 }
 
 function BalanceSheet({ person }: { person: EnrichedClient }) {
+  const shared = (pillar: 'investment' | 'mpf' | 'health' | 'life') => {
+    const row = person.consents?.find((consent) => consent.pillar === pillar)
+    return row ? row.shared_with_advisor : true
+  }
   const rows = [
-    { icon: TrendingUp, label: 'Invested Wealth', value: hkd(person.pillars.wealth), detail: 'Investments & savings' },
-    { icon: Landmark, label: 'MPF', value: hkd(person.pillars.retirement), detail: 'Retirement savings' },
-    { icon: HeartPulse, label: 'VHIS', value: hkd(person.pillars.health), detail: 'Medical coverage' },
-    { icon: ShieldCheck, label: 'CI / Life', value: hkd(person.pillars.protection), detail: 'Protection coverage' },
+    { icon: TrendingUp, label: 'Invested Wealth', value: shared('investment') ? hkd(person.pillars.wealth) : 'Not shared', detail: 'Investments & savings' },
+    { icon: Landmark, label: 'MPF', value: shared('mpf') ? hkd(person.pillars.retirement) : 'Not shared', detail: shared('mpf') ? 'Retirement savings' : 'Not shared by client' },
+    { icon: HeartPulse, label: 'VHIS', value: shared('health') ? hkd(person.pillars.health) : 'Not shared', detail: shared('health') ? 'Coverage tier only' : 'Private to client' },
+    { icon: ShieldCheck, label: 'CI / Life', value: shared('life') ? hkd(person.pillars.protection) : 'Not shared', detail: 'Protection coverage' },
   ]
   return <div className="balance-list">{rows.map((row) => <div className="balance-row" key={row.label}><span className="balance-icon"><row.icon size={16}/></span><div><b>{row.label}</b><small>{row.detail}</small></div><strong>{row.value}</strong></div>)}</div>
 }
@@ -64,6 +69,7 @@ export function ClientWorkspace({ id }: { id: string }) {
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [busy, setBusy] = useState(false)
 
+  useOneManulifeSync('advisor')
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   useEffect(() => {
     if (person?.health.isUnderwaterAlert && !openedDrawdown) {
@@ -129,9 +135,29 @@ export function ClientWorkspace({ id }: { id: string }) {
     await refreshClients()
   }
 
+  const holistic = person.computed?.holisticSummary
+  const consents = person.consents || []
+  const hasOpenHealthRequest = Boolean(person.hasOpenHealthRequest)
+
   return <main className="content workspace-content"><Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>
     <div className="page-heading client-heading"><div><div className="eyebrow"><span/> CLIENT WORKSPACE <span className="eyebrow-divider">/</span> 360° VIEW</div><div className="profile-heading"><span className={`avatar profile-avatar ${person.color}`}>{person.initials}</span><div><h1>{person.full_name}</h1><p>{person.cohort_label} <span>•</span> Age {person.age_label} <span>•</span> Hong Kong</p></div><span className={`intent-badge ${person.lapse_risk_flag ? '' : 'high'}`}>{person.lapse_risk_flag ? 'Grace period' : 'Active client'}</span></div></div><Link className="outline-button" href={`/advisor/clients/${person.id}/co-browse`}><Presentation size={15}/> Start co-browse <ArrowUpRight size={14}/></Link></div>
-    <div className="client-workspace-grid"><aside className="panel balance-panel"><div className="panel-padding"><div className="title-with-icon"><span className="section-icon"><Landmark size={17}/></span><h2>360° Non-Banking Balance Sheet</h2></div><p className="side-description">{person.household_summary}</p><div className="balance-total"><span>INVESTED WEALTH</span><strong>{hkd(person.health.totalAumHkd)}</strong><small>{person.health.unrealizedPnlPct}% vs cost · health {person.health.overallScore}/100</small></div><BalanceSheet person={person}/><button className="outline-button full-width" onClick={() => setXray(true)}><Upload size={15}/> + Scan External Policy (PDF)</button>{person.external_policy_scans[0] && <p className="small-disclaimer">Latest scan: {person.external_policy_scans[0].insurer_name} · gap {hkd(person.external_policy_scans[0].deterministic_gaps.estimatedOutOfPocketGapHkd)}</p>}<p className="small-disclaimer">Protection amounts are cover, not assets.</p></div></aside>
+    {holistic ? (
+      <div className="space-y-4 mb-6">
+        <HolisticSummaryStrip
+          summary={holistic}
+          surface="advisor"
+          hasOpenHealthRequest={hasOpenHealthRequest}
+        />
+        <FourPillarGrid
+          clientId={person.id}
+          pillars={holistic.pillars}
+          consents={consents}
+          surface="advisor"
+          onConsentMutated={() => { void refreshClients('advisor') }}
+        />
+      </div>
+    ) : null}
+    <div className="client-workspace-grid"><aside className="panel balance-panel"><div className="panel-padding"><div className="title-with-icon"><span className="section-icon"><Landmark size={17}/></span><h2>360° Non-Banking Balance Sheet</h2></div><p className="side-description">{person.household_summary}</p><div className="balance-total"><span>PORTFOLIO HEALTH</span><strong>{person.health.overallScore}/100</strong><small>{person.health.unrealizedPnlPct}% vs cost · consented AUM shown in Holistic Bar above</small></div><BalanceSheet person={person}/><button className="outline-button full-width" onClick={() => setXray(true)}><Upload size={15}/> + Scan External Policy (PDF)</button>{person.external_policy_scans[0] && <p className="small-disclaimer">Latest scan: {person.external_policy_scans[0].insurer_name} · gap {hkd(person.external_policy_scans[0].deterministic_gaps.estimatedOutOfPocketGapHkd)}</p>}<p className="small-disclaimer">Protection amounts are cover, not assets. Private health claims never appear here.</p></div></aside>
     <div className="workspace-main"><div className="tabs workspace-tabs">{tabs.map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>)}</div>
       {tab === '10-Sec Brief' && <section className="panel work-panel"><div className="work-panel-heading"><div><div className="eyebrow"><span/> YOUR 10-SECOND BRIEF</div><h2>Know the person behind the portfolio.</h2><p>Prepared for {person.full_name}. The model may only cite the verified figures.</p></div><span className="live-badge">{modeLabel(brief?.mode)}</span></div>{!brief && <p className="side-description">Preparing the brief…</p>}{brief && <><div className="brief-highlight"><Sparkles size={19}/><div><b>What changed</b>{brief.data.whatChanged?.map((line) => <p key={line}>{line}</p>)}</div></div><div className="brief-grid"><div><span>TOP OPPORTUNITIES</span>{brief.data.topOpportunities?.map((line) => <p key={line}>{line}</p>)}</div><div><span>LOSS SENSITIVITY</span><b>{person.health.isUnderwaterAlert ? 'Elevated' : 'Explore in conversation'}</b><p>{brief.data.riskAndLossSensitivity}</p></div><div><span>COMPLIANCE FLAGS</span>{brief.data.complianceFlags?.map((line) => <p key={line}>{line}</p>)}</div></div><div className="explanation"><h3>Recommended opening question</h3><p>{brief.data.recommendedOpeningQuestion}</p></div></>}</section>}
       {tab === 'Drawdown Workbench' && <section className="panel work-panel"><div className="work-panel-heading"><div><div className="eyebrow"><span/> ADVISOR GUIDANCE</div><h2>Navigate the drawdown together</h2><p>{person.priority.urgencyTag}. Volatility reduction illustrated at {person.drawdown.volatilityReductionPct}%.</p></div><span className="internal-badge">INTERNAL ONLY</span></div><div className="brief-highlight"><Sparkles size={19}/><div><b>Empathy-first opening</b><p>{drawdown?.data.empathyOpener || 'Preparing the conversation…'}</p></div></div><div className="explanation"><h3>Behavioral Anchor</h3><p>{drawdown?.data.behavioralAnchor}</p><p>{drawdown?.data.pathComparisonNarrative}</p></div><h3 className="chart-title">Three forward paths</h3><p className="side-description">Values are HKD millions from the deterministic paths. Not a forecast.</p><FinancialChart series={series}/><Paths person={person}/><span className="live-badge">{modeLabel(drawdown?.mode)}</span></section>}

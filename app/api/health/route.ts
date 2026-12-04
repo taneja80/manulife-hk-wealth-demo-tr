@@ -30,16 +30,21 @@ export async function GET() {
       supabase.from('consents').select('*', { count: 'exact', head: true }),
     ]);
 
-    const firstErr = clientsRes.error || battlecardsRes.error;
+    const firstErr =
+      clientsRes.error || battlecardsRes.error || casesRes.error || consentsRes.error;
     if (firstErr) {
       checks.dbConnected = false;
-      checks.dbError = `${firstErr.code || 'DB_ERROR'}: ${firstErr.message}`;
+      checks.dbError = `${(firstErr as { code?: string }).code || 'DB_ERROR'}: ${firstErr.message}`;
+      checks.clientCount = clientsRes.error ? 0 : clientsRes.count ?? 0;
+      checks.battlecardCount = battlecardsRes.error ? 0 : battlecardsRes.count ?? 0;
+      checks.caseCount = casesRes.error ? 0 : casesRes.count ?? 0;
+      checks.consentCount = consentsRes.error ? 0 : consentsRes.count ?? 0;
     } else {
       checks.dbConnected = true;
       checks.clientCount = clientsRes.count ?? 0;
       checks.battlecardCount = battlecardsRes.count ?? 0;
-      checks.caseCount = casesRes.error ? 0 : casesRes.count ?? 0;
-      checks.consentCount = consentsRes.error ? 0 : consentsRes.count ?? 0;
+      checks.caseCount = casesRes.count ?? 0;
+      checks.consentCount = consentsRes.count ?? 0;
     }
   } catch (err) {
     checks.dbConnected = false;

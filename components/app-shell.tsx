@@ -33,8 +33,9 @@ export function AppShell({ children, selectedId }: { children: React.ReactNode; 
   ]
 
   useEffect(() => {
-    if (!demo.loaded) void refreshClients()
-  }, [demo.loaded])
+    const surface = clientPortal ? 'client' : coBrowse ? 'co_browse' : 'advisor'
+    void refreshClients(surface)
+  }, [clientPortal, coBrowse])
 
   async function createClient() {
     if (!name.trim()) return

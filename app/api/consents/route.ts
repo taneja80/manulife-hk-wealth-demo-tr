@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
     ])
     const failure = consentsRes.error || eventsRes.error
     if (failure) return NextResponse.json({ error: failure.message }, { status: 500 })
-    return NextResponse.json({ consents: consentsRes.data || [], consent_events: eventsRes.data || [] })
+    const events = eventsRes.data || []
+    return NextResponse.json({ consents: consentsRes.data || [], events, consent_events: events })
   } catch (error) {
     return apiError(error, 'Unable to load consents')
   }
@@ -38,6 +39,7 @@ export async function PATCH(req: NextRequest) {
     if (!PILLARS.includes(pillar as (typeof PILLARS)[number])) return NextResponse.json({ error: 'pillar must be life, health, ilp, mpf, or investment' }, { status: 400 })
 
     const toggling = body.shared_with_advisor !== undefined || body.sharedWithAdvisor !== undefined
+      || body.action === 'granted' || body.action === 'withdrawn'
     const requesting = body.requestAccess === true || body.action === 'requested_by_advisor' || body.requested_by_advisor === true
     if (!toggling && !requesting) return NextResponse.json({ error: 'Provide shared_with_advisor or requestAccess' }, { status: 400 })
 
@@ -51,9 +53,16 @@ export async function PATCH(req: NextRequest) {
     if (existingError) return NextResponse.json({ error: existingError.message }, { status: 500 })
 
     const now = new Date().toISOString()
+    const actorRole = String(body.actor_role || (requesting && !toggling ? 'Advisor' : 'Client'))
     const shared = toggling
-      ? Boolean(body.shared_with_advisor ?? body.sharedWithAdvisor)
-      : existing ? Boolean(existing.shared_with_advisor) : true
+      ? body.action === 'granted'
+        ? true
+        : body.action === 'withdrawn'
+          ? false
+          : Boolean(body.shared_with_advisor ?? body.sharedWithAdvisor)
+      : existing
+        ? Boolean(existing.shared_with_advisor)
+        : false
     const purpose = String(body.purpose || existing?.purpose || 'Holistic Annual Review & Portfolio Advisory')
     const row = {
       client_id: clientId,
@@ -61,7 +70,12 @@ export async function PATCH(req: NextRequest) {
       shared_with_advisor: shared,
       purpose,
       version: existing ? Number(existing.version || 1) + (toggling ? 1 : 0) : 1,
-      access_requested_at: requesting ? now : existing?.access_requested_at ?? null,
+      // Client grant clears pending advisor request; advisor request never flips shared_with_advisor
+      access_requested_at: requesting
+        ? now
+        : toggling && shared
+          ? null
+          : existing?.access_requested_at ?? null,
       updated_at: now,
     }
     const { data: consent, error: upsertError } = await supabase
@@ -78,7 +92,7 @@ export async function PATCH(req: NextRequest) {
         client_id: clientId,
         pillar,
         action,
-        actor_role: 'Client',
+        actor_role: actorRole === 'Advisor' ? 'Advisor' : 'Client',
         purpose,
       }).select('*').single()
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })

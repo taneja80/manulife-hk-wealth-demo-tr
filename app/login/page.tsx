@@ -1,0 +1,94 @@
+'use client';
+
+import React, { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+
+export default function ExecutiveDemoLoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-[#F5F7F8]" />}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get('next') || '/advisor';
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin }),
+      });
+      if (!res.ok) {
+        setError('Invalid access PIN. Please check with the demo presenter.');
+        setLoading(false);
+        return;
+      }
+      router.push(nextPath);
+      router.refresh();
+    } catch {
+      setError('Unable to verify PIN right now.');
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-[#F5F7F8] flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] p-8">
+        <div className="bg-[#282B3E] text-white px-4 py-3 mb-6">
+          <div className="text-xs uppercase tracking-widest text-[#00A758] font-semibold">
+            Executive Prototype
+          </div>
+          <h1 className="text-lg font-bold mt-0.5">Manulife HK Wealth &amp; Protection Advisory</h1>
+        </div>
+
+        <p className="text-sm text-[#5B6172] mb-6">
+          Enter the stakeholder access PIN to launch the Advisor Workbench, F2F Co-Browse Mode, and
+          Client 360° Portal. All client profiles use synthetic Hong Kong demonstration data.
+        </p>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="pin" className="block text-xs font-semibold uppercase text-[#282B3E] mb-1.5">
+              Demo Access PIN
+            </label>
+            <input
+              id="pin"
+              type="password"
+              inputMode="numeric"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="Enter 6-digit PIN"
+              required
+              className="w-full border border-[#E2E6EA] px-3 py-2.5 text-[#1E202B] text-base tracking-widest focus:outline-none focus:border-[#00A758]"
+            />
+          </div>
+
+          {error ? (
+            <div className="text-xs font-medium text-[#EC6453] border-l-2 border-[#EC6453] pl-2.5 py-1">
+              {error}
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-[#00A758] hover:bg-[#008f4b] disabled:opacity-60 text-white font-semibold py-2.5 px-4 text-sm transition-colors cursor-pointer"
+          >
+            {loading ? 'Verifying...' : 'Enter Executive Demo'}
+          </button>
+        </form>
+      </div>
+    </main>
+  );
+}

@@ -49,7 +49,23 @@ export const SEED_PERSONAS: SeedPersona[] = [
       policy('kenneth-wong', 'vhis', { policy_type: 'VHIS', plan_name: 'Standard VHIS', sum_assured_hkd: 420000, annual_premium_hkd: 4800, status: 'Active', tax_deductible: true, covered_person: 'Self' }),
     ],
     goals: [goal('kenneth-wong', 'retire', { title: 'Retirement income at 65', target_amount_hkd: 8000000, current_allocated_hkd: 1850000, target_year: 2035, monthly_contribution_hkd: 8000 })],
-    proposals: [],
+    proposals: [
+      {
+        id: '22222222-2222-4222-8222-000000000001',
+        client_id: deterministicUuid('client:kenneth-wong'),
+        title: 'ILAS Drawdown Recovery: Path B Pivot to Global Income',
+        initiated_by: 'Advisor',
+        status: 'Draft',
+        recommended_actions: [
+          { actionType: 'Switch', description: 'Switch 40% of Greater China ILAS sleeve into Global Multi-Asset Diversified Income Fund', amountHkd: 688000 },
+          { actionType: 'Switch', description: 'Rebalance 50% of HK Equity MPF into Global Equity & DIS Core Accumulation', amountHkd: 675000 },
+        ],
+        projected_impact: { annualFeeDeltaPct: -0.42, estimatedTaxSavingHkd: 10200, monthlyIncomeBoostHkd: 14500, protectionGapClosedHkd: 0 },
+        advisor_suitability_rationale: 'Reduces single-market HK/China concentration from 76% to 42% ahead of 2032 retirement while generating monthly income without locking in a full policy surrender penalty.',
+        pdf_email_draft: 'Dear Kenneth,\n\nThe attached note sets out a drawdown recovery discussion. Nothing is switched unless you approve it in writing.\n\nBest,\nAlex Cheung',
+        is_seed_data: true,
+      } satisfies Proposal,
+    ],
     crm_notes: [note('kenneth-wong', 'last', { channel: 'Face-to-Face', summary: 'Kenneth asked to pause ILAS reviews after the China equity drawdown. He has not opened the last statement.', suitability_audit_log: null })],
   }),
   persona({

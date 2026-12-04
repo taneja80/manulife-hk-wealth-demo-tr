@@ -73,6 +73,7 @@ export type ProjectedImpact = {
   annualFeeDeltaPct: number
   estimatedTaxSavingHkd: number
   monthlyIncomeBoostHkd: number
+  protectionGapClosedHkd?: number
 }
 
 export type ProposalComment = {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
+import { KELVIN_INITIAL_CASE } from '@/data/seed-kelvin-wong'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -8,13 +9,11 @@ export const dynamic = 'force-dynamic'
 export async function POST() {
   try {
     const supabase = getSupabaseAdmin()
-    const deleted = await Promise.all([
-      supabase.from('clients').delete().eq('is_seed_data', false),
-      supabase.from('proposals').delete().eq('is_seed_data', false),
-      supabase.from('external_policy_scans').delete().eq('is_seed_data', false),
-    ])
-    const failure = deleted.find((result) => result.error)
-    if (failure?.error) return NextResponse.json({ error: failure.error.message }, { status: 500 })
+    const tables = ['case_timeline_events', 'health_claims', 'cases', 'proposals', 'external_policy_scans', 'clients'] as const
+    for (const table of tables) {
+      const { error } = await supabase.from(table).delete().eq('is_seed_data', false)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
     const restored = await Promise.all(
       SEED_PERSONAS.map((person) =>
         supabase.from('clients').update({ digital_intent_score: person.digital_intent_score }).eq('id', person.id),
@@ -22,6 +21,33 @@ export async function POST() {
     )
     const restoreError = restored.find((result) => result.error)?.error
     if (restoreError) return NextResponse.json({ error: restoreError.message }, { status: 500 })
+
+    const { error: kelvinError } = await supabase.from('cases').upsert(
+      { ...KELVIN_INITIAL_CASE, annual_review_acknowledged_at: null, updated_at: new Date().toISOString() },
+      { onConflict: 'id' },
+    )
+    if (kelvinError) return NextResponse.json({ error: kelvinError.message }, { status: 500 })
+
+    const { error: shareError } = await supabase
+      .from('consents')
+      .update({ shared_with_advisor: true, access_requested_at: null, updated_at: new Date().toISOString() })
+      .not('client_id', 'is', null)
+    if (shareError) return NextResponse.json({ error: shareError.message }, { status: 500 })
+
+    const { data: households, error: householdError } = await supabase
+      .from('clients')
+      .select('id, full_name')
+      .or('full_name.ilike.%Raymond%,full_name.ilike.%Michelle Chan%')
+    if (householdError) return NextResponse.json({ error: householdError.message }, { status: 500 })
+    const householdIds = (households || []).map((row) => row.id as string)
+    if (householdIds.length > 0) {
+      const { error: mpfError } = await supabase
+        .from('consents')
+        .update({ shared_with_advisor: false, access_requested_at: null, updated_at: new Date().toISOString() })
+        .eq('pillar', 'mpf')
+        .in('client_id', householdIds)
+      if (mpfError) return NextResponse.json({ error: mpfError.message }, { status: 500 })
+    }
     return NextResponse.json({ status: 'reset_complete' })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Reset failed'

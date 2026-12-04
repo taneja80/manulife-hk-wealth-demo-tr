@@ -8,9 +8,12 @@ import {
   SAMPLE_TRANSCRIPTS,
   translateFallback,
 } from '@/data/cached-ai-fallbacks'
+import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter'
+import { loadSanitizedAiContext, refusalSurface, vertexClientFacts } from '@/lib/guardrails/loadSanitizedContext'
 import { getEnrichedClient } from '@/lib/enrich-client'
+import { demoSurface, type DemoSurface } from '@/lib/demo-surface'
 import { getSupabaseAdmin } from '@/lib/supabase'
-import type { Battlecard, EnrichedClient } from '@/lib/types'
+import type { Battlecard } from '@/lib/types'
 import { generateStructuredJson, LITE_MODEL, PRIMARY_MODEL } from '@/lib/vertex'
 
 export const runtime = 'nodejs'
@@ -18,34 +21,11 @@ export const dynamic = 'force-dynamic'
 
 const ACTIONS = ['brief', 'drawdown', 'translate', 'debrief', 'knowledge', 'battlecard-coach'] as const
 
-function verifiedPayload(client: EnrichedClient) {
-  return {
-    client: {
-      full_name: client.full_name,
-      age: client.age,
-      risk_profile: client.risk_profile,
-      cohort: client.cohort_label,
-      occupation: client.occupation,
-      digital_intent_score: client.digital_intent_score,
-      lapse_risk_flag: client.lapse_risk_flag,
-      days_since_last_contact: client.days_since_last_contact,
-    },
-    verifiedMetrics: client.health,
-    tax: client.tax,
-    drawdown: client.drawdown,
-    holdings: client.holdings.map((holding) => ({
-      product_name: holding.product_name,
-      category: holding.category,
-      market_value_hkd: holding.market_value_hkd,
-      cost_basis_hkd: holding.cost_basis_hkd,
-      asset_class: holding.asset_class,
-      annual_fee_pct: holding.annual_fee_pct,
-      maturity_date: holding.maturity_date,
-    })),
-    policies: client.policies,
-    goals: client.goals,
-    latestCrm: client.crm_notes[0]?.summary || null,
-  }
+function resolveSurface(req: NextRequest, action: string): DemoSurface {
+  const header = req.headers.get('x-demo-surface')
+  if (header === 'client' || header === 'advisor' || header === 'co_browse') return header
+  if (action === 'knowledge') return 'client'
+  return demoSurface(req)
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ action: string }> }) {
@@ -65,7 +45,29 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     const client = body.clientId ? await getEnrichedClient(String(body.clientId)) : null
     if (body.clientId && !client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
     if (!client) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
-    const facts = JSON.stringify(verifiedPayload(client))
+    const surface = resolveSurface(req, action)
+    const sanitized = await loadSanitizedAiContext(client, surface)
+    const question = String(body.question || '')
+    if (question) {
+      const refusal = checkDeterministicAiRefusal({
+        surface: refusalSurface(surface),
+        question,
+        excludedPillars: sanitized.excludedPillars,
+      })
+      if (refusal.refused) {
+        return NextResponse.json({
+          mode: 'fallback',
+          guardrail: refusal.reason,
+          suggestHumanHandoff: Boolean(refusal.suggestHumanHandoff),
+          data: {
+            answer: refusal.response,
+            citations: ['Privacy guardrail'],
+            escalation: refusal.suggestHumanHandoff ? 'Talk to my advisor' : 'Refused',
+          },
+        })
+      }
+    }
+    const facts = JSON.stringify(vertexClientFacts(client, sanitized))
 
     if (action === 'brief') {
       const result = await generateStructuredJson({
@@ -107,7 +109,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       const result = await generateStructuredJson({
         model: PRIMARY_MODEL,
         systemInstruction: 'You are a Hong Kong financial advisory compliance assistant. From the provided F2F/phone transcript and client JSON, return strict JSON: { "crmSummary": string, "updatedGoalsOrLifeEvents": string[], "suitabilityAuditTrail": { "clientObjective": string, "riskAlignment": string, "alternativesConsidered": string, "advisorAccountabilityNote": string }, "clientFollowUpEmailEn": string, "clientFollowUpSummaryZhHK": string }. State clearly that no execution occurs without explicit client approval.',
-        userPrompt: JSON.stringify({ transcript, facts: verifiedPayload(client) }),
+        userPrompt: JSON.stringify({ transcript, facts: vertexClientFacts(client, sanitized) }),
         fallbackData: debriefFallback(client, transcript),
         fallbackMode,
       })
@@ -137,7 +139,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       const result = await generateStructuredJson({
         model: PRIMARY_MODEL,
         systemInstruction: 'You are a grounded Hong Kong wealth education assistant. Answer only from the verified client JSON and general public rules for VHIS and diversification. Return strict JSON: { "answer": string, "citations": string[], "escalation": string }. Never tell the client to buy.',
-        userPrompt: JSON.stringify({ question, facts: verifiedPayload(client) }),
+        userPrompt: JSON.stringify({ question, facts: vertexClientFacts(client, sanitized) }),
         fallbackData: knowledgeFallback(question, client),
         fallbackMode,
       })
@@ -151,7 +153,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     const result = await generateStructuredJson({
       model: LITE_MODEL,
       systemInstruction: 'You are an internal Manulife HK sales-enablement coach. Adapt the provided compliance-approved Battlecard JSON to the active client\'s verified figures. NEVER invent competitor pricing or clauses. Obey compliance_guardrail strictly. Return strict JSON: { "openingReframe": string, "clientSpecificProofPoint": string, "twoDiagnosticQuestions": [string, string], "complianceReminder": string }.',
-      userPrompt: JSON.stringify({ battlecard: card, facts: verifiedPayload(client) }),
+      userPrompt: JSON.stringify({ battlecard: card, facts: vertexClientFacts(client, sanitized) }),
       fallbackData: battlecardCoachFallback(client, guardrail),
       fallbackMode,
     })

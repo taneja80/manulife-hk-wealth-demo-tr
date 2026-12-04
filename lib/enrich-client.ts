@@ -160,6 +160,7 @@ export function enrichClient(
 }
 
 const COLORS = ['mint', 'blue', 'lavender', 'sand']
+const KELVIN_WONG_ID = '11111111-1111-4111-8111-000000000000'
 
 export async function listEnrichedClients(): Promise<EnrichedClient[]> {
   const supabase = getSupabaseAdmin()
@@ -187,7 +188,11 @@ export async function listEnrichedClients(): Promise<EnrichedClient[]> {
   const order = new Map(SEED_PERSONAS.map((person, index) => [person.id, index]))
   return rows
     .slice()
-    .sort((a, b) => (order.get(a.id) ?? 1000) - (order.get(b.id) ?? 1000))
+    .sort((a, b) => {
+      if (a.id === KELVIN_WONG_ID) return -1
+      if (b.id === KELVIN_WONG_ID) return 1
+      return (order.get(a.id) ?? 1000) - (order.get(b.id) ?? 1000)
+    })
     .map((row, index) => {
       const proposals = ((proposalsRes.data || []) as Proposal[])
         .filter((proposal) => proposal.client_id === row.id)

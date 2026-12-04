@@ -1,15 +1,7 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-
-export default function ExecutiveDemoLoginPage() {
-  return (
-    <Suspense fallback={<main className="min-h-screen bg-[#F5F7F8]" />}>
-      <LoginForm />
-    </Suspense>
-  );
-}
 
 function LoginForm() {
   const [pin, setPin] = useState('');
@@ -34,6 +26,11 @@ function LoginForm() {
         setLoading(false);
         return;
       }
+      // Binary API routes (e.g. /api/proposals/[id]/pdf) require full navigation, not soft App Router push
+      if (nextPath.startsWith('/api/')) {
+        window.location.assign(nextPath);
+        return;
+      }
       router.push(nextPath);
       router.refresh();
     } catch {
@@ -49,12 +46,12 @@ function LoginForm() {
           <div className="text-xs uppercase tracking-widest text-[#00A758] font-semibold">
             Executive Prototype
           </div>
-          <h1 className="text-lg font-bold mt-0.5">Manulife HK Wealth &amp; Protection Advisory</h1>
+          <h1 className="text-lg font-bold mt-0.5">One Manulife · HK Wealth &amp; Protection</h1>
         </div>
 
         <p className="text-sm text-[#5B6172] mb-6">
-          Enter the stakeholder access PIN to launch the Advisor Workbench, F2F Co-Browse Mode, and
-          Client 360° Portal. All client profiles use synthetic Hong Kong demonstration data.
+          Enter the stakeholder access PIN to launch the Advisor Workspace, Client App, and
+          Split-Screen Executive Stage. All profiles use synthetic Hong Kong demonstration data.
         </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -83,12 +80,20 @@ function LoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#00A758] hover:bg-[#008f4b] disabled:opacity-60 text-white font-semibold py-2.5 px-4 text-sm transition-colors cursor-pointer"
+            className="w-full bg-[#00A758] hover:bg-[#008f4b] disabled:opacity-60 text-white font-semibold py-2.5 px-4 text-sm transition-colors cursor-pointer min-h-[44px]"
           >
             {loading ? 'Verifying...' : 'Enter Executive Demo'}
           </button>
         </form>
       </div>
     </main>
+  );
+}
+
+export default function ExecutiveDemoLoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F5F7F8]" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

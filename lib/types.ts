@@ -104,7 +104,15 @@ export type Proposal = {
   pdf_email_draft: string | null
   is_seed_data: boolean
   updated_at?: string
+  created_at?: string
   comments?: ProposalComment[]
+  case_id?: string | null
+  plan_version?: number | null
+  pillar?: string | null
+  rail_status?: string | null
+  external_rail_name?: string | null
+  external_rail_ref?: string | null
+  no_change_baseline?: Record<string, number | string> | null
 }
 
 export type CrmNote = {
@@ -247,9 +255,9 @@ export type ClientConsent = {
 
 export type HolisticComputed = {
   holisticSummary: import('@/lib/quant/holisticSummary').HolisticFinancialSummary
-  protection360?: unknown
-  retirementReadiness?: unknown
-  contextualNudges?: unknown
+  protection360?: import('@/lib/quant/protection360').Protection360Report
+  retirementReadiness?: import('@/lib/quant/retirementReadiness').RetirementReadinessReport
+  contextualNudges?: import('@/lib/quant/retirementReadiness').ContextualNudge[]
 }
 
 export type EnrichedClient = {

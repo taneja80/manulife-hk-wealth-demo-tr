@@ -10,6 +10,10 @@ import { FinancialChart } from './financial-chart'
 import { ManulifeLogo } from './manulife-logo'
 import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
+import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
+import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
+import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 
 export function CoBrowse({ id }: { id: string }) {
   const demo = useDemoState()
@@ -23,11 +27,20 @@ export function CoBrowse({ id }: { id: string }) {
   const holistic = person.computed?.holisticSummary
   const consents = person.consents || []
   const hasOpenHealthRequest = Boolean(person.hasOpenHealthRequest)
+  const caseRecord = getActiveCase(person)
+  const protection360 = person.computed?.protection360
+  const mpfShared = mpfSharedFromConsents(consents, 'co_browse')
 
   return <main className="cobrowse"><div className="cobrowse-top"><Link href={`/advisor/clients/${person.id}`}><ArrowLeft size={15}/> Return to workspace</Link><div className="cobrowse-brand"><ManulifeLogo/></div><span><BadgeCheck size={16}/> PRESENTATION MODE</span></div>
     <div className="cobrowse-content"><div className="eyebrow"><span/> YOUR FINANCIAL PICTURE</div><h1>Let&apos;s plan for what matters, {person.full_name.split(' ')[0]}.</h1><p>A shared view of the balance sheet, the paths, and any proposal. Internal scores and competitor notes stay with the advisor. Private health claim details never appear in this room.</p>
       {holistic ? (
         <div className="space-y-4 mb-6">
+          <SharedCaseBanner
+            caseRecord={caseRecord}
+            clientName={person.full_name}
+            riskProfile={person.risk_profile}
+            surface="co_browse"
+          />
           <HolisticSummaryStrip
             summary={holistic}
             surface="co_browse"
@@ -39,6 +52,17 @@ export function CoBrowse({ id }: { id: string }) {
             consents={consents}
             surface="co_browse"
             onConsentMutated={() => { void refreshClients('co_browse') }}
+          />
+          {protection360 ? <Protection360Wheel report={protection360} /> : null}
+          <RetirementReadinessCard
+            clientId={person.id}
+            caseId={caseRecord?.id}
+            age={person.age}
+            annualIncomeHkd={person.annual_income_hkd}
+            holdings={person.holdings}
+            mpfShared={mpfShared}
+            surface="co_browse"
+            onTimelineMutated={() => { void refreshClients('co_browse') }}
           />
         </div>
       ) : null}

@@ -15,8 +15,18 @@ import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
 import { openProposalPdf } from '@/lib/open-proposal-pdf'
 import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
+import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
+import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
+import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
+import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
+import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
+import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 const tabs = ['10-Sec Brief', 'Drawdown Workbench', 'Investment Translator', '2-Way Proposals', 'Meeting Debrief']
+const reviewTabs = ['Health Check & Annual Review', 'Portfolio Builder', 'Orchestration & Timeline'] as const
+type ReviewTab = (typeof reviewTabs)[number]
 
 function findClient(clients: EnrichedClient[], id: string) {
   return clients.find((client) => client.id === id || client.slug === id)
@@ -68,6 +78,7 @@ export function ClientWorkspace({ id }: { id: string }) {
   const [transcriptId, setTranscriptId] = useState('')
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reviewTab, setReviewTab] = useState<ReviewTab>('Health Check & Annual Review')
 
   useOneManulifeSync('advisor')
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
@@ -138,11 +149,23 @@ export function ClientWorkspace({ id }: { id: string }) {
   const holistic = person.computed?.holisticSummary
   const consents = person.consents || []
   const hasOpenHealthRequest = Boolean(person.hasOpenHealthRequest)
+  const caseRecord = getActiveCase(person)
+  const nudges = (person.computed?.contextualNudges || []) as ContextualNudge[]
+  const protection360 = person.computed?.protection360
+  const mpfShared = mpfSharedFromConsents(consents, 'advisor')
+  const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
+  const refreshAdvisor = () => { void refreshClients('advisor') }
 
   return <main className="content workspace-content"><Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>
     <div className="page-heading client-heading"><div><div className="eyebrow"><span/> CLIENT WORKSPACE <span className="eyebrow-divider">/</span> 360° VIEW</div><div className="profile-heading"><span className={`avatar profile-avatar ${person.color}`}>{person.initials}</span><div><h1>{person.full_name}</h1><p>{person.cohort_label} <span>•</span> Age {person.age_label} <span>•</span> Hong Kong</p></div><span className={`intent-badge ${person.lapse_risk_flag ? '' : 'high'}`}>{person.lapse_risk_flag ? 'Grace period' : 'Active client'}</span></div></div><Link className="outline-button" href={`/advisor/clients/${person.id}/co-browse`}><Presentation size={15}/> Start co-browse <ArrowUpRight size={14}/></Link></div>
     {holistic ? (
       <div className="space-y-4 mb-6">
+        <SharedCaseBanner
+          caseRecord={caseRecord}
+          clientName={person.full_name}
+          riskProfile={person.risk_profile}
+          surface="advisor"
+        />
         <HolisticSummaryStrip
           summary={holistic}
           surface="advisor"
@@ -153,8 +176,80 @@ export function ClientWorkspace({ id }: { id: string }) {
           pillars={holistic.pillars}
           consents={consents}
           surface="advisor"
-          onConsentMutated={() => { void refreshClients('advisor') }}
+          onConsentMutated={refreshAdvisor}
         />
+        <section className="panel work-panel">
+          <div className="work-panel-heading">
+            <div>
+              <div className="eyebrow"><span/> ADVISOR REVIEW CANVAS</div>
+              <h2>J2 annual review, Protection 360°, readiness &amp; rails</h2>
+              <p>Shared case spine under the federated pillar cards. Private health claims stay in the client vault only.</p>
+            </div>
+          </div>
+          <div className="tabs workspace-tabs mb-4">
+            {reviewTabs.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={reviewTab === item ? 'active' : ''}
+                onClick={() => setReviewTab(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          {reviewTab === 'Health Check & Annual Review' ? (
+            <div className="space-y-4">
+              <AnnualReviewAndFactFind
+                clientId={person.id}
+                clientName={person.full_name}
+                riskProfile={person.risk_profile}
+                annualIncomeHkd={person.annual_income_hkd}
+                householdSummary={person.household_summary || undefined}
+                caseRecord={caseRecord}
+                nudges={nudges}
+                surface="advisor"
+                onMutated={refreshAdvisor}
+                onJumpToPillar={(pillar) => {
+                  if (pillar === 'ilp' || pillar === 'investment') setReviewTab('Portfolio Builder')
+                  if (pillar === 'protection') setReviewTab('Health Check & Annual Review')
+                }}
+              />
+              {protection360 ? <Protection360Wheel report={protection360} /> : null}
+              <RetirementReadinessCard
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                age={person.age}
+                annualIncomeHkd={person.annual_income_hkd}
+                holdings={person.holdings}
+                mpfShared={mpfShared}
+                surface="advisor"
+                onTimelineMutated={refreshAdvisor}
+              />
+            </div>
+          ) : null}
+          {reviewTab === 'Portfolio Builder' ? (
+            <PortfolioBuilderAndComparator
+              clientId={person.id}
+              clientName={person.full_name}
+              riskProfile={person.risk_profile}
+              holdings={person.holdings}
+              caseRecord={caseRecord}
+              surface="advisor"
+              onProposalPublished={refreshAdvisor}
+            />
+          ) : null}
+          {reviewTab === 'Orchestration & Timeline' ? (
+            <ApprovalsAndRailsTimeline
+              clientId={person.id}
+              caseId={caseRecord?.id}
+              proposals={person.proposals}
+              surface="advisor"
+              hasChequePaymentMode={hasChequePaymentMode}
+              onMutated={refreshAdvisor}
+            />
+          ) : null}
+        </section>
       </div>
     ) : null}
     <div className="client-workspace-grid"><aside className="panel balance-panel"><div className="panel-padding"><div className="title-with-icon"><span className="section-icon"><Landmark size={17}/></span><h2>360° Non-Banking Balance Sheet</h2></div><p className="side-description">{person.household_summary}</p><div className="balance-total"><span>PORTFOLIO HEALTH</span><strong>{person.health.overallScore}/100</strong><small>{person.health.unrealizedPnlPct}% vs cost · consented AUM shown in Holistic Bar above</small></div><BalanceSheet person={person}/><button className="outline-button full-width" onClick={() => setXray(true)}><Upload size={15}/> + Scan External Policy (PDF)</button>{person.external_policy_scans[0] && <p className="small-disclaimer">Latest scan: {person.external_policy_scans[0].insurer_name} · gap {hkd(person.external_policy_scans[0].deterministic_gaps.estimatedOutOfPocketGapHkd)}</p>}<p className="small-disclaimer">Protection amounts are cover, not assets. Private health claims never appear here.</p></div></aside>

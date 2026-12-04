@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from '@/lib/supabase'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-type CaseAction = 'confirm_fact_find' | 'acknowledge_annual_review' | 'renew_risk_profile' | 'bump_plan_version'
+type CaseAction = 'confirm_fact_find' | 'acknowledge_review' | 'renew_risk_profile' | 'bump_plan_version'
 
 type CaseRow = {
   id: string
@@ -21,14 +21,27 @@ function apiError(error: unknown, fallback: string) {
   return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
 }
 
+function normalizeAction(raw: string): CaseAction | null {
+  if (raw === 'confirm_fact_find') return 'confirm_fact_find'
+  if (raw === 'acknowledge_review' || raw === 'acknowledge_annual_review') return 'acknowledge_review'
+  if (raw === 'renew_risk_profile') return 'renew_risk_profile'
+  if (raw === 'bump_plan_version') return 'bump_plan_version'
+  return null
+}
+
 function actionsFromBody(body: Record<string, unknown>): CaseAction[] {
   const actions: CaseAction[] = []
-  const named = String(body.action || '')
-  if (named === 'confirm_fact_find' || named === 'acknowledge_annual_review' || named === 'renew_risk_profile' || named === 'bump_plan_version') {
-    actions.push(named)
-  }
+  const named = normalizeAction(String(body.action || ''))
+  if (named) actions.push(named)
   if (body.confirmFactFind === true || body.confirm_fact_find === true) actions.push('confirm_fact_find')
-  if (body.acknowledgeAnnualReview === true || body.acknowledge_annual_review === true) actions.push('acknowledge_annual_review')
+  if (
+    body.acknowledgeAnnualReview === true
+    || body.acknowledge_annual_review === true
+    || body.acknowledge_review === true
+    || body.acknowledgeReview === true
+  ) {
+    actions.push('acknowledge_review')
+  }
   if (body.renewRiskProfile === true || body.renew_risk_profile === true) actions.push('renew_risk_profile')
   if (body.bumpPlanVersion === true || body.bump_plan_version === true) actions.push('bump_plan_version')
   return [...new Set(actions)]
@@ -104,38 +117,41 @@ export async function PATCH(req: NextRequest) {
       })
     }
 
-    if (actions.includes('acknowledge_annual_review')) {
+    if (actions.includes('acknowledge_review')) {
       patch.annual_review_acknowledged = true
       patch.annual_review_acknowledged_at = now
       events.push({
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'all',
-        actor_role: 'Client',
+        actor_role: String(body.actorRole || body.actor_role || 'Client'),
         event_type: 'annual_review_acknowledged',
-        title: 'Annual review acknowledged',
+        title: 'Annual review acknowledged — acknowledgement is not a product order',
         status_badge: 'Fact',
         source_system: 'One Manulife Case Orchestrator',
         next_actor: 'Advisor',
-        payload: { acknowledgedAt: now },
+        payload: {
+          acknowledgedAt: now,
+          note: 'Acknowledgement records discussion of the holistic review only. It is not a product order or fund switch.',
+        },
       })
     }
 
     if (actions.includes('renew_risk_profile')) {
       const expires = new Date()
-      expires.setUTCFullYear(expires.getUTCFullYear() + 1)
+      expires.setUTCDate(expires.getUTCDate() + 365)
       const riskProfile = String(body.riskProfile || body.risk_profile || '')
       patch.risk_profile_expires_at = expires.toISOString()
       events.push({
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'investment',
-        actor_role: 'Client',
+        actor_role: String(body.actorRole || body.actor_role || 'Client'),
         event_type: 'risk_profile_renewed',
-        title: 'Risk profile renewed — recommendations unblocked',
+        title: 'Risk profile renewed — recommendations unlocked',
         status_badge: 'Fact',
         source_system: 'GWAM Suitability Registry',
-        next_actor: 'Advisor',
+        next_actor: 'Advisor: Continue portfolio recommendations',
         payload: { expiresAt: expires.toISOString(), ...(riskProfile ? { riskProfile } : {}) },
       })
       if (riskProfile) {
@@ -145,18 +161,24 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (actions.includes('bump_plan_version')) {
-      const nextVersion = Number(current.plan_version || 1) + 1
+      const requested = Number(body.plan_version ?? body.planVersion)
+      const nextVersion = Number.isFinite(requested) && requested > 0
+        ? requested
+        : Number(current.plan_version || 1) + 1
       patch.plan_version = nextVersion
+      patch.status = 'Plan Published'
+      patch.annual_review_acknowledged = false
+      patch.annual_review_acknowledged_at = null
       events.push({
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'all',
         actor_role: String(body.actorRole || body.actor_role || 'Advisor'),
         event_type: 'plan_version_bumped',
-        title: `Plan version advanced to v${nextVersion}`,
+        title: String(body.summary || `Plan version published as v${nextVersion}`),
         status_badge: 'Recommendation',
         source_system: 'One Manulife Case Orchestrator',
-        next_actor: 'Client',
+        next_actor: 'Client: Review & e-sign Approvals Inbox',
         payload: { planVersion: nextVersion },
       })
     }

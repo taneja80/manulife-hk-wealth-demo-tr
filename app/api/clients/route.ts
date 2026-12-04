@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
 import { isCohort } from '@/data/seed-hk-personas'
+import { demoSurface } from '@/lib/demo-surface'
 import { getEnrichedClient, listEnrichedClients } from '@/lib/enrich-client'
+import { withFederatedView } from '@/lib/federated-view'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -9,13 +11,15 @@ export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
   try {
+    const surface = demoSurface(req)
     const id = req.nextUrl.searchParams.get('id')
     if (id) {
       const client = await getEnrichedClient(id)
       if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
-      return NextResponse.json({ client })
+      const [view] = await withFederatedView([client], surface)
+      return NextResponse.json({ client: view })
     }
-    const clients = await listEnrichedClients()
+    const clients = await withFederatedView(await listEnrichedClients(), surface)
     return NextResponse.json({ clients })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to load clients'

@@ -2,41 +2,52 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
-export const runtime = 'nodejs';
-
-function runtimeEnv(name: string) {
-  return process.env[name];
-}
-
-const SUPABASE_URL = ['NEXT_PUBLIC', 'SUPABASE_URL'].join('_');
-const SUPABASE_SERVICE_KEY = ['SUPABASE', 'SERVICE_ROLE_KEY'].join('_');
 
 export async function GET() {
   const checks = {
-    supabaseConfigured: Boolean(runtimeEnv(SUPABASE_URL) && runtimeEnv(SUPABASE_SERVICE_KEY)),
-    vertexConfigured: Boolean(runtimeEnv('GCP_PROJECT_ID') && runtimeEnv('GCP_SERVICE_ACCOUNT_B64')),
-    vertexLocation: runtimeEnv('GCP_LOCATION') || 'global',
-    pinGateConfigured: Boolean(runtimeEnv('DEMO_ACCESS_PIN')),
+    supabaseConfigured: Boolean(
+      process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+    ),
+    vertexConfigured: Boolean(
+      process.env.GCP_PROJECT_ID && process.env.GCP_SERVICE_ACCOUNT_B64
+    ),
+    vertexLocation: process.env.GCP_LOCATION || 'global',
+    pinGateConfigured: Boolean(process.env.DEMO_ACCESS_PIN),
     dbConnected: false,
+    dbError: null as string | null,
     clientCount: 0,
     battlecardCount: 0,
+    caseCount: 0,
+    consentCount: 0,
   };
 
   try {
     const supabase = getSupabaseAdmin();
-    const [{ count: clientCount }, { count: battlecardCount }] = await Promise.all([
+    const [clientsRes, battlecardsRes, casesRes, consentsRes] = await Promise.all([
       supabase.from('clients').select('*', { count: 'exact', head: true }),
       supabase.from('competitor_battlecards').select('*', { count: 'exact', head: true }),
+      supabase.from('cases').select('*', { count: 'exact', head: true }),
+      supabase.from('consents').select('*', { count: 'exact', head: true }),
     ]);
-    checks.dbConnected = true;
-    checks.clientCount = clientCount ?? 0;
-    checks.battlecardCount = battlecardCount ?? 0;
+
+    const firstErr = clientsRes.error || battlecardsRes.error;
+    if (firstErr) {
+      checks.dbConnected = false;
+      checks.dbError = `${firstErr.code || 'DB_ERROR'}: ${firstErr.message}`;
+    } else {
+      checks.dbConnected = true;
+      checks.clientCount = clientsRes.count ?? 0;
+      checks.battlecardCount = battlecardsRes.count ?? 0;
+      checks.caseCount = casesRes.error ? 0 : casesRes.count ?? 0;
+      checks.consentCount = consentsRes.error ? 0 : consentsRes.count ?? 0;
+    }
   } catch (err) {
-    console.error('Health check DB error:', err);
+    checks.dbConnected = false;
+    checks.dbError = err instanceof Error ? err.message : 'Unknown database error';
   }
 
   return NextResponse.json({
-    ok: checks.dbConnected && checks.vertexConfigured,
+    ok: checks.dbConnected && checks.vertexConfigured && checks.clientCount > 0,
     timestamp: new Date().toISOString(),
     checks,
   });

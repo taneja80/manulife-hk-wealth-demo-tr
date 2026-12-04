@@ -1,5 +1,5 @@
 import { deterministicUuid, isoDaysFromToday } from './ids'
-import type { Cohort, CrmNote, Goal, Holding, Policy, Proposal, SeedPersona } from '@/lib/types'
+import type { Cohort, CrmNote, Goal, Holding, Policy, Proposal, SeedPersona as CanonicalSeedPersona } from '@/lib/types'
 
 const hid = (slug: string, key: string) => deterministicUuid(`${slug}:holding:${key}`)
 const pid = (slug: string, key: string) => deterministicUuid(`${slug}:policy:${key}`)
@@ -20,13 +20,13 @@ function note(slug: string, key: string, row: Omit<CrmNote, 'id'>): CrmNote {
   return { id: nid(slug, key), ...row }
 }
 
-function persona(input: Omit<SeedPersona, 'id' | 'is_seed_data'>): SeedPersona {
+function persona(input: Omit<CanonicalSeedPersona, 'id' | 'is_seed_data'>): CanonicalSeedPersona {
   return { ...input, id: deterministicUuid(`client:${input.slug}`), is_seed_data: true }
 }
 
 const hkd = 'HKD'
 
-export const SEED_PERSONAS: SeedPersona[] = [
+export const SEED_PERSONAS: CanonicalSeedPersona[] = [
   persona({
     slug: 'kenneth-wong',
     full_name: 'Kenneth Wong',
@@ -432,8 +432,86 @@ export const SEED_PERSONAS: SeedPersona[] = [
   }),
 ]
 
-export function personaByName(fullName: string): SeedPersona | undefined {
+export function personaByName(fullName: string): CanonicalSeedPersona | undefined {
   return SEED_PERSONAS.find((person) => person.full_name === fullName)
+}
+
+/**
+ * Structural persona shape used by the One Manulife hero seed.
+ * The 15 HK personas keep the canonical SeedPersona in lib/types.
+ */
+export type SeedPersona = {
+  id: string
+  slug?: string
+  full_name: string
+  age: number
+  cohort: string
+  occupation?: string
+  household_summary?: string
+  annual_income_hkd: number
+  risk_profile: string
+  preferred_currency?: string
+  days_since_last_contact: number
+  digital_intent_score: number
+  lapse_risk_flag: boolean
+  is_seed_data?: boolean
+  holdings: Array<{
+    id?: string
+    client_id?: string
+    category: string
+    product_name: string
+    currency?: string
+    market_value_hkd: number
+    cost_basis_hkd: number
+    annual_fee_pct: number
+    asset_class: string
+    maturity_date?: string | null
+  }>
+  policies: Array<{
+    id?: string
+    client_id?: string
+    policy_type: string
+    plan_name: string
+    sum_assured_hkd: number
+    annual_premium_hkd: number
+    status?: string
+    tax_deductible?: boolean
+    covered_person?: string
+  }>
+  goals: Array<{
+    id?: string
+    client_id?: string
+    title: string
+    target_amount_hkd: number
+    current_allocated_hkd: number
+    target_year: number
+    monthly_contribution_hkd?: number
+  }>
+  crm_notes: Array<{
+    id?: string
+    client_id?: string
+    channel: string
+    summary: string
+    created_at?: string
+    suitability_audit_log?: Record<string, string> | null
+  }>
+  proposals?: unknown[]
+  initial_proposals?: Array<{
+    id: string
+    title: string
+    initiated_by: string
+    status: string
+    recommended_actions: Array<{ actionType: string; description: string; amountHkd: number }>
+    projected_impact: {
+      annualFeeDeltaPct: number
+      estimatedTaxSavingHkd: number
+      monthlyIncomeBoostHkd: number
+      protectionGapClosedHkd?: number
+    }
+    advisor_suitability_rationale?: string | null
+    pdf_email_draft?: string | null
+    is_seed_data?: boolean
+  }>
 }
 
 export function isCohort(value: string): value is Cohort {

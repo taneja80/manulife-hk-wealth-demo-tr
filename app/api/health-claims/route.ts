@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { demoSurface } from '@/lib/demo-surface'
+import { resolveDemoSurface } from '@/lib/demo-auth'
 import { advisorHealthClaimSummary } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   try {
     const clientId = req.nextUrl.searchParams.get('clientId')
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
-    const surface = demoSurface(req)
+    const surface = await resolveDemoSurface(req)
     const supabase = getSupabaseAdmin()
     if (surface !== 'client') {
       const { data, error } = await supabase
@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (demoSurface(req) !== 'client') {
+    if ((await resolveDemoSurface(req)) !== 'client') {
       return NextResponse.json(
         { error: 'Private health claims can only be submitted from the client surface' },
         { status: 403 },

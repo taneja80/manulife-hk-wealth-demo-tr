@@ -6,15 +6,13 @@ import {
   type ExternalPolicyRecord,
   type Gl27Mode,
 } from '@/data/sample-external-policies';
+import { resolveDemoSurface } from '@/lib/demo-auth';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 
 export const dynamic = 'force-dynamic';
 
-function parseSurface(request: NextRequest): DemoSurface {
-  const raw = (request.headers.get('x-demo-surface') || 'advisor').toLowerCase();
-  if (raw === 'client') return 'client';
-  if (raw === 'co_browse') return 'co_browse';
-  return 'advisor';
+async function parseSurface(request: NextRequest): Promise<DemoSurface> {
+  return resolveDemoSurface(request);
 }
 
 function normalizeDbScanRow(row: Record<string, unknown>): ExternalPolicyRecord {
@@ -70,7 +68,7 @@ function normalizeDbScanRow(row: Record<string, unknown>): ExternalPolicyRecord 
 
 export async function GET(request: NextRequest) {
   try {
-    const surface = parseSurface(request);
+    const surface = await parseSurface(request);
     const clientId = request.nextUrl.searchParams.get('clientId');
     if (!clientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
@@ -113,7 +111,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const surface = parseSurface(request);
+    const surface = await parseSurface(request);
     const body = await request.json();
     const {
       client_id,

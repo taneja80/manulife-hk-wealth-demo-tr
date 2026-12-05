@@ -2,6 +2,7 @@
 
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { demoRoleFromNextPath, safeInternalNextPath } from '@/lib/demo-auth-shared';
 
 function LoginForm() {
   const [pin, setPin] = useState('');
@@ -9,7 +10,8 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get('next') || '/advisor';
+  const nextPath = safeInternalNextPath(searchParams.get('next'), '/advisor');
+  const role = demoRoleFromNextPath(nextPath);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -19,7 +21,7 @@ function LoginForm() {
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pin }),
+        body: JSON.stringify({ pin, next: nextPath, role }),
       });
       if (!res.ok) {
         setError('Invalid access PIN. Please check with the demo presenter.');

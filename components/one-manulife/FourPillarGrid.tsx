@@ -57,6 +57,18 @@ export function FourPillarGrid({
     if (upper === 'INSTRUCTION') return copy.badges.instruction;
     return badge;
   };
+  const pillarMetricLabel = (key: PillarCardSummary['key']) => {
+    if (key === 'protection') return copy.pillars.subLabels.protectionMetric;
+    if (key === 'ilp') return copy.pillars.subLabels.ilpMetric;
+    if (key === 'retirement') return copy.pillars.subLabels.retirementMetric;
+    return copy.pillars.subLabels.investmentMetric;
+  };
+  const pillarLiquidityNote = (key: PillarCardSummary['key']) => {
+    if (key === 'protection') return copy.pillars.subLabels.protectionLiquidity;
+    if (key === 'ilp') return copy.pillars.subLabels.ilpLiquidity;
+    if (key === 'retirement') return copy.pillars.subLabels.retirementLiquidity;
+    return copy.pillars.subLabels.investmentLiquidity;
+  };
 
   async function handleAdvisorRequestAccess(pillarKey: PillarKey) {
     setBusyKey(pillarKey);
@@ -171,7 +183,7 @@ export function FourPillarGrid({
               {/* Primary Value vs Explicit Not Shared / Unlinked State (Principle 4) */}
               <div className="mt-4">
                 <div className="text-[11px] uppercase tracking-wider text-[#5B6172] font-semibold">
-                  {card.primaryMetricLabel}
+                  {pillarMetricLabel(card.key)}
                 </div>
 
                 {isNotShared ? (
@@ -199,7 +211,7 @@ export function FourPillarGrid({
 
             {/* Footer: Liquidity Cue + Context Action */}
             <div className="mt-4 pt-3 border-t border-[#E2E6EA] space-y-2">
-              <p className="text-[11px] text-[#5B6172] leading-snug">{card.liquidityNote}</p>
+              <p className="text-[11px] text-[#5B6172] leading-snug">{pillarLiquidityNote(card.key)}</p>
 
               {statusMessage[consentPillar] ? (
                 <div className="text-[11px] font-medium text-[#007A40] bg-[#E9F7F0] px-2 py-1 border border-[#BFE8D3]">

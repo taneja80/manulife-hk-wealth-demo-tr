@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 
 export interface PriorityTableClient {
   id: string;
@@ -25,16 +26,17 @@ interface PriorityQueueTableProps {
   onActiveFilterChange?: (filter: 'all' | PriorityFilterTag) => void;
 }
 
-const FILTER_PILLS: Array<{ id: 'all' | PriorityFilterTag; label: string }> = [
-  { id: 'all', label: 'All Clients' },
-  { id: 'ready_to_close', label: 'Ready to Close' },
-  { id: 'maturing_policy', label: 'Maturing Policy (<60d)' },
-  { id: 'premium_step_up', label: 'Premium Step-Up' },
-  { id: 'pre_retirement', label: 'Pre-Retirement' },
-  { id: 'zero_protection', label: 'Zero Protection' },
-  { id: 'underwater', label: 'Underwater (>10%)' },
-  { id: 'ilp_concentration', label: 'ILP Concentrated' },
-  { id: 'risk_expired', label: 'Risk Expired' },
+const FILTER_PILL_IDS: Array<'all' | PriorityFilterTag> = [
+  'all',
+  'ready_to_close',
+  'maturing_policy',
+  'premium_step_up',
+  'pre_retirement',
+  'zero_protection',
+  'underwater',
+  'ilp_concentration',
+  'risk_expired',
+  'warm_handoff',
 ];
 
 export function PriorityQueueTable({
@@ -44,6 +46,7 @@ export function PriorityQueueTable({
   activeFilter: controlledFilter,
   onActiveFilterChange,
 }: PriorityQueueTableProps) {
+  const { copy } = useHkLocale();
   const [internalFilter, setInternalFilter] = useState<'all' | PriorityFilterTag>('all');
   const activeFilter = controlledFilter ?? internalFilter;
   const setActiveFilter = (next: 'all' | PriorityFilterTag) => {
@@ -55,9 +58,9 @@ export function PriorityQueueTable({
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: clients.length };
-    for (const pill of FILTER_PILLS) {
-      if (pill.id === 'all') continue;
-      map[pill.id] = clients.filter((c) => c.priority.filterTags.includes(pill.id as PriorityFilterTag)).length;
+    for (const id of FILTER_PILL_IDS) {
+      if (id === 'all') continue;
+      map[id] = clients.filter((c) => c.priority.filterTags.includes(id as PriorityFilterTag)).length;
     }
     return map;
   }, [clients]);
@@ -84,10 +87,10 @@ export function PriorityQueueTable({
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-[#282B3E]">
-            Closing-Velocity Client Prioritisation Queue
+            {copy.advisorOverview.priorityQueueTitle}
           </h2>
           <p className="text-xs text-[#5B6172]">
-            Ranked deterministically by event urgency, opportunity size, digital intent &amp; close readiness.
+            {copy.advisorOverview.priorityQueueSub}
           </p>
         </div>
 
@@ -96,7 +99,7 @@ export function PriorityQueueTable({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search client, trigger, case ID..."
+            placeholder={copy.advisorOverview.searchPlaceholder}
             aria-label="Search prioritized clients"
             className="min-h-[40px] w-full sm:w-56 border border-[#E2E6EA] px-3 py-1.5 text-xs focus:outline-none focus:border-[#00A758]"
           />
@@ -106,30 +109,30 @@ export function PriorityQueueTable({
             aria-label="Sort client queue"
             className="min-h-[40px] border border-[#E2E6EA] px-2.5 py-1.5 text-xs font-semibold text-[#282B3E] bg-white"
           >
-            <option value="score">Sort: Closing Score</option>
-            <option value="opportunity">Sort: Opportunity HK$</option>
-            <option value="intent">Sort: Digital Intent</option>
+            <option value="score">{copy.advisorOverview.sortScore}</option>
+            <option value="opportunity">{copy.advisorOverview.sortOpportunity}</option>
+            <option value="intent">{copy.advisorOverview.sortIntent}</option>
           </select>
         </div>
       </div>
 
       {/* 1-Click Actionable Filter Pills */}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter clients by opportunity trigger">
-        {FILTER_PILLS.map((pill) => {
-          const count = counts[pill.id] ?? 0;
-          const active = activeFilter === pill.id;
+        {FILTER_PILL_IDS.map((pillId) => {
+          const count = counts[pillId] ?? 0;
+          const active = activeFilter === pillId;
           return (
             <button
-              key={pill.id}
+              key={pillId}
               type="button"
-              onClick={() => setActiveFilter(pill.id)}
+              onClick={() => setActiveFilter(pillId)}
               className={`min-h-[34px] px-2.5 py-1 text-[11px] font-semibold border transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#282B3E] text-white border-[#282B3E]'
                   : 'bg-[#F5F7F8] text-[#282B3E] border-[#E2E6EA] hover:border-[#00A758]'
               }`}
             >
-              {pill.label}{' '}
+              {copy.advisorOverview.filterPills[pillId]}{' '}
               <span className={`ml-1 tabular-nums ${active ? 'text-[#06C7BA]' : 'text-[#5B6172]'}`}>
                 ({count})
               </span>
@@ -143,11 +146,11 @@ export function PriorityQueueTable({
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr className="border-b border-[#E2E6EA] text-left text-[10px] uppercase tracking-wider text-[#5B6172]">
-              <th className="py-2.5 pr-3 font-bold">Client</th>
-              <th className="py-2.5 px-3 font-bold">Closing Score</th>
-              <th className="py-2.5 px-3 font-bold">Key Trigger &amp; Opportunity</th>
-              <th className="py-2.5 px-3 font-bold">Readiness</th>
-              <th className="py-2.5 pl-3 font-bold text-right">Fast Action</th>
+              <th className="py-2.5 pr-3 font-bold">{copy.advisorOverview.colClient}</th>
+              <th className="py-2.5 px-3 font-bold">{copy.advisorOverview.colScore}</th>
+              <th className="py-2.5 px-3 font-bold">{copy.advisorOverview.colTrigger}</th>
+              <th className="py-2.5 px-3 font-bold">{copy.advisorOverview.colReadiness}</th>
+              <th className="py-2.5 pl-3 font-bold text-right">{copy.advisorOverview.colAction}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F0F2F5]">

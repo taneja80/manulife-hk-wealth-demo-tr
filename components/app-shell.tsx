@@ -56,10 +56,11 @@ export function AppShell({
     { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
   ]
   const toolNav = [
-    { id: 'policy-xray', label: 'Policy X-Ray', icon: ScanSearch },
-    { id: 'protection', label: 'Protection review', icon: ShieldCheck },
-    { id: 'client-portal', label: 'Client portal', icon: BarChart3 },
+    { id: 'policy-xray', label: copy.navAdvisor.policyXray, icon: ScanSearch },
+    { id: 'protection', label: copy.navAdvisor.protectionReview, icon: ShieldCheck },
+    { id: 'client-portal', label: copy.navAdvisor.clientPortal, icon: BarChart3 },
   ] as const
+  const hideAdvisorChromeHeader = !clientPortal && !coBrowse && path === '/advisor'
 
   function isNavActive(id: string) {
     if (id === 'today') return path === '/advisor' && hash !== '#knowledge' && hash !== '#activity'
@@ -238,9 +239,9 @@ export function AppShell({
         <div className="rail-bottom"><div className="help-block"><CircleHelp size={17}/><div><b>Need help?</b><span>Visit the support centre</span></div></div><div className="advisor-profile"><div className="avatar avatar-small">AC</div><div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div><LogOut size={15}/></div></div>
       </aside>}
       <div className="main-column">
-        {!coBrowse && !embedMobile && (
+        {!coBrowse && !embedMobile && !hideAdvisorChromeHeader && (
           <header className={`app-header${embedStage ? ' embed-stage-header' : ''}`}>
-            <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : path === '/advisor' ? (hash === '#knowledge' ? copy.navAdvisor.knowledge : hash === '#activity' ? copy.navAdvisor.cases : copy.navAdvisor.today) : 'Client workspace'}</strong></div>
+            <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : 'Client workspace'}</strong></div>
             <div className="header-right">
               {!embedStage && <LanguageAndA11yControls />}
               {!embedStage && <span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span>}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { HoldingRow } from '@/lib/quant/holisticSummary';
 import { calculateRetirementReadiness } from '@/lib/quant/retirementReadiness';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
@@ -10,6 +10,7 @@ import {
   WhyAmISeeingThisDrawer,
   emitCaseSync,
 } from './EpistemicPrimitives';
+import { MpfFullPortabilityBanner } from './MpfFullPortabilityBanner';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface RetirementReadinessCardProps {
@@ -58,6 +59,12 @@ export function RetirementReadinessCard({
   // HK marginal tax estimate on TVC (up to HK$60,000 cap at 17% max bracket)
   const estTvcTaxSaving = Math.round(Math.min(60000, tvcAnnual) * 0.17);
 
+  useEffect(() => {
+    const openEmpf = () => setEmpfModalOpen(true)
+    window.addEventListener('one-manulife:open-empf', openEmpf)
+    return () => window.removeEventListener('one-manulife:open-empf', openEmpf)
+  }, [])
+
   // Semicircle gauge stroke math
   const radius = 64;
   const circumference = Math.PI * radius;
@@ -96,6 +103,7 @@ export function RetirementReadinessCard({
   return (
     <IllustrationWatermarkFrame label="RETIREMENT READINESS INDEX · SCENARIO ILLUSTRATION">
       <div className="p-5 space-y-4">
+        <MpfFullPortabilityBanner onLaunchEmpfHandoff={() => setEmpfModalOpen(true)} />
         <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6">
           {/* Semicircular 0-100 Readiness Gauge */}
           <div className="shrink-0 flex flex-col items-center">

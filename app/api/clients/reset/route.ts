@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
-import { KELVIN_INITIAL_CASE } from '@/data/seed-kelvin-wong'
+import { KELVIN_INITIAL_CASE, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
 import { ensureVelocityPersonas } from '@/lib/seed/ensure-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -18,11 +18,29 @@ export async function POST() {
     }
     const restored = await Promise.all(
       SEED_PERSONAS.map((person) =>
-        supabase.from('clients').update({ digital_intent_score: person.digital_intent_score }).eq('id', person.id),
+        supabase
+          .from('clients')
+          .update({
+            digital_intent_score: person.digital_intent_score,
+            annual_income_hkd: person.annual_income_hkd,
+            household_summary: person.household_summary ?? null,
+          })
+          .eq('id', person.id),
       ),
     )
     const restoreError = restored.find((result) => result.error)?.error
     if (restoreError) return NextResponse.json({ error: restoreError.message }, { status: 500 })
+
+    // Restore Kelvin Wong income/household after live Journey J3 demos (New Baby / Promotion).
+    const { error: kelvinClientError } = await supabase
+      .from('clients')
+      .update({
+        annual_income_hkd: KELVIN_WONG_PERSONA.annual_income_hkd,
+        household_summary: KELVIN_WONG_PERSONA.household_summary,
+        digital_intent_score: KELVIN_WONG_PERSONA.digital_intent_score,
+      })
+      .eq('id', KELVIN_WONG_PERSONA.id)
+    if (kelvinClientError) return NextResponse.json({ error: kelvinClientError.message }, { status: 500 })
 
     const { error: kelvinError } = await supabase.from('cases').upsert(
       { ...KELVIN_INITIAL_CASE, annual_review_acknowledged_at: null, updated_at: new Date().toISOString() },

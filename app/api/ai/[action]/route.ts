@@ -11,7 +11,8 @@ import {
 import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter'
 import { loadSanitizedAiContext, refusalSurface, vertexClientFacts } from '@/lib/guardrails/loadSanitizedContext'
 import { getEnrichedClient } from '@/lib/enrich-client'
-import { demoSurface, type DemoSurface } from '@/lib/demo-surface'
+import { resolveDemoSurface } from '@/lib/demo-auth'
+import type { DemoSurface } from '@/lib/demo-surface'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { Battlecard } from '@/lib/types'
 import { generateStructuredJson, LITE_MODEL, PRIMARY_MODEL } from '@/lib/vertex'
@@ -21,11 +22,9 @@ export const dynamic = 'force-dynamic'
 
 const ACTIONS = ['brief', 'drawdown', 'translate', 'debrief', 'knowledge', 'battlecard-coach'] as const
 
-function resolveSurface(req: NextRequest, action: string): DemoSurface {
-  const header = req.headers.get('x-demo-surface')
-  if (header === 'client' || header === 'advisor' || header === 'co_browse') return header
+async function resolveSurface(req: NextRequest, action: string): Promise<DemoSurface> {
   if (action === 'knowledge') return 'client'
-  return demoSurface(req)
+  return resolveDemoSurface(req)
 }
 
 export async function POST(req: NextRequest, context: { params: Promise<{ action: string }> }) {
@@ -33,19 +32,19 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
   if (!ACTIONS.includes(action as (typeof ACTIONS)[number])) {
     return NextResponse.json({ error: 'Unknown AI action' }, { status: 404 })
   }
-  if (action === 'battlecard-coach' && req.headers.get('x-demo-surface') !== 'advisor') {
-    return NextResponse.json(
-      { error: 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.' },
-      { status: 403 },
-    )
-  }
   try {
     const body = await req.json()
     const fallbackMode = Boolean(body.fallbackMode)
     const client = body.clientId ? await getEnrichedClient(String(body.clientId)) : null
     if (body.clientId && !client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
     if (!client) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
-    const surface = resolveSurface(req, action)
+    const surface = await resolveSurface(req, action)
+    if (action === 'battlecard-coach' && surface !== 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.' },
+        { status: 403 },
+      )
+    }
     const sanitized = await loadSanitizedAiContext(client, surface)
     const question = String(body.question || '')
     if (question) {

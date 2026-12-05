@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
 import { isCohort } from '@/data/seed-hk-personas'
-import { demoSurface } from '@/lib/demo-surface'
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
 import { getEnrichedClient, listEnrichedClients } from '@/lib/enrich-client'
 import { withFederatedView } from '@/lib/federated-view'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -13,7 +13,8 @@ const DEFAULT_CONSENT_PILLARS = ['life', 'health', 'ilp', 'mpf', 'investment'] a
 
 export async function GET(req: NextRequest) {
   try {
-    const surface = demoSurface(req)
+    // Consent filtering uses auth-bound surface resolution — header alone cannot elevate to advisor.
+    const surface = await resolveDemoSurface(req)
     const id = req.nextUrl.searchParams.get('id')
     if (id) {
       const client = await getEnrichedClient(id)
@@ -32,6 +33,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+    const surface = await resolveDemoSurface(req)
+    if (surface !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: client creation is advisor-only' }, { status: 403 })
+    }
+
     const body = await req.json()
     const fullName = String(body.full_name || '').trim()
     if (!fullName) return NextResponse.json({ error: 'Client name is required' }, { status: 400 })

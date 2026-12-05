@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { DemoBoot } from '@/components/demo-boot'
+import { LanguageAndA11yProvider } from '@/components/one-manulife/LanguageAndA11yProvider'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -39,9 +40,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="antialiased">
-        <DemoBoot fallbackDefault={process.env['NEXT_PUBLIC_' + 'DEFAULT_FALLBACK_MODE'] === 'true'} />
-        {children}
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        <LanguageAndA11yProvider>
+          <DemoBoot fallbackDefault={process.env['NEXT_PUBLIC_' + 'DEFAULT_FALLBACK_MODE'] === 'true'} />
+          {children}
+          {process.env.NODE_ENV === 'production' && <Analytics />}
+        </LanguageAndA11yProvider>
       </body>
     </html>
   )

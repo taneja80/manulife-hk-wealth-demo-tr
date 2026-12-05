@@ -3,6 +3,7 @@
 import React from 'react';
 import type { HolisticFinancialSummary, DemoSurface } from '@/lib/types/one-manulife';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 
 interface HolisticSummaryStripProps {
   summary: HolisticFinancialSummary;
@@ -17,6 +18,7 @@ export function HolisticSummaryStrip({
   hasOpenHealthRequest = false,
   onOpenConsentCentre,
 }: HolisticSummaryStripProps) {
+  const { copy } = useHkLocale();
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
   const total = Math.max(1, aum.totalConsentedAumHkd);
 
@@ -38,7 +40,7 @@ export function HolisticSummaryStrip({
                 Total Managed Wealth &amp; Retirement (AUM)
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
-                FACT
+                {copy.badges.fact}
               </span>
             </div>
             {aum.excludedPillars.length > 0 ? (
@@ -130,7 +132,7 @@ export function HolisticSummaryStrip({
                 Total Protection Coverage
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
-                FACT
+                {copy.badges.fact}
               </span>
             </div>
             <span className="text-[11px] font-medium text-[#5B6172]">

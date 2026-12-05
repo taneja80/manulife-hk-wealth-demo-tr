@@ -19,16 +19,19 @@ import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
+import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 const rates: Record<string, number> = { HKD: 1, USD: 1 / 7.8, CNY: 0.92 }
 
 type Knowledge = { answer: string; citations: string[]; escalation: string }
-type PortalTab = 'home' | 'plan' | 'approvals' | 'health' | 'consent'
+type PortalTab = 'home' | 'plan' | 'approvals' | 'ask' | 'health' | 'consent'
 
 export function ClientPortal({ id }: { id?: string }) {
   const demo = useDemoState()
+  const { copy } = useHkLocale()
   const person = id
     ? demo.clients.find((client) => client.id === id || client.slug === id)
     : demo.clients.find((client) => client.full_name === 'Kelvin Wong')
@@ -109,9 +112,10 @@ export function ClientPortal({ id }: { id?: string }) {
   const refreshClient = () => { void refreshClients('client') }
 
   const tabs: Array<{ id: PortalTab; label: string }> = [
-    { id: 'home', label: 'Home' },
-    { id: 'plan', label: 'Plan' },
-    { id: 'approvals', label: 'Approvals' },
+    { id: 'home', label: copy.navClient.home },
+    { id: 'plan', label: copy.navClient.plan },
+    { id: 'approvals', label: copy.navClient.activity },
+    { id: 'ask', label: copy.navClient.ask },
     { id: 'health', label: 'Health (Private)' },
     { id: 'consent', label: 'Consent Centre' },
   ]
@@ -198,6 +202,18 @@ export function ClientPortal({ id }: { id?: string }) {
           surface="client"
           hasChequePaymentMode={hasChequePaymentMode}
           onMutated={refreshClient}
+        />
+      </div>
+    ) : null}
+
+    {portalTab === 'ask' ? (
+      <div className="mb-6">
+        <AskManulifePanel
+          clientId={person.id}
+          clientName={person.full_name}
+          caseId={caseRecord?.id || null}
+          failSafeMode={demo.fallbackMode}
+          onHandoffLogged={() => { void refreshClients('client') }}
         />
       </div>
     ) : null}

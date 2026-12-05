@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { ExplainableRule } from '@/lib/quant/protection360';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 
 export type EpistemicBadgeKind =
   | 'FACT'
@@ -25,13 +26,24 @@ const BADGE_STYLES: Record<EpistemicBadgeKind, string> = {
 };
 
 export function EpistemicBadge({ kind, className = '' }: { kind: string; className?: string }) {
+  const { copy } = useHkLocale();
   const normalized = (kind || 'FACT').toUpperCase() as EpistemicBadgeKind;
   const style = BADGE_STYLES[normalized] || 'bg-[#F5F7F8] text-[#282B3E] border-[#D4DAE2]';
+  const label =
+    normalized === 'FACT'
+      ? copy.badges.fact
+      : normalized === 'ILLUSTRATION'
+        ? copy.badges.illustration
+        : normalized === 'RECOMMENDATION'
+          ? copy.badges.recommendation
+          : normalized === 'INSTRUCTION'
+            ? copy.badges.instruction
+            : normalized;
   return (
     <span
       className={`inline-flex items-center text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 border ${style} ${className}`}
     >
-      {normalized}
+      {label}
     </span>
   );
 }

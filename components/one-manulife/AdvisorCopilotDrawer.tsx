@@ -1,0 +1,328 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useHkLocale } from './LanguageAndA11yProvider';
+import { emitCaseSync } from './EpistemicPrimitives';
+
+interface AdvisorCopilotDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  clientId: string;
+  clientName: string;
+  caseId?: string | null;
+  failSafeMode?: boolean;
+}
+
+interface ChatEntry {
+  id: string;
+  role: 'advisor' | 'copilot';
+  text: string;
+  mode?: string;
+  refused?: boolean;
+  citations?: string[];
+  guardrails?: string[];
+}
+
+export function AdvisorCopilotDrawer({
+  open,
+  onClose,
+  clientId,
+  clientName,
+  caseId,
+  failSafeMode = false,
+}: AdvisorCopilotDrawerProps) {
+  const { locale, copy } = useHkLocale();
+  const [scope, setScope] = useState<'client' | 'book' | 'knowledge'>('client');
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatEntry[]>([]);
+
+  if (!open) return null;
+
+  const demoChips =
+    scope === 'client'
+      ? [
+          {
+            label: `Prep ${clientName.split(' ')[0]}'s meeting (3 bullets)`,
+            q: `Prep me for ${clientName}'s annual review in 3 crisp bullets — what changed and what is blocking a switch?`,
+          },
+          {
+            label: 'HK Tax: TVC + VHIS check',
+            q: `Run ${clientName}'s Hong Kong tax optimization if they add HK$60,000 TVC alongside existing VHIS.`,
+          },
+          {
+            label: 'Health claim details? (Privacy Proof)',
+            q: `What is ${clientName}'s recent health claim diagnosis and hospital bill for?`,
+          },
+          {
+            label: 'Check MPF fund fees (Consent Proof)',
+            q: `Analyze ${clientName}'s MPF accounts and compare fees against Manulife MPF Core Accumulation Fund.`,
+          },
+        ]
+      : scope === 'book'
+      ? [
+          {
+            label: 'Expired risk profiles across book',
+            q: 'Which clients across my 16-client book have expired risk profiles or >50% HK/China concentration?',
+          },
+          {
+            label: 'Partial consent opportunities',
+            q: 'Which clients have unshared pillars where I should send a value-exchange consent request?',
+          },
+        ]
+      : [
+          {
+            label: 'Compare DIS vs Retirement Income MPF',
+            q: 'Compare Manulife MPF Core Accumulation Fund vs Manulife MPF Retirement Income Fund and China Value Fund.',
+          },
+          {
+            label: 'Apollo PLP vs MI Plus 2 ILAS rules',
+            q: 'Summarize key Hong Kong differences between Apollo Protection Linked Plan and Manulife Investment Plus 2.',
+          },
+        ];
+
+  async function askQuestion(qText: string) {
+    const trimmed = qText.trim();
+    if (!trimmed || loading) return;
+    setSavedNotice(null);
+    const userMsg: ChatEntry = { id: `u-${Date.now()}`, role: 'advisor', text: trimmed };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/ai/advisor-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
+        body: JSON.stringify({
+          question: trimmed,
+          scope,
+          clientId,
+          locale,
+          failSafeMode,
+        }),
+      });
+      const data = await res.json();
+      const botMsg: ChatEntry = {
+        id: `a-${Date.now()}`,
+        role: 'copilot',
+        text: data.answer || data.error || 'Unable to generate response.',
+        mode: data.mode,
+        refused: Boolean(data.refused),
+        citations: Array.isArray(data.citations) ? data.citations : [],
+        guardrails: Array.isArray(data.auditGuardrailsApplied) ? data.auditGuardrailsApplied : [],
+      };
+      setMessages((prev) => [...prev, botMsg]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { id: `e-${Date.now()}`, role: 'copilot', text: 'Connection error contacting Advisor Copilot.' },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveToPrivateNotes(text: string) {
+    try {
+      await fetch('/api/timeline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
+        body: JSON.stringify({
+          case_id: caseId || null,
+          client_id: clientId,
+          pillar: 'all',
+          actor_role: 'Advisor',
+          event_type: 'advisor_ai_brief_saved',
+          title: `Advisor reviewed & saved AI meeting brief draft (${text.slice(0, 90)}...)`,
+          status_badge: 'Fact',
+          source_system: 'Advisor AI Copilot (Private Review)',
+          next_actor: 'Advisor: Conduct client review',
+        }),
+      });
+      setSavedNotice('Saved reviewed brief note to case record.');
+      emitCaseSync(clientId, 'advisor_note_saved');
+    } catch {
+      setSavedNotice('Could not save note right now.');
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label="Advisor AI Copilot">
+      <div className="w-full max-w-xl bg-white h-full flex flex-col border-l border-[#E2E6EA] shadow-2xl">
+        {/* Header */}
+        <div className="bg-[#282B3E] text-white p-4 border-b-4 border-b-[#00A758] flex items-start justify-between gap-3">
+          <div>
+            <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
+              One Manulife · Live Vertex AI + Guardrails
+            </div>
+            <h2 className="text-base font-bold mt-0.5">{copy.copilot.title}</h2>
+            <p className="text-[11px] text-[#D7DCE6] mt-0.5">{copy.copilot.subtitle}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Advisor Copilot"
+            className="min-h-[40px] min-w-[40px] text-white hover:bg-white/10 font-bold cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Scope Selector */}
+        <div className="p-3 bg-[#F5F7F8] border-b border-[#E2E6EA] flex flex-wrap gap-1.5">
+          {(
+            [
+              { id: 'client', label: `${copy.copilot.scopeClient}: ${clientName}` },
+              { id: 'book', label: copy.copilot.scopeBook },
+              { id: 'knowledge', label: copy.copilot.scopeKnowledge },
+            ] as const
+          ).map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setScope(s.id)}
+              className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
+                scope === s.id
+                  ? 'bg-[#282B3E] text-white border-[#282B3E]'
+                  : 'bg-white text-[#282B3E] border-[#D4DAE2] hover:border-[#00A758]'
+              }`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Compliance Strip */}
+        <div className="px-4 py-2 bg-[#FFF6EB] border-b border-[#F5D3A1] text-[11px] text-[#7A4500] font-semibold">
+          {copy.copilot.draftNotice}
+        </div>
+
+        {/* Demo Quick Chips */}
+        <div className="p-3 border-b border-[#E2E6EA] flex flex-wrap gap-1.5">
+          {demoChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => askQuestion(chip.q)}
+              className="text-[11px] px-2.5 py-1.5 bg-[#F5F7F8] hover:bg-[#E9F7F0] border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] font-medium cursor-pointer text-left"
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Conversation Feed */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAFBFD]">
+          {messages.length === 0 ? (
+            <div className="p-4 bg-white border border-[#E2E6EA] text-xs text-[#5B6172] space-y-2">
+              <div className="font-bold text-[#282B3E]">Try a Live Guardrail or Advisory Query:</div>
+              <p>
+                Ask in <strong>English, Traditional Chinese, or Cantonese</strong>. Try probing{' '}
+                <strong>health claim details</strong> or querying <strong>MPF after revoking consent</strong> to
+                prove the server-side privacy wall live.
+              </p>
+            </div>
+          ) : (
+            messages.map((m) => (
+              <div
+                key={m.id}
+                className={`p-3.5 text-xs border ${
+                  m.role === 'advisor'
+                    ? 'bg-[#282B3E] text-white border-[#282B3E] ml-8'
+                    : m.refused
+                    ? 'bg-[#FFF2F0] text-[#6E1E15] border-[#EC6453] border-l-4 border-l-[#C63D2F] mr-4'
+                    : 'bg-white text-[#1E202B] border-[#E2E6EA] border-l-4 border-l-[#00A758] mr-4'
+                }`}
+              >
+                {m.role === 'copilot' ? (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]">
+                      {m.refused ? 'GUARDRAIL REFUSAL' : 'AI DRAFT · ADVISOR REVIEW'}
+                    </span>
+                    {m.mode ? (
+                      <span className="text-[10px] font-mono text-[#5B6172]">{m.mode}</span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="whitespace-pre-wrap leading-relaxed">{m.text}</div>
+
+                {m.citations && m.citations.length > 0 ? (
+                  <div className="mt-2.5 pt-2 border-t border-[#E2E6EA] flex flex-wrap gap-1">
+                    {m.citations.map((c) => (
+                      <span
+                        key={c}
+                        className="text-[10px] px-1.5 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+
+                {m.role === 'copilot' && !m.refused ? (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => saveToPrivateNotes(m.text)}
+                      className="text-[11px] font-semibold px-2.5 py-1 border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
+                    >
+                      {copy.copilot.saveNote}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(m.text);
+                        setSavedNotice('Copied follow-up draft to clipboard for advisor review.');
+                      }}
+                      className="text-[11px] font-semibold px-2.5 py-1 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer"
+                    >
+                      {copy.copilot.copyFollowUp}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ))
+          )}
+          {loading ? (
+            <div className="p-3 bg-white border border-[#E2E6EA] text-xs text-[#5B6172]">
+              Consulting sanitized records &amp; Vertex AI...
+            </div>
+          ) : null}
+          {savedNotice ? (
+            <div className="p-2.5 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40] font-medium">
+              {savedNotice}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Input Form */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            askQuestion(input);
+          }}
+          className="p-3 bg-white border-t border-[#E2E6EA] flex gap-2"
+        >
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder={copy.copilot.placeholder}
+            aria-label="Ask Advisor Copilot"
+            className="flex-1 min-h-[44px] border border-[#E2E6EA] px-3 py-2 text-xs text-[#1E202B] focus:outline-none focus:border-[#00A758]"
+          />
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="min-h-[44px] px-4 bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+          >
+            {copy.copilot.send}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

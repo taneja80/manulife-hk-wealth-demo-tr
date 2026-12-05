@@ -17,7 +17,7 @@ export function calculatePortfolioHealth(holdings: QuantHolding[], policies: Qua
   const hkChinaConcentrationPct = totalAumHkd > 0 ? (hkChinaValue / totalAumHkd) * 100 : 0
 
   const cashValue = holdings
-    .filter((holding) => holding.asset_class === 'Cash')
+    .filter((holding) => holding.asset_class === 'Cash' || holding.asset_class === 'Money Market')
     .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
   const cashDragPct = totalAumHkd > 0 ? (cashValue / totalAumHkd) * 100 : 0
 
@@ -55,10 +55,10 @@ export function calculatePortfolioHealth(holdings: QuantHolding[], policies: Qua
         detail: `${weightedFeePct.toFixed(2)}% p.a. weighted TER/policy fee`,
       },
       {
-        label: 'Idle Cash / Inflation Drag',
+        label: 'Conservative Fund Over-Allocation',
         score: cashScore,
         status: cashDragPct > 35 ? 'Alert' : cashDragPct > 18 ? 'Watch' : 'Healthy',
-        detail: `${cashDragPct.toFixed(1)}% sitting in cash or rolling time deposits`,
+        detail: `${cashDragPct.toFixed(1)}% over-allocated in MPF Conservative Fund (SHK125)`,
       },
       {
         label: 'Drawdown Resilience',

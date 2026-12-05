@@ -43,7 +43,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     holdings: [
       holding('kenneth-wong', 'ilas', { category: 'ILAS', product_name: 'Legacy China Equity ILAS', currency: hkd, market_value_hkd: 2150000, cost_basis_hkd: 3002793, annual_fee_pct: 2.35, asset_class: 'HK/China Equity', maturity_date: null }),
       holding('kenneth-wong', 'mpf', { category: 'MPF', product_name: 'MPF Core Accumulation', currency: hkd, market_value_hkd: 1850000, cost_basis_hkd: 1720000, annual_fee_pct: 1.25, asset_class: 'Global Equity', maturity_date: null }),
-      holding('kenneth-wong', 'cash', { category: 'Cash/Time Deposit', product_name: 'HKD Savings', currency: hkd, market_value_hkd: 280000, cost_basis_hkd: 280000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('kenneth-wong', 'cash', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 280000, cost_basis_hkd: 280000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('kenneth-wong', 'vhis', { policy_type: 'VHIS', plan_name: 'Standard VHIS', sum_assured_hkd: 420000, annual_premium_hkd: 4800, status: 'Active', tax_deductible: true, covered_person: 'Self' }),
@@ -124,7 +124,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     age: 44,
     cohort: 'cross_sell',
     occupation: 'Dual-income professional household',
-    household_summary: 'Joint household ages 44 / 42. Four MPF accounts, HK$1.2M idle cash, one basic VHIS.',
+    household_summary: 'Joint household ages 44 / 42. Four MPF accounts, HK$1.2M over-allocated in MPF Conservative (SHK125), one basic VHIS.',
     annual_income_hkd: 1450000,
     risk_profile: 'Moderate',
     preferred_currency: hkd,
@@ -136,7 +136,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
       holding('raymond-michelle-chan', 'mpf2', { category: 'MPF', product_name: 'Employer MPF — Michelle', currency: hkd, market_value_hkd: 540000, cost_basis_hkd: 490000, annual_fee_pct: 1.4, asset_class: 'Global Equity', maturity_date: null }),
       holding('raymond-michelle-chan', 'mpf3', { category: 'MPF', product_name: 'Preserved MPF Account A', currency: hkd, market_value_hkd: 480000, cost_basis_hkd: 450000, annual_fee_pct: 1.55, asset_class: 'HK/China Equity', maturity_date: null }),
       holding('raymond-michelle-chan', 'mpf4', { category: 'MPF', product_name: 'Preserved MPF Account B', currency: hkd, market_value_hkd: 460000, cost_basis_hkd: 430000, annual_fee_pct: 1.5, asset_class: 'Multi-Asset Income', maturity_date: null }),
-      holding('raymond-michelle-chan', 'cash', { category: 'Cash/Time Deposit', product_name: 'Idle HKD Time Deposit', currency: hkd, market_value_hkd: 1200000, cost_basis_hkd: 1200000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('raymond-michelle-chan', 'cash', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 1200000, cost_basis_hkd: 1200000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
       holding('raymond-michelle-chan', 'ut', { category: 'Unit Trust', product_name: 'Global Balanced Fund', currency: hkd, market_value_hkd: 1500000, cost_basis_hkd: 1450000, annual_fee_pct: 1.15, asset_class: 'Multi-Asset Income', maturity_date: null }),
     ],
     policies: [
@@ -153,7 +153,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     age: 63,
     cohort: 'cross_sell',
     occupation: 'Retired retailer',
-    household_summary: 'Endowment matures in 38 days. Most other wealth sits in rolling HKD time deposits.',
+    household_summary: 'Endowment matures in 38 days. Most other wealth sits in over-allocated MPF Conservative Fund (SHK125).',
     annual_income_hkd: 420000,
     risk_profile: 'Conservative',
     preferred_currency: hkd,
@@ -162,7 +162,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     lapse_risk_flag: false,
     holdings: [
       holding('mei-ling-ho', 'endow', { category: 'Endowment', product_name: 'Maturing Participating Endowment', currency: hkd, market_value_hkd: 2800000, cost_basis_hkd: 2650000, annual_fee_pct: 1.4, asset_class: 'Fixed Income', maturity_date: isoDaysFromToday(38) }),
-      holding('mei-ling-ho', 'td', { category: 'Cash/Time Deposit', product_name: 'Rolling HKD Time Deposits', currency: hkd, market_value_hkd: 3400000, cost_basis_hkd: 3400000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('mei-ling-ho', 'td', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 3400000, cost_basis_hkd: 3400000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('mei-ling-ho', 'vhis', { policy_type: 'VHIS', plan_name: 'VHIS Standard Plus', sum_assured_hkd: 800000, annual_premium_hkd: 9000, status: 'Active', tax_deductible: true, covered_person: 'Self' }),
@@ -178,7 +178,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     age: 52,
     cohort: 'cross_sell',
     occupation: 'GBA trading company owner',
-    household_summary: 'USD savings, CNY funds and USD cash. Estate liquidity is the open question.',
+    household_summary: 'USD Savings Plan, CNY funds and LifeCo accumulated policy dividends. Estate liquidity is the open question.',
     annual_income_hkd: 2400000,
     risk_profile: 'Balanced',
     preferred_currency: 'USD',
@@ -188,7 +188,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     holdings: [
       holding('david-lin', 'usd', { category: 'Endowment', product_name: 'USD Savings Plan', currency: 'USD', market_value_hkd: 6200000, cost_basis_hkd: 5900000, annual_fee_pct: 1.3, asset_class: 'Fixed Income', maturity_date: null }),
       holding('david-lin', 'cny', { category: 'Unit Trust', product_name: 'CNY Bond & Equity Funds', currency: 'CNY', market_value_hkd: 2900000, cost_basis_hkd: 3100000, annual_fee_pct: 1.25, asset_class: 'HK/China Equity', maturity_date: null }),
-      holding('david-lin', 'cash', { category: 'Cash/Time Deposit', product_name: 'USD Cash', currency: 'USD', market_value_hkd: 2500000, cost_basis_hkd: 2500000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('david-lin', 'cash', { category: 'Endowment', pillar: 'life', product_name: 'LifeCo Accumulated Policy Dividends', source_system: 'LifeCo Policy Admin', currency: 'USD', market_value_hkd: 2500000, cost_basis_hkd: 2500000, annual_fee_pct: 0, asset_class: 'Fixed Income', maturity_date: null }),
     ],
     policies: [
       policy('david-lin', 'term', { policy_type: 'Term Life', plan_name: 'Estate Liquidity Term', sum_assured_hkd: 8000000, annual_premium_hkd: 28000, status: 'Active', tax_deductible: false, covered_person: 'Self' }),
@@ -203,7 +203,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     age: 28,
     cohort: 'long_tail',
     occupation: 'Marketing executive',
-    household_summary: 'Orphaned long-tail client. Three MPF fragments, a lapsed relationship on VHIS, and cash from bonuses.',
+    household_summary: 'Orphaned long-tail client. Three MPF fragments plus SHK125 over-allocation; Phase One MPF Full Portability (21 Dec 2026 · eMPF) is the consolidation window. VHIS relationship is cold.',
     annual_income_hkd: 360000,
     risk_profile: 'Moderate',
     preferred_currency: hkd,
@@ -214,7 +214,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
       holding('chloe-tam', 'mpf1', { category: 'MPF', product_name: 'Current Employer MPF', currency: hkd, market_value_hkd: 110000, cost_basis_hkd: 100000, annual_fee_pct: 1.45, asset_class: 'Global Equity', maturity_date: null }),
       holding('chloe-tam', 'mpf2', { category: 'MPF', product_name: 'Preserved MPF — previous employer', currency: hkd, market_value_hkd: 80000, cost_basis_hkd: 76000, annual_fee_pct: 1.6, asset_class: 'HK/China Equity', maturity_date: null }),
       holding('chloe-tam', 'mpf3', { category: 'MPF', product_name: 'Preserved MPF — internship', currency: hkd, market_value_hkd: 50000, cost_basis_hkd: 48000, annual_fee_pct: 1.55, asset_class: 'Global Equity', maturity_date: null }),
-      holding('chloe-tam', 'cash', { category: 'Cash/Time Deposit', product_name: 'Bonus cash', currency: hkd, market_value_hkd: 420000, cost_basis_hkd: 420000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('chloe-tam', 'cash', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 420000, cost_basis_hkd: 420000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('chloe-tam', 'vhis', { policy_type: 'VHIS', plan_name: 'Orphaned VHIS Standard', sum_assured_hkd: 300000, annual_premium_hkd: 2400, status: 'Active', tax_deductible: true, covered_person: 'Self' }),
@@ -254,7 +254,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     lapse_risk_flag: false,
     holdings: [
       holding('jason-sarah-lam', 'mpf', { category: 'MPF', product_name: 'Household MPF', currency: hkd, market_value_hkd: 620000, cost_basis_hkd: 540000, annual_fee_pct: 1.3, asset_class: 'Global Equity', maturity_date: null }),
-      holding('jason-sarah-lam', 'cash', { category: 'Cash/Time Deposit', product_name: 'Emergency cash', currency: hkd, market_value_hkd: 380000, cost_basis_hkd: 380000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('jason-sarah-lam', 'cash', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 380000, cost_basis_hkd: 380000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('jason-sarah-lam', 'term', { policy_type: 'Term Life', plan_name: 'HK$1M Term Life', sum_assured_hkd: 1000000, annual_premium_hkd: 2800, status: 'Active', tax_deductible: false, covered_person: 'Self' }),
@@ -389,7 +389,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     age: 68,
     cohort: 'specialized',
     occupation: 'Retired',
-    household_summary: 'Rolling time deposits and a basic ward hospital plan. Medical inflation is the erosion risk.',
+    household_summary: 'Over-allocated MPF Conservative Fund (SHK125) and a basic ward hospital plan. Medical inflation is the erosion risk.',
     annual_income_hkd: 180000,
     risk_profile: 'Conservative',
     preferred_currency: hkd,
@@ -397,7 +397,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     digital_intent_score: 12,
     lapse_risk_flag: false,
     holdings: [
-      holding('peter-chan', 'td', { category: 'Cash/Time Deposit', product_name: 'Rolling HKD Time Deposits', currency: hkd, market_value_hkd: 9500000, cost_basis_hkd: 9500000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('peter-chan', 'td', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 9500000, cost_basis_hkd: 9500000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('peter-chan', 'ward', { policy_type: 'VHIS', plan_name: 'Basic Ward Hospital Plan', sum_assured_hkd: 300000, annual_premium_hkd: 5000, status: 'Active', tax_deductible: true, covered_person: 'Self' }),
@@ -421,7 +421,7 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
     lapse_risk_flag: false,
     holdings: [
       holding('daniel-wu', 'esop', { category: 'ETF', product_name: 'Pre-IPO / ESOP (illiquid)', currency: hkd, market_value_hkd: 8500000, cost_basis_hkd: 8500000, annual_fee_pct: 0, asset_class: 'Global Equity', maturity_date: null }),
-      holding('daniel-wu', 'cash', { category: 'Cash/Time Deposit', product_name: 'Liquidity reserve', currency: hkd, market_value_hkd: 400000, cost_basis_hkd: 400000, annual_fee_pct: 0, asset_class: 'Cash', maturity_date: null }),
+      holding('daniel-wu', 'cash', { category: 'MPF', pillar: 'mpf', product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)', source_system: 'HK Retirement / eMPF', currency: hkd, market_value_hkd: 400000, cost_basis_hkd: 400000, annual_fee_pct: 0.72, asset_class: 'Money Market', maturity_date: null }),
     ],
     policies: [
       policy('daniel-wu', 'term', { policy_type: 'Term Life', plan_name: 'Basic Term Life', sum_assured_hkd: 1000000, annual_premium_hkd: 4000, status: 'Active', tax_deductible: false, covered_person: 'Self' }),

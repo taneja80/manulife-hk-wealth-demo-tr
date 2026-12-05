@@ -23,6 +23,7 @@ async function seedVelocityPersonas() {
       initial_proposals,
       holding_meta,
       policy_meta,
+      slug: _slug,
       ...clientRow
     } = bundle.persona;
 

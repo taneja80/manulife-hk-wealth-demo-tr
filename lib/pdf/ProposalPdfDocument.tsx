@@ -278,7 +278,7 @@ export const ProposalPdfDocument: React.FC<{ data: ProposalPdfPayload }> = ({ da
           <View>
             <Text style={styles.brandTitle}>MANULIFE WEALTH &amp; PROTECTION ADVISORY</Text>
             <Text style={styles.brandSubtitle}>
-              Personalised Hong Kong Advisory Proposal (Non-Banking 360° Review)
+              Personalised Hong Kong Advisory Proposal (Holistic 360° Review)
             </Text>
           </View>
           <View style={styles.headerMeta}>
@@ -398,7 +398,7 @@ export const ProposalPdfDocument: React.FC<{ data: ProposalPdfPayload }> = ({ da
         <View style={styles.rationaleBox}>
           <Text>
             {data.suitabilityRationale ||
-              'Prepared following a holistic review of non-banking wealth, MPF, and protection coverage. Pending formal advisor suitability sign-off.'}
+              'Prepared following a holistic review of consented Manulife wealth, MPF, and protection coverage. Pending formal advisor suitability sign-off.'}
           </Text>
         </View>
 

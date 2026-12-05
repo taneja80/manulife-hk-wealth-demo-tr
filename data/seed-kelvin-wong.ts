@@ -21,6 +21,7 @@ export const KELVIN_WONG_PERSONA: SeedPersona & {
   policy_meta: FederatedPolicyMeta[];
 } = {
   id: KELVIN_WONG_ID,
+  slug: 'kelvin-wong',
   full_name: 'Kelvin Wong',
   age: 45,
   cohort: 'cross_sell',

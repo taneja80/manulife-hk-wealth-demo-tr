@@ -3,15 +3,17 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, CircleDollarSign, Clock3, Download, FileText, Layers3, MoreHorizontal, PanelLeft, ShieldCheck, Sparkles, TrendingDown, Users } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, CircleDollarSign, Clock3, Download, FileText, Layers3, PanelLeft, ShieldCheck, Sparkles, TrendingDown, Users } from 'lucide-react'
 import { refreshClients, selectPersona, useDemoState } from '@/lib/demo-state'
+import { downloadBookOverviewCsv } from '@/lib/export/bookOverviewCsv'
 import { bookMillions } from '@/lib/format'
 import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
-import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore'
+import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore'
 import { HkFundCatalogPanel } from '@/components/one-manulife/HkFundCatalogPanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { PriorityQueueTable } from '@/components/one-manulife/PriorityQueueTable'
 import { TodayActionQueueDrawer } from '@/components/one-manulife/TodayActionQueueDrawer'
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry'
 
 type WarmHandoff = {
   id: string
@@ -57,6 +59,9 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [view, setView] = useState<'workbench' | 'knowledge'>('workbench')
   const [handoffs, setHandoffs] = useState<WarmHandoff[]>([])
   const [queueOpen, setQueueOpen] = useState(false)
+  const [queueFilter, setQueueFilter] = useState<'all' | PriorityFilterTag>('all')
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null)
+  const [nudgeNotice, setNudgeNotice] = useState<string | null>(null)
   const clients = demo.clients
   const aum = clients.reduce((sum, client) => sum + client.health.totalAumHkd, 0)
   const protection = clients.reduce((sum, client) => sum + client.policies.reduce((inner, policy) => inner + policy.sum_assured_hkd, 0), 0)
@@ -84,34 +89,86 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         digital_intent_score: client.digital_intent_score,
         days_since_last_contact: client.days_since_last_contact,
         caseNumber: (client.cases?.[0]?.case_number as string | undefined) || null,
+        consentedAumHkd: client.health.totalAumHkd,
         priority: closingOf(client),
       })),
     [clients],
   )
 
+  const topPriorityId = useMemo(
+    () => [...priorityRows].sort((a, b) => b.priority.score - a.priority.score)[0]?.id || '',
+    [priorityRows],
+  )
+  const openTargetId = selected || topPriorityId
+  const longTailDigital = useMemo(
+    () => priorityRows.filter((row) => row.priority.score < 65),
+    [priorityRows],
+  )
+
+  async function loadHandoffs() {
+    try {
+      const res = await fetch('/api/timeline?limit=40', {
+        headers: { 'x-demo-surface': 'advisor' },
+        cache: 'no-store',
+      })
+      if (!res.ok) return
+      const data = await res.json()
+      const events = ((data.events || []) as WarmHandoff[]).filter(
+        (event) =>
+          String(event.event_type || '') === 'ai_warm_handoff_to_advisor'
+          || String(event.title || '').toLowerCase().includes('warm ai handoff'),
+      )
+      setHandoffs(events.slice(0, 8))
+    } catch {
+      // keep existing
+    }
+  }
+
   useEffect(() => {
     let cancelled = false
-    async function loadHandoffs() {
-      try {
-        const res = await fetch('/api/timeline?limit=40', {
-          headers: { 'x-demo-surface': 'advisor' },
-          cache: 'no-store',
-        })
-        if (!res.ok) return
-        const data = await res.json()
-        const events = ((data.events || []) as WarmHandoff[]).filter(
-          (event) =>
-            String(event.event_type || '') === 'ai_warm_handoff_to_advisor'
-            || String(event.title || '').toLowerCase().includes('warm ai handoff'),
-        )
-        if (!cancelled) setHandoffs(events.slice(0, 8))
-      } catch {
-        // keep existing
-      }
+    async function run() {
+      if (cancelled) return
+      await loadHandoffs()
     }
-    if (clients.length > 0) void loadHandoffs()
+    if (clients.length > 0) void run()
     return () => { cancelled = true }
   }, [clients])
+
+  async function handleRefreshBook() {
+    await Promise.all([refreshClients('advisor'), loadHandoffs()])
+    const now = new Date()
+    setLastRefreshedAt(
+      now.toLocaleTimeString('en-HK', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    )
+  }
+
+  function handleExportOverview() {
+    downloadBookOverviewCsv(
+      priorityRows.map((row) => ({
+        full_name: row.full_name,
+        age: row.age,
+        caseNumber: row.caseNumber,
+        consentedAumHkd: row.consentedAumHkd,
+        priority: row.priority,
+      })),
+    )
+  }
+
+  function applyQueueFilter(filter: 'all' | PriorityFilterTag) {
+    setTab('queue')
+    setQueueFilter(filter)
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        document.getElementById('prioritization-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+    }
+  }
+
+  function sendBatchReviewNudge() {
+    const count = longTailDigital.length
+    logDemoEvent('batch_review_nudge', { count, surface: 'long_tail_autopilot' })
+    setNudgeNotice(`Batch review nudge queued for ${count} lower-priority digital client${count === 1 ? '' : 's'}.`)
+  }
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -164,7 +221,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   }
 
   return <main className={`content dashboard-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
-    <div className={`page-heading${embedStage ? ' embed-compact-heading' : ''}`}><div><div className="eyebrow"><span /> ADVISOR WORKBENCH <span className="eyebrow-divider">/</span> {copy.navAdvisor.today.toUpperCase()}</div><h1 className={embedStage ? 'text-xl' : undefined}>Good morning, Alex.</h1><p>Here&apos;s what&apos;s happening across your client book today.</p></div><div className="heading-actions"><button type="button" className="outline-button" onClick={() => setQueueOpen(true)}><PanelLeft size={15}/> Today queue</button><button className="outline-button" onClick={() => window.print()}><Download size={15}/> Export overview</button><Link className="primary-button" href={`/advisor/clients/${selected}`}><PlusIcon/> Open client workspace</Link></div></div>
+    <div className={`page-heading${embedStage ? ' embed-compact-heading' : ''}`}><div><div className="eyebrow"><span /> ADVISOR WORKBENCH <span className="eyebrow-divider">/</span> {copy.navAdvisor.today.toUpperCase()}</div><h1 className={embedStage ? 'text-xl' : undefined}>Good morning, Alex.</h1><p>Here&apos;s what&apos;s happening across your client book today.</p></div><div className="heading-actions"><button type="button" className="outline-button" onClick={() => setQueueOpen(true)}><PanelLeft size={15}/> Today queue</button><button type="button" className="outline-button" onClick={handleExportOverview}><Download size={15}/> Export overview</button><button type="button" className="primary-button" onClick={() => openClient(openTargetId, 'review')} disabled={!openTargetId}><PlusIcon/> Open client workspace</button></div></div>
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
 
@@ -195,7 +252,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       </div>
     )}
 
-    <div className="section-topline"><div><h2>Book overview</h2><p>Your portfolio at a glance <span>•</span> Figures are calculated from the book</p></div><button className="period-button" onClick={() => refreshClients()}><CalendarDays size={15}/> Refresh <ChevronDown size={14}/></button></div>
+    <div className="section-topline"><div><h2>Book overview</h2><p>Your portfolio at a glance <span>•</span> Figures are calculated from the book{lastRefreshedAt ? <> <span>•</span> Updated {lastRefreshedAt}</> : null}</p></div><button type="button" className="period-button" onClick={() => { void handleRefreshBook() }}><CalendarDays size={15}/> Refresh <ChevronDown size={14}/></button></div>
     <div className="metric-grid">{metrics.map((metric) => <div className={`metric-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}><div className="metric-heading"><span>{metric.label}</span><div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}><metric.icon size={17}/></div></div><div className="metric-value">{metric.value}</div><div className="metric-footer"><span className={metric.alert ? 'alert-text' : 'positive'}>{!metric.alert && <ArrowUpRight size={13}/>} {metric.change}</span><span>{metric.note}</span></div></div>)}</div>
 
     <TodayActionQueueDrawer
@@ -206,7 +263,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     />
 
     <div className="workspace-grid"><div className="primary-column min-w-0">
-      <section className="panel queue-panel"><div className="panel-title-row"><div><div className="title-with-icon"><span className="section-icon"><Users size={17}/></span><h2>Client prioritisation queue</h2></div><p>Focus your attention where it matters most.</p></div><button className="more-button" aria-label="More queue options"><MoreHorizontal size={19}/></button></div>
+      <section className="panel queue-panel" id="prioritization-queue"><div className="panel-title-row"><div><div className="title-with-icon"><span className="section-icon"><Users size={17}/></span><h2>Client prioritisation queue</h2></div><p>Focus your attention where it matters most.</p></div></div>
         <div className="tabs queue-tabs overflow-x-auto">
           <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
           <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
@@ -215,10 +272,63 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           <PriorityQueueTable
             clients={priorityRows}
             selectedClientId={selected}
+            activeFilter={queueFilter}
+            onActiveFilterChange={setQueueFilter}
             onOpenClient={(clientId, section) => openClient(clientId, section || 'review')}
           />
         ) : (
-          <div className="autopilot-content"><div className="autopilot-intro"><div><span className="eyebrow">AUTOMATED CAMPAIGNS</span><h3>Keep your whole book moving.</h3><p>Clients with unused tax headroom or more than one MPF account.</p></div><span className="intent-badge high">{hot.length} hot</span></div><div className="campaign-grid"><Campaign title="Q1 tax season check-in" text="QDAP, TVC and VHIS headroom still open" count={`${taxCount} clients`}/><Campaign title="MPF contribution review" text="Fragmented or fee-heavy MPF holdings" count={`${mpfCount} clients`}/></div><h3 className="subheading">Hot inbound leads</h3>{hot.length === 0 && <p className="empty-state">No client draft has crossed the inbound threshold yet.</p>}{hot.map((client) => <Link className="lead-row" href={`/advisor/clients/${client.id}`} key={client.id}><span className={`avatar ${client.color}`}>{client.initials}</span><div><b>{client.full_name}</b><small>Digital intent {client.digital_intent_score} · {client.proposals[0]?.title || client.opportunity}</small></div><ArrowRight size={16}/></Link>)}</div>
+          <div className="autopilot-content">
+            <div className="autopilot-intro">
+              <div>
+                <span className="eyebrow">DIGITAL LONG-TAIL</span>
+                <h3>Lower-priority digital clients (score &lt; 65).</h3>
+                <p>Keep nurture motion alive without stealing focus from ready-to-close cases.</p>
+              </div>
+              <span className="intent-badge high">{longTailDigital.length} nurture</span>
+            </div>
+            <div className="campaign-grid">
+              <Campaign title="Q1 tax season check-in" text="QDAP, TVC and VHIS headroom still open" count={`${taxCount} clients`}/>
+              <Campaign title="MPF contribution review" text="Fragmented or fee-heavy MPF holdings" count={`${mpfCount} clients`}/>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <h3 className="subheading m-0">Nurture queue</h3>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={longTailDigital.length === 0}
+                onClick={sendBatchReviewNudge}
+              >
+                Send Batch Review Nudge ({longTailDigital.length})
+              </button>
+            </div>
+            {nudgeNotice ? <p className="inline-notice mb-3">{nudgeNotice}</p> : null}
+            {longTailDigital.length === 0 && <p className="empty-state">No clients currently sit below the score-65 digital nurture line.</p>}
+            {longTailDigital.map((row) => {
+              const client = clients.find((c) => c.id === row.id)
+              return (
+                <Link className="lead-row" href={`/advisor/clients/${row.id}`} key={row.id} onClick={() => queueClientSectionOpen(row.id, 'review')}>
+                  <span className={`avatar ${client?.color || 'mint'}`}>{client?.initials || row.full_name.slice(0, 2)}</span>
+                  <div>
+                    <b>{row.full_name}</b>
+                    <small>Closing score {row.priority.score} · Digital intent {row.digital_intent_score ?? 0}</small>
+                  </div>
+                  <ArrowRight size={16}/>
+                </Link>
+              )
+            })}
+            <h3 className="subheading">Hot inbound leads</h3>
+            {hot.length === 0 && <p className="empty-state">No client draft has crossed the inbound threshold yet.</p>}
+            {hot.map((client) => (
+              <Link className="lead-row" href={`/advisor/clients/${client.id}`} key={client.id}>
+                <span className={`avatar ${client.color}`}>{client.initials}</span>
+                <div>
+                  <b>{client.full_name}</b>
+                  <small>Digital intent {client.digital_intent_score} · {client.proposals[0]?.title || client.opportunity}</small>
+                </div>
+                <ArrowRight size={16}/>
+              </Link>
+            ))}
+          </div>
         )}
       </section>
     </div><aside className="insights-column min-w-0" id="insights"><section className="panel insight-panel"><div className="side-title"><div className="title-with-icon"><span className="section-icon"><Sparkles size={16}/></span><h2>Today&apos;s insights</h2></div><span className="live-badge">BOOK</span></div><p className="side-description">Ranked from the deterministic closing-priority score.</p>
@@ -230,7 +340,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           <Link href={`/advisor/clients/${handoffs[0].client_id}`} onClick={() => queueClientSectionOpen(handoffs[0].client_id, 'review')}>Open handoff <ArrowRight size={14}/></Link>
         </div>
       ) : null}
-      <div className="insight-card coral-insight"><span className="insight-label"><span /> NEEDS ATTENTION</span><h3>Drawdown conversations</h3><p>{underwater.length} clients are more than 10% below cost.</p><Link href={`/advisor/clients/${underwater[0]?.id || selected}`}>Review clients <ArrowRight size={14}/></Link></div><div className="insight-card green-insight"><span className="insight-label"><span /> OPPORTUNITY</span><h3>Tax season is here</h3><p>{taxCount} clients still have QDAP, TVC or VHIS headroom.</p><button onClick={() => setTab('autopilot')}>View opportunities <ArrowRight size={14}/></button></div><div className="insight-card blue-insight"><span className="insight-label"><span /> CLIENT ACTIVITY</span><h3>High digital engagement</h3><p>{hot.length} clients are at or above a digital intent of 80.</p><button onClick={() => setTab('queue')}>View activity <ArrowRight size={14}/></button></div></section>
+      <div className="insight-card coral-insight"><span className="insight-label"><span /> NEEDS ATTENTION</span><h3>Drawdown conversations</h3><p>{underwater.length} clients are more than 10% below cost.</p><button type="button" onClick={() => applyQueueFilter('underwater')}>Review clients <ArrowRight size={14}/></button></div><div className="insight-card green-insight"><span className="insight-label"><span /> OPPORTUNITY</span><h3>Maturing policies &amp; ready closes</h3><p>{taxCount} clients still have QDAP, TVC or VHIS headroom — prioritize maturing policies and ready-to-close cases.</p><button type="button" onClick={() => applyQueueFilter('maturing_policy')}>View opportunities <ArrowRight size={14}/></button></div><div className="insight-card blue-insight"><span className="insight-label"><span /> CLIENT ACTIVITY</span><h3>High digital engagement</h3><p>{hot.length} clients are at or above a digital intent of 80.</p><button type="button" onClick={() => applyQueueFilter('ready_to_close')}>View activity <ArrowRight size={14}/></button></div></section>
       <section className="panel activity-panel" id="activity"><div className="side-title"><h2>Recent activity</h2><Clock3 size={16}/></div>{clients.slice(0, 2).map((client) => <div className="activity-row" key={client.id}><span className="activity-icon"><FileText size={14}/></span><div><b>{client.proposals[0]?.title || 'Review queued'}</b><p>{client.full_name} · {client.crm_notes[0]?.summary || client.opportunity}</p><small>{client.last_activity}</small></div></div>)}<Link className="activity-link" href={`/advisor/clients/${selected}`}>View client workspace <ArrowRight size={14}/></Link></section>
     </aside></div><div className="page-footnote"><ShieldCheck size={13}/> For advisor use only. Figures are calculated from the book, not by a model. <span>MANULIFE WEALTH ADVISORY</span></div>
   </main>

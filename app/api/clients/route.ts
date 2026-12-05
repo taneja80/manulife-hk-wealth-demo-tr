@@ -9,6 +9,8 @@ import { getSupabaseAdmin } from '@/lib/supabase'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const DEFAULT_CONSENT_PILLARS = ['life', 'health', 'ilp', 'mpf', 'investment'] as const
+
 export async function GET(req: NextRequest) {
   try {
     const surface = demoSurface(req)
@@ -54,20 +56,50 @@ export async function POST(req: NextRequest) {
       is_seed_data: false,
     })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    const openingValue = Number(body.opening_balance_hkd) || 1000000
     const holding = {
       id: deterministicUuid(`live-holding:${id}`),
       client_id: id,
-      category: 'Cash/Time Deposit',
-      product_name: 'Opening HKD balance',
+      category: 'MPF',
+      pillar: 'mpf',
+      product_name: 'Manulife MPF Conservative Fund (SHK125 — Over-Allocated for Age)',
+      source_system: 'HK Retirement / eMPF',
       currency: 'HKD',
-      market_value_hkd: Number(body.opening_balance_hkd) || 1000000,
-      cost_basis_hkd: Number(body.opening_balance_hkd) || 1000000,
-      annual_fee_pct: 0,
-      asset_class: 'Cash',
+      market_value_hkd: openingValue,
+      cost_basis_hkd: openingValue,
+      annual_fee_pct: 0.72,
+      asset_class: 'Money Market',
       maturity_date: null,
     }
     const { error: holdingError } = await supabase.from('holdings').insert(holding)
     if (holdingError) return NextResponse.json({ error: holdingError.message }, { status: 500 })
+
+    const caseSuffix = id.replace(/-/g, '').slice(-4).toUpperCase()
+    const caseRow = {
+      id: deterministicUuid(`live-case:${id}`),
+      case_number: `CASE-2026-HK-${caseSuffix}`,
+      client_id: id,
+      plan_version: 1,
+      status: 'Review Due',
+      risk_profile_expires_at: '2027-08-01T00:00:00Z',
+      is_seed_data: false,
+    }
+    const { error: caseError } = await supabase.from('cases').insert(caseRow)
+    if (caseError) return NextResponse.json({ error: caseError.message }, { status: 500 })
+
+    const consentRows = DEFAULT_CONSENT_PILLARS.map((pillar) => ({
+      client_id: id,
+      pillar,
+      shared_with_advisor: true,
+      purpose: 'Holistic Annual Review & Cross-Line Advisory',
+      version: 1,
+    }))
+    const { error: consentError } = await supabase.from('consents').upsert(consentRows, {
+      onConflict: 'client_id,pillar',
+    })
+    if (consentError) return NextResponse.json({ error: consentError.message }, { status: 500 })
+
     const client = await getEnrichedClient(id)
     return NextResponse.json({ client }, { status: 201 })
   } catch (error) {

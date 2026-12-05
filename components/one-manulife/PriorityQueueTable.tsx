@@ -20,6 +20,9 @@ interface PriorityQueueTableProps {
   clients: PriorityTableClient[];
   selectedClientId?: string | null;
   onOpenClient: (clientId: string, section?: 'review' | 'builder' | 'xray') => void;
+  /** Controlled filter from Today's insights / external CTAs */
+  activeFilter?: 'all' | PriorityFilterTag;
+  onActiveFilterChange?: (filter: 'all' | PriorityFilterTag) => void;
 }
 
 const FILTER_PILLS: Array<{ id: 'all' | PriorityFilterTag; label: string }> = [
@@ -38,8 +41,15 @@ export function PriorityQueueTable({
   clients,
   selectedClientId,
   onOpenClient,
+  activeFilter: controlledFilter,
+  onActiveFilterChange,
 }: PriorityQueueTableProps) {
-  const [activeFilter, setActiveFilter] = useState<'all' | PriorityFilterTag>('all');
+  const [internalFilter, setInternalFilter] = useState<'all' | PriorityFilterTag>('all');
+  const activeFilter = controlledFilter ?? internalFilter;
+  const setActiveFilter = (next: 'all' | PriorityFilterTag) => {
+    setInternalFilter(next);
+    onActiveFilterChange?.(next);
+  };
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'score' | 'opportunity' | 'intent'>('score');
 

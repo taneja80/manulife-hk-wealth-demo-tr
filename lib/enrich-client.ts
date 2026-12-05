@@ -1,4 +1,6 @@
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
+import { KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
+import { VELOCITY_PERSONA_BUNDLES } from '@/data/seed-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { calculateThreeForwardPaths } from '@/lib/quant/drawdownPaths'
 import { calculatePortfolioHealth } from '@/lib/quant/healthScore'
@@ -23,6 +25,27 @@ type ClientRow = {
 }
 
 const num = (value: number | string | null | undefined) => Number(value ?? 0)
+
+/** Deterministic URL slug for all 20 seeded clients (UUID routes still work). */
+function nameToSlug(fullName: string): string {
+  return fullName
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+const SLUG_BY_ID = new Map<string, string>([
+  ...SEED_PERSONAS.map((p) => [p.id, p.slug] as const),
+  [KELVIN_WONG_PERSONA.id, KELVIN_WONG_PERSONA.slug || 'kelvin-wong'],
+  ...VELOCITY_PERSONA_BUNDLES.map(
+    (b) => [b.persona.id, b.persona.slug || nameToSlug(b.persona.full_name)] as const,
+  ),
+])
+
+function resolveClientSlug(id: string, fullName: string): string {
+  return SLUG_BY_ID.get(id) || nameToSlug(fullName)
+}
 
 function initials(name: string) {
   const withoutTitle = name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '')
@@ -61,7 +84,7 @@ function nextAction(client: { lapse_risk_flag: boolean; digital_intent_score: nu
   if (health.isUnderwaterAlert) return 'Open the drawdown workbench before the meeting'
   if (priorityTag.startsWith('Policy Maturing')) return 'Discuss reinvestment before maturity'
   if (client.digital_intent_score >= 80) return 'Review the client draft today'
-  if (health.cashDragPct > 35) return 'Show how cash loses purchasing power'
+  if (health.cashDragPct > 35) return 'Show how SHK125 over-allocation loses purchasing power'
   return 'Schedule a routine review'
 }
 
@@ -111,7 +134,6 @@ export function enrichClient(
   const drawdown = calculateThreeForwardPaths(health.totalAumHkd)
   const cohort = (row.cohort in COHORT_LABELS ? row.cohort : 'cross_sell') as Cohort
   const digital = row.digital_intent_score ?? 0
-  const seed = SEED_PERSONAS.find((person) => person.id === row.id)
   const base = {
     lapse_risk_flag: priorityInput.lapse_risk_flag,
     full_name: row.full_name,
@@ -119,7 +141,7 @@ export function enrichClient(
   }
   return {
     id: row.id,
-    slug: seed?.slug ?? null,
+    slug: resolveClientSlug(row.id, row.full_name),
     full_name: row.full_name,
     age: row.age,
     age_label: ageLabel(row.age, row.household_summary),

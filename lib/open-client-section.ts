@@ -1,4 +1,4 @@
-export type AdvisorOpenSection = 'review' | 'builder' | 'rails' | 'xray'
+export type AdvisorOpenSection = 'review' | 'builder' | 'rails' | 'xray' | 'protection'
 
 const STORAGE_KEY = 'one-manulife:pending-open-section'
 

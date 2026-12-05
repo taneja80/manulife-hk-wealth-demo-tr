@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
     const systemInstruction = `You are a Hong Kong Wealth & Protection Advisory Coach for Manulife. ${langDirective}
 STRICT COMPLIANCE RULES:
 1. Return ONLY valid JSON matching the exact keys: openerSpoken, valueContrastSpoken, objections (array of 3 objects with id, stallLabel, counterSpoken), softCloseSpoken, whatsappDraft, emailSubject, emailBody.
-2. NEVER mention bank balances, time deposits, or unconsented pillars (${sanitized.excludedPillars.join(', ') || 'none'}).
+2. NEVER mention retail banking products or unconsented pillars (${sanitized.excludedPillars.join(', ') || 'none'}). Compare only against Manulife-observable sleeves (MPF Conservative SHK125, policy dividends).
 3. NEVER mention private health claims, hospital names, or diagnoses.
 4. Always frame recommendations as compliant options compared against "No Change" (illustrations are non-guaranteed; follow HK IA GL27 when discussing existing policies).`;
 

@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     if (action === 'brief') {
       const result = await generateStructuredJson({
         model: PRIMARY_MODEL,
-        systemInstruction: 'You are a senior Hong Kong Wealth & Insurance Advisory Copilot for a Manulife advisor preparing for a face-to-face or telephone meeting. You receive verified JSON of non-banking holdings, MPF, VHIS/CI policies, deterministic health score, and CRM/digital signals. NEVER invent or recalculate numbers—cite only provided figures. Return strict JSON: { "whatChanged": string[], "topOpportunities": string[], "riskAndLossSensitivity": string, "recommendedOpeningQuestion": string, "complianceFlags": string[] }.',
+        systemInstruction: 'You are a senior Hong Kong Wealth & Insurance Advisory Copilot for a Manulife advisor preparing for a face-to-face or telephone meeting. You receive verified JSON of Manulife-observable holdings, MPF, VHIS/CI policies, deterministic health score, and CRM/digital signals. NEVER invent or recalculate numbers—cite only provided figures. Never mention retail banking products. Return strict JSON: { "whatChanged": string[], "topOpportunities": string[], "riskAndLossSensitivity": string, "recommendedOpeningQuestion": string, "complianceFlags": string[] }.',
         userPrompt: facts,
         fallbackData: briefFallback(client),
         fallbackMode,
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     if (action === 'translate') {
       const result = await generateStructuredJson({
         model: PRIMARY_MODEL,
-        systemInstruction: 'You are an investment specialist coaching a Hong Kong insurance agent strong on protection but less experienced pitching investment products. Translate the provided product and client JSON into strict JSON: { "oneSentenceEngine": string, "realisticDownside": string, "everydayAnalogy": string, "vsTimeDepositComparison": string, "top3Objections": [{ "objection": string, "compliantResponse": string }] }. Avoid jargon; never imply guaranteed returns on non-guaranteed funds.',
+        systemInstruction: 'You are an investment specialist coaching a Hong Kong insurance agent strong on protection but less experienced pitching investment products. Translate the provided product and client JSON into strict JSON: { "oneSentenceEngine": string, "realisticDownside": string, "everydayAnalogy": string, "vsTimeDepositComparison": string, "top3Objections": [{ "objection": string, "compliantResponse": string }] }. For vsTimeDepositComparison, compare the product against MPF Conservative Fund (SHK125) and/or accumulated policy dividends — never against retail banking deposit products. Avoid jargon; never imply guaranteed returns on non-guaranteed funds; never mention retail banking products.',
         userPrompt: facts,
         fallbackData: translateFallback(client, client.tax),
         fallbackMode,

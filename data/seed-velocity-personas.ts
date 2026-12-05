@@ -58,6 +58,7 @@ export const VELOCITY_PERSONA_BUNDLES: VelocityPersonaBundle[] = [
   {
     persona: {
       id: CATHERINE_LEUNG_ID,
+      slug: 'catherine-leung',
       full_name: 'Catherine Leung',
       age: 54,
       cohort: 'cross_sell',
@@ -212,6 +213,7 @@ export const VELOCITY_PERSONA_BUNDLES: VelocityPersonaBundle[] = [
   {
     persona: {
       id: PATRICK_CHEUNG_ID,
+      slug: 'patrick-cheung',
       full_name: 'Patrick Cheung',
       age: 61,
       cohort: 'drawdown',
@@ -382,6 +384,7 @@ export const VELOCITY_PERSONA_BUNDLES: VelocityPersonaBundle[] = [
   {
     persona: {
       id: MARCUS_HO_ID,
+      slug: 'marcus-ho',
       full_name: 'Marcus Ho',
       age: 49,
       cohort: 'protection_gap',
@@ -532,6 +535,7 @@ export const VELOCITY_PERSONA_BUNDLES: VelocityPersonaBundle[] = [
   {
     persona: {
       id: VIVIAN_KWOK_ID,
+      slug: 'vivian-kwok',
       full_name: 'Vivian Kwok',
       age: 38,
       cohort: 'protection_gap',

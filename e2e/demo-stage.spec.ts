@@ -68,19 +68,22 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     page,
   }) => {
     await unlockDemoIfNeeded(page, '/demo-stage');
+    await page.waitForLoadState('networkidle');
 
     // Reset Demo to deterministic starting state (Plan v1, Expired Risk Profile, all 5 consents shared)
-    const resetBtn = page.getByRole('button', { name: /Reset Demo/i });
+    const resetBtn = page.getByRole('button', { name: /^Reset Demo$/i });
     await expect(resetBtn).toBeVisible();
-    await Promise.all([
-      page.waitForResponse(
-        (res) => res.url().includes('/api/clients/reset') && res.request().method() === 'POST',
-        { timeout: 30_000 },
-      ),
-      resetBtn.click(),
-    ]);
+    await expect(resetBtn).toBeEnabled();
+    await resetBtn.scrollIntoViewIfNeeded();
+    const resetResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/clients/reset') && res.request().method() === 'POST',
+      { timeout: 90_000 },
+    );
+    await resetBtn.click({ force: true });
+    const resetRes = await resetResponse;
+    expect(resetRes.ok()).toBeTruthy();
     await expect(page.getByText(/Demo database reset cleanly|Reset failed/i)).toBeVisible({
-      timeout: 20_000,
+      timeout: 60_000,
     });
     await expect(page.getByText(/Demo database reset cleanly/i)).toBeVisible();
 

@@ -12,6 +12,8 @@ import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryS
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 import { ConsentValueExchangeNudge } from '@/components/one-manulife/ConsentValueExchangeNudge'
 import { ConsentCentre } from '@/components/one-manulife/ConsentCentre'
+import { ConsentRequestToast } from '@/components/one-manulife/ConsentRequestToast'
+import { InlineConsentStrip } from '@/components/one-manulife/InlineConsentStrip'
 import { PrivateHealthVault } from '@/components/one-manulife/PrivateHealthVault'
 import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
@@ -164,6 +166,12 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
 
   return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-20 md:pb-8'}`}>
+    <ConsentRequestToast
+      clientId={person.id}
+      consents={consents}
+      advisorName="Alex Cheung"
+      onUpdated={refreshClient}
+    />
     {!embedMobile && (
       <div className="page-heading"><div><div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div><h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1><p>A clearer view of your finances. A more confident way forward.</p></div><div className="heading-actions"><div className="segmented">{['Individual', 'Household'].map((item) => <button className={scope === item ? 'active' : ''} onClick={() => setScope(item)} key={item}>{item}</button>)}</div><label className="currency-label"><span className="sr-only">Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}>{['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}</select></label></div></div>
     )}
@@ -180,6 +188,15 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         clientName={person.full_name}
         riskProfile={person.risk_profile}
         surface="client"
+      />
+    </div>
+
+    <div className="mb-5">
+      <InlineConsentStrip
+        clientId={person.id}
+        consents={consents}
+        onConsentMutated={refreshClient}
+        onOpenFullConsentCentre={() => setPortalTab('consent')}
       />
     </div>
 

@@ -27,6 +27,7 @@ async function seedOneManulife() {
     initial_proposals,
     holding_meta,
     policy_meta,
+    slug: _slug,
     ...clientRow
   } = KELVIN_WONG_PERSONA;
 

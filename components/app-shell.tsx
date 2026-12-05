@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { Activity, BarChart3, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, ScanSearch, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
@@ -13,6 +13,7 @@ import { ManulifeLogo } from './manulife-logo'
 import { LanguageAndA11yControls, useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { AdvisorCopilotDrawer } from '@/components/one-manulife/AdvisorCopilotDrawer'
 import { AdvisorNotificationsPopover } from '@/components/one-manulife/AdvisorNotificationsPopover'
+import { AdvisorSettingsPopover } from '@/components/one-manulife/AdvisorSettingsPopover'
 import { Scene12ImpactModal } from '@/components/one-manulife/Scene12ImpactModal'
 
 export function AppShell({
@@ -54,13 +55,36 @@ export function AppShell({
     { id: 'knowledge', label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
     { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
   ]
+  const toolNav = [
+    { id: 'policy-xray', label: 'Policy X-Ray', icon: ScanSearch },
+    { id: 'protection', label: 'Protection review', icon: ShieldCheck },
+    { id: 'client-portal', label: 'Client portal', icon: BarChart3 },
+  ] as const
 
   function isNavActive(id: string) {
     if (id === 'today') return path === '/advisor' && hash !== '#knowledge' && hash !== '#activity'
-    if (id === 'clients') return path.includes('/clients/') && !path.includes('co-browse')
+    if (id === 'clients') {
+      return path.includes('/clients/') && !path.includes('co-browse') && hash !== '#xray' && hash !== '#protection'
+    }
     if (id === 'knowledge') return path === '/advisor' && hash === '#knowledge'
     if (id === 'cases') return path === '/advisor' && hash === '#activity'
+    if (id === 'policy-xray') return path.includes('/clients/') && !path.includes('co-browse') && hash === '#xray'
+    if (id === 'protection') return path.includes('/clients/') && !path.includes('co-browse') && hash === '#protection'
+    if (id === 'client-portal') return clientPortal
     return false
+  }
+
+  function openTool(id: (typeof toolNav)[number]['id']) {
+    if (id === 'client-portal') {
+      router.push(`/client?clientId=${encodeURIComponent(navId)}`)
+      return
+    }
+    const section: AdvisorOpenSection = id === 'policy-xray' ? 'xray' : 'protection'
+    selectPersona(navId)
+    queueClientSectionOpen(navId, section)
+    const nextHash = id === 'policy-xray' ? '#xray' : '#protection'
+    router.push(`/advisor/clients/${navId}${nextHash}`)
+    setHash(nextHash)
   }
 
   function openClientFromAlert(clientId: string, section: AdvisorOpenSection) {
@@ -127,7 +151,7 @@ export function AppShell({
         <div className="surface-switcher" aria-label="Surface navigation">
           <Link className={!coBrowse && !clientPortal ? 'selected' : ''} href="/advisor">Advisor Workbench</Link>
           <Link className={coBrowse ? 'selected' : ''} href={`/advisor/clients/${navId}/co-browse`}>F2F Co-Browse</Link>
-          <Link className={clientPortal ? 'selected' : ''} href={`/client?persona=${navId}`}>Client 360° Portal</Link>
+          <Link className={clientPortal ? 'selected' : ''} href={`/client?clientId=${navId}`}>Client 360° Portal</Link>
           <Link href="/demo-stage" className="inline-flex items-center gap-1">
             <MonitorPlay size={12} /> Split-Screen Stage
           </Link>
@@ -136,7 +160,7 @@ export function AppShell({
           <label className="persona-select"><span className="sr-only">Select demo persona</span>
             <select value={current?.id || ''} onChange={(event) => {
               selectPersona(event.target.value)
-              router.push(clientPortal ? `/client?persona=${event.target.value}` : `/advisor/clients/${event.target.value}${coBrowse ? '/co-browse' : ''}`)
+              router.push(clientPortal ? `/client?clientId=${event.target.value}` : `/advisor/clients/${event.target.value}${coBrowse ? '/co-browse' : ''}`)
             }}>
               {demo.clients.length === 0 && <option value="">Loading personas</option>}
               {COHORT_ORDER.map((label) => {
@@ -198,7 +222,19 @@ export function AppShell({
           }
         }}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
         <div className="rail-label rail-lower">ADVISORY TOOLS</div>
-        <nav className="rail-nav"><Link href={`/advisor/clients/${navId}`}><ShieldCheck size={17} strokeWidth={1.7} />Protection review</Link><Link href={`/client?persona=${navId}`}><BarChart3 size={17} strokeWidth={1.7} />Client portal</Link></nav>
+        <nav className="rail-nav">
+          {toolNav.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={isNavActive(item.id) ? 'active' : ''}
+              onClick={() => openTool(item.id)}
+            >
+              <item.icon size={17} strokeWidth={1.7} />
+              {item.label}
+            </button>
+          ))}
+        </nav>
         <div className="rail-bottom"><div className="help-block"><CircleHelp size={17}/><div><b>Need help?</b><span>Visit the support centre</span></div></div><div className="advisor-profile"><div className="avatar avatar-small">AC</div><div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div><LogOut size={15}/></div></div>
       </aside>}
       <div className="main-column">
@@ -215,7 +251,13 @@ export function AppShell({
                   onSelectAlert={openClientFromAlert}
                 />
               )}
-              {!embedStage && <button aria-label="Settings" className="icon-button"><Settings size={18}/></button>}
+              {!embedStage && !clientPortal && (
+                <AdvisorSettingsPopover
+                  failSafeMode={demo.fallbackMode}
+                  onToggleFailSafeMode={setFallbackMode}
+                  onResetDemo={reset}
+                />
+              )}
               {!embedStage && <div className="avatar avatar-header">AC</div>}
             </div>
           </header>

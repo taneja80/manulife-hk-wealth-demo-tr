@@ -56,7 +56,8 @@ export type DemoEventName =
   | 'ai_copilot_queried'
   | 'ask_manulife_handoff'
   | 'health_claim_submitted'
-  | 'scene12_opened';
+  | 'scene12_opened'
+  | 'batch_review_nudge';
 
 export async function logDemoEvent(
   eventName: DemoEventName,

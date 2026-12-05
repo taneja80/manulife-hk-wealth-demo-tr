@@ -45,7 +45,7 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       if (detail.section === 'builder') setReviewTab('Portfolio Builder')
       else if (detail.section === 'rails') setReviewTab('Orchestration & Timeline')
       else if (detail.section === 'xray') setReviewTab('Policy X-Ray & Compare')
-      else setReviewTab('Health Check & Annual Review')
+      else setReviewTab('Health Check & Annual Review') // includes protection
     }
     window.addEventListener('one-manulife:open-client-section', onOpen as EventListener)
     return () => window.removeEventListener('one-manulife:open-client-section', onOpen as EventListener)

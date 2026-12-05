@@ -48,7 +48,14 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
   const claims = (claimsRes.data || []) as Array<HealthClaimFlag & { client_id: string }>
 
   return clients.map((client) => {
-    const clientCases = cases.filter((row) => row.client_id === client.id)
+    const clientCases = cases
+      .filter((row) => row.client_id === client.id)
+      .slice()
+      .sort((a, b) => {
+        const aTs = new Date(String(a.updated_at || a.created_at || 0)).getTime()
+        const bTs = new Date(String(b.updated_at || b.created_at || 0)).getTime()
+        return bTs - aTs
+      })
     const clientConsents = consents.filter((row) => row.client_id === client.id)
     const summary = advisorHealthClaimSummary(claims.filter((row) => row.client_id === client.id))
     const sharedHoldings = client.holdings.filter((holding) => isShared(clientConsents, inferHoldingPillar(holding), surface))

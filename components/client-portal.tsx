@@ -13,11 +13,19 @@ import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 import { ConsentValueExchangeNudge } from '@/components/one-manulife/ConsentValueExchangeNudge'
 import { ConsentCentre } from '@/components/one-manulife/ConsentCentre'
 import { PrivateHealthVault } from '@/components/one-manulife/PrivateHealthVault'
+import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
+import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
+import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
+import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
+import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
+import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 const rates: Record<string, number> = { HKD: 1, USD: 1 / 7.8, CNY: 0.92 }
 
 type Knowledge = { answer: string; citations: string[]; escalation: string }
-type PortalTab = 'home' | 'health' | 'consent'
+type PortalTab = 'home' | 'plan' | 'approvals' | 'health' | 'consent'
 
 export function ClientPortal({ id }: { id?: string }) {
   const demo = useDemoState()
@@ -93,14 +101,32 @@ export function ClientPortal({ id }: { id?: string }) {
     ),
   )
 
+  const caseRecord = getActiveCase(person)
+  const nudges = (person.computed?.contextualNudges || []) as ContextualNudge[]
+  const protection360 = person.computed?.protection360
+  const mpfShared = mpfSharedFromConsents(consents, 'client')
+  const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
+  const refreshClient = () => { void refreshClients('client') }
+
   const tabs: Array<{ id: PortalTab; label: string }> = [
     { id: 'home', label: 'Home' },
+    { id: 'plan', label: 'Plan' },
+    { id: 'approvals', label: 'Approvals' },
     { id: 'health', label: 'Health (Private)' },
     { id: 'consent', label: 'Consent Centre' },
   ]
 
   return <main className="content portal-content">
     <div className="page-heading"><div><div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div><h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1><p>A clearer view of your finances. A more confident way forward.</p></div><div className="heading-actions"><div className="segmented">{['Individual', 'Household'].map((item) => <button className={scope === item ? 'active' : ''} onClick={() => setScope(item)} key={item}>{item}</button>)}</div><label className="currency-label"><span className="sr-only">Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}>{['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}</select></label></div></div>
+
+    <div className="mb-4">
+      <SharedCaseBanner
+        caseRecord={caseRecord}
+        clientName={person.full_name}
+        riskProfile={person.risk_profile}
+        surface="client"
+      />
+    </div>
 
     <nav
       aria-label="Client portal sections"
@@ -122,6 +148,60 @@ export function ClientPortal({ id }: { id?: string }) {
       ))}
     </nav>
 
+    {portalTab === 'plan' ? (
+      <div className="space-y-4 mb-6">
+        <AnnualReviewAndFactFind
+          clientId={person.id}
+          clientName={person.full_name}
+          riskProfile={person.risk_profile}
+          annualIncomeHkd={person.annual_income_hkd}
+          householdSummary={person.household_summary || undefined}
+          caseRecord={caseRecord}
+          nudges={nudges}
+          surface="client"
+          onMutated={refreshClient}
+          onJumpToPillar={(pillar) => {
+            if (pillar === 'consent') setPortalTab('consent')
+            if (pillar === 'protection') setPortalTab('health')
+          }}
+        />
+        {protection360 ? <Protection360Wheel report={protection360} /> : null}
+        <RetirementReadinessCard
+          clientId={person.id}
+          caseId={caseRecord?.id}
+          age={person.age}
+          annualIncomeHkd={person.annual_income_hkd}
+          holdings={person.holdings}
+          mpfShared={mpfShared}
+          surface="client"
+          onOpenConsentCentre={() => setPortalTab('consent')}
+          onTimelineMutated={refreshClient}
+        />
+        <PortfolioBuilderAndComparator
+          clientId={person.id}
+          clientName={person.full_name}
+          riskProfile={person.risk_profile}
+          holdings={person.holdings}
+          caseRecord={caseRecord}
+          surface="client"
+          onProposalPublished={refreshClient}
+        />
+      </div>
+    ) : null}
+
+    {portalTab === 'approvals' ? (
+      <div className="mb-6">
+        <ApprovalsAndRailsTimeline
+          clientId={person.id}
+          caseId={caseRecord?.id}
+          proposals={person.proposals}
+          surface="client"
+          hasChequePaymentMode={hasChequePaymentMode}
+          onMutated={refreshClient}
+        />
+      </div>
+    ) : null}
+
     {portalTab === 'health' ? (
       <PrivateHealthVault
         clientId={person.id}
@@ -136,7 +216,7 @@ export function ClientPortal({ id }: { id?: string }) {
       <ConsentCentre
         clientId={person.id}
         clientName={person.full_name}
-        onConsentMutated={() => { void refreshClients('client') }}
+        onConsentMutated={refreshClient}
       />
     ) : null}
 

@@ -173,7 +173,7 @@ export async function listEnrichedClients(): Promise<EnrichedClient[]> {
     supabase.from('holdings').select('*').in('client_id', ids),
     supabase.from('policies').select('*').in('client_id', ids),
     supabase.from('goals').select('*').in('client_id', ids),
-    supabase.from('proposals').select('*').in('client_id', ids),
+    supabase.from('proposals').select('*').in('client_id', ids).order('updated_at', { ascending: false }),
     supabase.from('crm_notes').select('*').in('client_id', ids).order('created_at', { ascending: false }),
     supabase.from('external_policy_scans').select('*').in('client_id', ids).order('created_at', { ascending: false }),
   ])

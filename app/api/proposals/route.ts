@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     if (!body.client_id || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
     const initiatedBy = body.initiated_by === 'Client' ? 'Client' : 'Advisor'
     const supabase = getSupabaseAdmin()
-    const row = {
+    const row: Record<string, unknown> = {
       id: deterministicUuid(`proposal:${body.client_id}:${Date.now()}`),
       client_id: body.client_id,
       title: String(body.title),
@@ -47,9 +47,23 @@ export async function POST(req: NextRequest) {
       is_seed_data: false,
       updated_at: new Date().toISOString(),
     }
+    if (body.case_id !== undefined || body.caseId !== undefined) row.case_id = body.case_id ?? body.caseId
+    if (body.plan_version !== undefined || body.planVersion !== undefined) {
+      row.plan_version = Number(body.plan_version ?? body.planVersion)
+    }
+    if (body.pillar !== undefined) row.pillar = body.pillar
+    if (body.rail_status !== undefined || body.railStatus !== undefined) {
+      row.rail_status = body.rail_status ?? body.railStatus
+    }
+    if (body.external_rail_name !== undefined || body.externalRailName !== undefined) {
+      row.external_rail_name = body.external_rail_name ?? body.externalRailName
+    }
+    if (body.no_change_baseline !== undefined || body.noChangeBaseline !== undefined) {
+      row.no_change_baseline = body.no_change_baseline ?? body.noChangeBaseline
+    }
     const { error } = await supabase.from('proposals').insert(row)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await boostClientDraft(row.client_id, initiatedBy)
+    await boostClientDraft(String(row.client_id), initiatedBy)
     if (body.comment?.message) {
       await supabase.from('proposal_comments').insert({
         proposal_id: row.id,

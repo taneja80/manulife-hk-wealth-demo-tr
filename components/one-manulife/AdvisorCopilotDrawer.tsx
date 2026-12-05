@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface AdvisorCopilotDrawerProps {
   open: boolean;
@@ -114,6 +115,7 @@ export function AdvisorCopilotDrawer({
         guardrails: Array.isArray(data.auditGuardrailsApplied) ? data.auditGuardrailsApplied : [],
       };
       setMessages((prev) => [...prev, botMsg]);
+      void logDemoEvent('ai_copilot_queried', { scope, refused: botMsg.refused }, clientId);
     } catch {
       setMessages((prev) => [
         ...prev,

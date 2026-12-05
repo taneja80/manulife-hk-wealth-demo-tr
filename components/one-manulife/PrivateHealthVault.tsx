@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import type { DemoSurface, PrivateHealthClaim } from '@/lib/types/one-manulife';
 import { formatHkdCompact, formatAsOf, broadcastOneManulifeSync } from '@/lib/types/one-manulife';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface PrivateHealthVaultProps {
   clientId: string;
@@ -100,6 +101,7 @@ export function PrivateHealthVault({
         'Claim submitted securely to LifeCo Health & Claims. Medical details remain hidden from your advisor and AI.'
       );
       broadcastOneManulifeSync({ type: 'HEALTH_CLAIM_UPDATED', clientId, pillar: 'health' });
+      void logDemoEvent('health_claim_submitted', { allowStatusFlag }, clientId);
       await loadClaims();
     } catch {
       setFeedback('Unable to submit health claim right now.');

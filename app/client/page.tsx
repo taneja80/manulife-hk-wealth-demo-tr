@@ -1,3 +1,10 @@
-import { AppShell } from '@/components/app-shell'
-import { ClientPortal } from '@/components/client-portal'
-export default async function PortalPage({searchParams}:{searchParams:Promise<{persona?:string}>}){ const {persona}=await searchParams; return <AppShell selectedId={persona}><ClientPortal key={persona} id={persona}/></AppShell> }
+import { Suspense } from 'react'
+import { ClientPageClient } from '@/components/client-page-client'
+
+export default function PortalPage() {
+  return (
+    <Suspense fallback={<main className="content"><p className="empty-state">Loading your financial picture…</p></main>}>
+      <ClientPageClient />
+    </Suspense>
+  )
+}

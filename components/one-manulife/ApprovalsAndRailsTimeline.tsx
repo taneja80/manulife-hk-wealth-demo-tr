@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { EpistemicBadge, emitCaseSync } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 export interface ProposalSummaryItem {
   id: string;
@@ -95,6 +96,9 @@ export function ApprovalsAndRailsTimeline({
       if (!res.ok) throw new Error('Rail action failed');
       setBanner(msg);
       emitCaseSync(clientId, key);
+      if (String(payload.action || key).includes('esign') || key.includes('esign')) {
+        void logDemoEvent('proposal_esigned', { surface, proposalId: payload.proposal_id }, clientId);
+      }
       await loadTimeline();
       await onMutated?.();
     } catch {
@@ -130,6 +134,9 @@ export function ApprovalsAndRailsTimeline({
           : `Provider exception received from ${railName}: routed to Service & Ops exception queue (no blind retry).`
       );
       emitCaseSync(clientId, `callback_${outcome}`);
+      if (outcome === 'confirmed') {
+        void logDemoEvent('rail_confirmed', { surface, proposalId, railName }, clientId);
+      }
       await loadTimeline();
       await onMutated?.();
     } finally {

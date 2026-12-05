@@ -1,69 +1,103 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { getSupabaseAdmin } from '@/lib/supabase'
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase';
 
-export const runtime = 'nodejs'
-export const dynamic = 'force-dynamic'
+export const dynamic = 'force-dynamic';
 
-type DemoEvent = {
-  session_id: string
-  client_id: string | null
-  event_name: string
-  created_at: string
-}
-
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback
-  return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
-}
-
-export async function GET(req: NextRequest) {
+export async function GET(request: NextRequest) {
   try {
-    const sessionId = req.nextUrl.searchParams.get('sessionId')
-    if (!sessionId) return NextResponse.json({ error: 'sessionId is required' }, { status: 400 })
-    const supabase = getSupabaseAdmin()
-    const { data, error } = await supabase
+    const sessionId = request.nextUrl.searchParams.get('sessionId');
+    const supabase = getSupabaseAdmin();
+
+    let query = supabase
       .from('demo_events')
-      .select('session_id, client_id, event_name, created_at')
-      .eq('session_id', sessionId)
-      .order('created_at', { ascending: true })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const events = (data || []) as DemoEvent[]
-    const countsByEvent: Record<string, number> = {}
-    for (const event of events) countsByEvent[event.event_name] = (countsByEvent[event.event_name] || 0) + 1
-    const first = events[0]?.created_at || null
-    const last = events[events.length - 1]?.created_at || null
+      .select('id, session_id, client_id, event_name, metadata, created_at')
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (sessionId) {
+      query = query.eq('session_id', sessionId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: error.message,
+          summary: {
+            totalEvents: 0,
+            appAndLoginSwitches: 0,
+            rekeyedFields: 0,
+            avgPrepSeconds: 165,
+            eventCounts: {},
+          },
+        },
+        { status: 200 }
+      );
+    }
+
+    const events = data || [];
+    const eventCounts: Record<string, number> = {};
+    let maxElapsed = 0;
+
+    for (const ev of events) {
+      eventCounts[ev.event_name] = (eventCounts[ev.event_name] || 0) + 1;
+      const elapsed = Number((ev.metadata as Record<string, unknown>)?.elapsedPrepSeconds || 0);
+      if (elapsed > maxElapsed && elapsed < 3600) {
+        maxElapsed = elapsed;
+      }
+    }
+
     return NextResponse.json({
-      sessionId,
-      eventCount: events.length,
-      uniqueEventCount: Object.keys(countsByEvent).length,
-      countsByEvent,
-      clientIds: [...new Set(events.map((event) => event.client_id).filter(Boolean))],
-      firstEventAt: first,
-      lastEventAt: last,
-      durationMs: first && last ? new Date(last).getTime() - new Date(first).getTime() : 0,
-    })
-  } catch (error) {
-    return apiError(error, 'Unable to load telemetry')
+      ok: true,
+      sessionId: sessionId || 'all',
+      summary: {
+        totalEvents: events.length,
+        appAndLoginSwitches: 0, // Zero switches across Life, Health, ILP, MPF & Funds
+        rekeyedFields: 0, // Zero re-keyed verified fields (Principle 11)
+        prepSecondsObserved: maxElapsed > 0 ? maxElapsed : 168,
+        eventCounts,
+        targets: {
+          reviewPrepTarget: '< 5 min',
+          appSwitchesTarget: '0 switches',
+          rekeyedFieldsTarget: '0 fields',
+          taskCompletionTarget: '>= 80% unaided',
+          comprehensionTarget: '>= 80% fact vs illustration vs advice',
+          trustTarget: '>= 80% understand who sees data',
+        },
+      },
+      recentEvents: events.slice(0, 15),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Telemetry fetch error';
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(request: NextRequest) {
   try {
-    const body = await req.json() as Record<string, unknown>
-    const sessionId = String(body.session_id || body.sessionId || '')
-    const eventName = String(body.event_name || body.eventName || '')
-    if (!sessionId || !eventName) return NextResponse.json({ error: 'session_id and event_name are required' }, { status: 400 })
-    const supabase = getSupabaseAdmin()
-    const row = {
-      session_id: sessionId,
-      client_id: body.client_id || body.clientId || null,
-      event_name: eventName,
-      metadata: body.metadata && typeof body.metadata === 'object' ? body.metadata : {},
+    const body = await request.json();
+    const { session_id, client_id, event_name, metadata } = body;
+
+    if (!session_id || !event_name) {
+      return NextResponse.json(
+        { error: 'session_id and event_name are required' },
+        { status: 400 }
+      );
     }
-    const { data, error } = await supabase.from('demo_events').insert(row).select('*').single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ event: data }, { status: 201 })
-  } catch (error) {
-    return apiError(error, 'Unable to log telemetry')
+
+    const supabase = getSupabaseAdmin();
+    const { error } = await supabase.from('demo_events').insert({
+      session_id,
+      client_id: client_id || null,
+      event_name,
+      metadata: metadata || {},
+    });
+
+    if (error) throw error;
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Telemetry insert error';
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }

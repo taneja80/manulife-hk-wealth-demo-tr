@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowRight, ChevronRight, HeartPulse, Landmark, MessageCircle, Send, ShieldCheck, Sparkles, TrendingUp, X } from 'lucide-react'
 import { modeLabel, postAi } from '@/lib/api-client'
-import { approveProposal, refreshClients, selectPersona, useDemoState, useOneManulifeSync } from '@/lib/demo-state'
+import { approveProposal, refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
 import { hkd } from '@/lib/format'
 import { healthLabel } from '@/data/cached-ai-fallbacks'
 import { openProposalPdf } from '@/lib/open-proposal-pdf'
@@ -21,6 +21,14 @@ import { PortfolioBuilderAndComparator } from '@/components/one-manulife/Portfol
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
+import {
+  ClientMobileBottomNav,
+  type ClientNavTab,
+} from '@/components/one-manulife/ClientMobileBottomNav'
+import {
+  useOneManulifeSync,
+  type OneManulifeSyncMessage,
+} from '@/components/one-manulife/useOneManulifeSync'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
@@ -29,7 +37,19 @@ const rates: Record<string, number> = { HKD: 1, USD: 1 / 7.8, CNY: 0.92 }
 type Knowledge = { answer: string; citations: string[]; escalation: string }
 type PortalTab = 'home' | 'plan' | 'approvals' | 'ask' | 'health' | 'consent'
 
-export function ClientPortal({ id }: { id?: string }) {
+function navTabToPortal(tab: ClientNavTab): PortalTab {
+  if (tab === 'activity') return 'approvals'
+  if (tab === 'profile') return 'consent'
+  return tab
+}
+
+function portalToNavTab(tab: PortalTab): ClientNavTab {
+  if (tab === 'approvals') return 'activity'
+  if (tab === 'consent' || tab === 'health') return 'profile'
+  return tab
+}
+
+export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMobile?: boolean }) {
   const demo = useDemoState()
   const { copy } = useHkLocale()
   const person = id
@@ -38,8 +58,6 @@ export function ClientPortal({ id }: { id?: string }) {
       || demo.clients.find((client) => client.slug === 'chloe-tam')
       || demo.clients.find((client) => client.id === demo.selected)
       || demo.clients[0]
-  useOneManulifeSync('client')
-  useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   const [portalTab, setPortalTab] = useState<PortalTab>('home')
   const [scope, setScope] = useState('Individual')
   const [currency, setCurrency] = useState(person?.preferred_currency || 'HKD')
@@ -51,6 +69,25 @@ export function ClientPortal({ id }: { id?: string }) {
   const [answer, setAnswer] = useState<Knowledge | null>(null)
   const [mode, setMode] = useState('')
   const [shared, setShared] = useState(false)
+
+  const onSync = useCallback((msg: OneManulifeSyncMessage) => {
+    if (
+      msg.type === 'CONSENT_UPDATED' ||
+      msg.type === 'HEALTH_CLAIM_UPDATED' ||
+      msg.type === 'CLIENT_REFRESH' ||
+      msg.type === 'STAGE_RESET_DEMO'
+    ) {
+      if (msg.type === 'STAGE_RESET_DEMO') resetLocalDemo()
+      void refreshClients('client')
+    }
+    if (msg.type === 'STAGE_SELECT_TAB' && msg.surface === 'client') {
+      const tab = (msg.tab || 'home') as ClientNavTab
+      setPortalTab(navTabToPortal(tab))
+    }
+  }, [])
+
+  useOneManulifeSync(onSync)
+  useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   const wealth = person?.pillars.wealth || 0
   const money = (value: number) => {
     const scaled = value * (rates[currency] || 1) * (scope === 'Household' && person && !person.full_name.includes('&') ? 1.35 : 1)
@@ -120,8 +157,21 @@ export function ClientPortal({ id }: { id?: string }) {
     { id: 'consent', label: 'Consent Centre' },
   ]
 
-  return <main className="content portal-content">
-    <div className="page-heading"><div><div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div><h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1><p>A clearer view of your finances. A more confident way forward.</p></div><div className="heading-actions"><div className="segmented">{['Individual', 'Household'].map((item) => <button className={scope === item ? 'active' : ''} onClick={() => setScope(item)} key={item}>{item}</button>)}</div><label className="currency-label"><span className="sr-only">Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}>{['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}</select></label></div></div>
+  const pendingApprovalsCount = person.proposals.filter(
+    (proposal) => proposal.status !== 'Approved for Execution' && !demo.approved[proposal.id],
+  ).length
+  const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
+
+  return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-20 md:pb-8'}`}>
+    {!embedMobile && (
+      <div className="page-heading"><div><div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div><h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1><p>A clearer view of your finances. A more confident way forward.</p></div><div className="heading-actions"><div className="segmented">{['Individual', 'Household'].map((item) => <button className={scope === item ? 'active' : ''} onClick={() => setScope(item)} key={item}>{item}</button>)}</div><label className="currency-label"><span className="sr-only">Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}>{['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}</select></label></div></div>
+    )}
+    {embedMobile && (
+      <div className="mb-4">
+        <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
+        <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+      </div>
+    )}
 
     <div className="mb-4">
       <SharedCaseBanner
@@ -132,25 +182,27 @@ export function ClientPortal({ id }: { id?: string }) {
       />
     </div>
 
-    <nav
-      aria-label="Client portal sections"
-      className="flex flex-wrap gap-2 mb-5 border-b border-[#E2E6EA] pb-3"
-    >
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          onClick={() => setPortalTab(tab.id)}
-          className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-            portalTab === tab.id
-              ? 'bg-[#00A758] text-white'
-              : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
-          }`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </nav>
+    {!embedMobile && (
+      <nav
+        aria-label="Client portal sections"
+        className="hidden md:flex flex-wrap gap-2 mb-5 border-b border-[#E2E6EA] pb-3"
+      >
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setPortalTab(tab.id)}
+            className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              portalTab === tab.id
+                ? 'bg-[#00A758] text-white'
+                : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+    )}
 
     {portalTab === 'plan' ? (
       <div className="space-y-4 mb-6">
@@ -276,7 +328,16 @@ export function ClientPortal({ id }: { id?: string }) {
     ) : null}
 
     <div className="page-footnote"><ShieldCheck size={13}/> Currency conversion uses illustrative rates. Health and tax figures are calculated, not generated.</div>
-    <button className="bot-launcher" onClick={() => setDrawer(true)}><MessageCircle size={19}/> Ask a question</button>
+    {!embedMobile && (
+      <button className="bot-launcher md:flex hidden" onClick={() => setDrawer(true)}><MessageCircle size={19}/> Ask a question</button>
+    )}
     {drawer && <div className="drawer-overlay" onClick={() => setDrawer(false)}><aside className="bot-drawer" role="dialog" aria-modal="true" aria-labelledby="bot-title" onClick={(event) => event.stopPropagation()}><div className="drawer-header"><div><span className="section-icon"><Sparkles size={17}/></span><div><h2 id="bot-title">Your knowledge guide</h2><p>{modeLabel(mode)} · cites your file</p></div></div><button aria-label="Close knowledge guide" onClick={() => setDrawer(false)}><X size={19}/></button></div><div className="bot-body"><div className="bot-message"><b>Welcome.</b><p>Ask about VHIS, MPF or diversification. Answers use your holdings and public rules.</p></div><div className="bot-suggestions"><button onClick={() => { setQuestion('What is diversification?'); void ask('What is diversification?') }}>What is diversification?</button><button onClick={() => { setQuestion('How does VHIS work?'); void ask('How does VHIS work?') }}>How does VHIS work?</button></div>{answer && <div className="bot-message"><b>Guide</b><p>{answer.answer}</p><p>{answer.citations?.join(' · ')}</p></div>}<button className="outline-button" onClick={async () => { await postAi('knowledge', { clientId: person.id, escalate: true, question: 'Please call me' }); setAnswer({ answer: 'Your advisor has been asked to arrange an F2F or phone call.', citations: [], escalation: 'Requested' }) }}>Request F2F/Phone Call</button></div><form className="bot-form" onSubmit={(event) => { event.preventDefault(); if (question.trim()) void ask(question.trim()) }}><label className="sr-only" htmlFor="question">Your question</label><input id="question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about your finances..."/><button aria-label="Send question" disabled={!question.trim()}><Send size={17}/></button></form></aside></div>}
+    <ClientMobileBottomNav
+      activeTab={portalToNavTab(portalTab)}
+      onSelectTab={(tab) => setPortalTab(navTabToPortal(tab))}
+      forceShow={embedMobile}
+      pendingApprovalsCount={pendingApprovalsCount}
+      unsharedPillarsCount={unsharedPillarsCount}
+    />
   </main>
 }

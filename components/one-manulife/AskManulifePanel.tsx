@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface AskManulifePanelProps {
   clientId: string;
@@ -99,6 +100,7 @@ export function AskManulifePanel({
       });
       setHandoffDone(true);
       emitCaseSync(clientId, 'client_warm_handoff');
+      void logDemoEvent('ask_manulife_handoff', { preferredSlot: selectedSlot }, clientId);
       await onHandoffLogged?.();
     } finally {
       setHandoffBusy(false);

@@ -14,6 +14,7 @@ import {
   emitCaseSync,
   isRiskProfileExpired,
 } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface PortfolioBuilderAndComparatorProps {
   clientId: string;
@@ -164,6 +165,7 @@ export function PortfolioBuilderAndComparator({
         `Published Plan v${nextVersion} to ${clientName}'s Approvals Inbox. Prior unsigned versions superseded.`
       );
       emitCaseSync(clientId, 'proposal_published');
+      void logDemoEvent('proposal_published', { surface, planVersion: nextVersion, flow }, clientId);
       await onProposalPublished?.();
     } catch {
       setFeedback('Could not publish proposal right now.');

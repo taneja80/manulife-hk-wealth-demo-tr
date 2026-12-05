@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: NextRequest) {
   const shallow = {
     supabaseConfigured: Boolean(
-      process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+      (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+        process.env.SUPABASE_SERVICE_ROLE_KEY
     ),
     vertexConfigured: Boolean(
       process.env.GCP_PROJECT_ID && process.env.GCP_SERVICE_ACCOUNT_B64

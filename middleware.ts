@@ -12,7 +12,8 @@ export async function middleware(req: NextRequest) {
   if (
     pathname.startsWith('/login') ||
     pathname.startsWith('/api/auth') ||
-    pathname.startsWith('/api/health') ||
+    // Exact health liveness only — do not skip the gate for /api/health-claims etc.
+    pathname === '/api/health' ||
     pathname.startsWith('/_next') ||
     pathname === '/favicon.ico'
   ) {

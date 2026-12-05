@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
-  const surface = req.headers.get('x-demo-surface')
+  const authBlock = await requireDemoMutationAccess(req)
+  if (authBlock) return authBlock
+
+  const surface = await resolveDemoSurface(req)
   if (surface !== 'advisor') {
     return NextResponse.json(
       { error: 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.' },

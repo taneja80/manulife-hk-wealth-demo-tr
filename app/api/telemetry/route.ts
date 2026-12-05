@@ -1,10 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  allowRateLimitedRequest,
+  clientIpFromRequest,
+  requireDemoMutationAccess,
+} from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
+const TELEMETRY_LIMIT = 60;
+const TELEMETRY_WINDOW_MS = 60_000;
+
 export async function GET(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+
     const sessionId = request.nextUrl.searchParams.get('sessionId');
     const supabase = getSupabaseAdmin();
 
@@ -76,6 +87,18 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+
+    const ip = clientIpFromRequest(request);
+    const limited = allowRateLimitedRequest(`telemetry:${ip}`, TELEMETRY_LIMIT, TELEMETRY_WINDOW_MS);
+    if (!limited.allowed) {
+      return NextResponse.json(
+        { error: 'Telemetry rate limit exceeded. Please retry shortly.' },
+        { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec) } },
+      );
+    }
+
     const body = await request.json();
     const { session_id, client_id, event_name, metadata } = body;
 

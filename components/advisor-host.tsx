@@ -22,6 +22,7 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
   const [view, setView] = useState<'today' | 'workspace'>(clientId ? 'workspace' : 'today')
   const [reviewTab, setReviewTab] = useState<AdvisorReviewSection>('Health Check & Annual Review')
   const [workspaceClientId, setWorkspaceClientId] = useState(clientId || '')
+  const [forceOpenXray, setForceOpenXray] = useState(false)
 
   useEffect(() => {
     if (clientId) {
@@ -29,6 +30,21 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       setView('workspace')
     }
   }, [clientId])
+
+  useEffect(() => {
+    const onOpen = (event: Event) => {
+      const detail = (event as CustomEvent<{ clientId?: string; section?: string }>).detail
+      if (!detail?.clientId) return
+      setWorkspaceClientId(detail.clientId)
+      setView('workspace')
+      setForceOpenXray(detail.section === 'xray')
+      if (detail.section === 'builder') setReviewTab('Portfolio Builder')
+      else if (detail.section === 'rails') setReviewTab('Orchestration & Timeline')
+      else setReviewTab('Health Check & Annual Review')
+    }
+    window.addEventListener('one-manulife:open-client-section', onOpen as EventListener)
+    return () => window.removeEventListener('one-manulife:open-client-section', onOpen as EventListener)
+  }, [])
 
   const onSync = useCallback(
     (msg: OneManulifeSyncMessage) => {
@@ -91,9 +107,11 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
   if (view === 'workspace' && workspaceClientId) {
     return (
       <ClientWorkspace
+        key={`${workspaceClientId}:${reviewTab}:${forceOpenXray ? 'xray' : 'std'}`}
         id={workspaceClientId}
         embedStage={embedStage}
         forcedReviewTab={reviewTab}
+        forceOpenXray={forceOpenXray}
         onReviewTabChange={setReviewTab}
       />
     )

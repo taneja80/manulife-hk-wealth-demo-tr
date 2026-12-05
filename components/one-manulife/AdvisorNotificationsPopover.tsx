@@ -1,0 +1,157 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import { EpistemicBadge } from './EpistemicPrimitives';
+import { useOneManulifeSync } from './useOneManulifeSync';
+
+export interface NotificationAlertItem {
+  id: string;
+  client_id: string;
+  client_name?: string;
+  pillar: string;
+  event_type: string;
+  title: string;
+  status_badge: string;
+  next_actor?: string | null;
+  created_at: string;
+}
+
+interface AdvisorNotificationsPopoverProps {
+  clients: Array<{ id: string; full_name: string }>;
+  onSelectAlert: (clientId: string, targetSection: 'review' | 'builder' | 'rails' | 'xray') => void;
+}
+
+export function AdvisorNotificationsPopover({
+  clients,
+  onSelectAlert,
+}: AdvisorNotificationsPopoverProps) {
+  const [open, setOpen] = useState(false);
+  const [alerts, setAlerts] = useState<NotificationAlertItem[]>([]);
+  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+
+  const clientNameMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of clients) map.set(c.id, c.full_name);
+    return map;
+  }, [clients]);
+
+  const loadAlerts = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/timeline?limit=25', {
+        headers: { 'x-demo-surface': 'advisor' },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = Array.isArray(data.events) ? data.events : [];
+      const enriched: NotificationAlertItem[] = rows.map((r: NotificationAlertItem) => ({
+        ...r,
+        client_name: clientNameMap.get(r.client_id) || 'HK Client',
+      }));
+      setAlerts(enriched.slice(0, 12));
+    } catch {
+      // keep existing alerts
+    } finally {
+      setLoading(false);
+    }
+  }, [clientNameMap]);
+
+  useEffect(() => {
+    loadAlerts();
+  }, [loadAlerts]);
+
+  useOneManulifeSync(() => {
+    loadAlerts();
+  });
+
+  const unreadCount = alerts.filter((a) => !seenIds.has(a.id)).length;
+
+  function routeForEvent(ev: NotificationAlertItem): 'review' | 'builder' | 'rails' | 'xray' {
+    if (ev.event_type.includes('external_policy')) return 'xray';
+    if (ev.event_type.includes('esign') || ev.event_type.includes('rail')) return 'rails';
+    if (ev.event_type.includes('maturity') || ev.event_type.includes('derisk')) return 'builder';
+    return 'review';
+  }
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`Advisor notifications (${unreadCount} unread)`}
+        aria-expanded={open}
+        className="relative min-h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-[#E2E6EA] bg-white hover:border-[#00A758] text-[#282B3E] cursor-pointer"
+      >
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+        </svg>
+        {unreadCount > 0 ? (
+          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 bg-[#EC6453] text-white text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+            {unreadCount > 9 ? '9+' : unreadCount}
+          </span>
+        ) : null}
+      </button>
+
+      {open ? (
+        <div
+          role="dialog"
+          aria-label="Live Advisor Alerts"
+          className="absolute right-0 mt-2 w-[360px] max-w-[92vw] bg-white border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-xl z-50"
+        >
+          <div className="px-4 py-3 bg-[#F5F7F8] border-b border-[#E2E6EA] flex items-center justify-between">
+            <div>
+              <div className="text-xs font-bold text-[#282B3E]">Live Book Alerts &amp; Client Triggers</div>
+              <div className="text-[11px] text-[#5B6172]">Click any alert to open client &amp; act</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSeenIds(new Set(alerts.map((a) => a.id)))}
+              className="text-[11px] font-semibold text-[#007A40] hover:underline cursor-pointer"
+            >
+              Mark all read
+            </button>
+          </div>
+
+          <div className="max-h-[380px] overflow-y-auto divide-y divide-[#E2E6EA]">
+            {loading && alerts.length === 0 ? (
+              <div className="p-4 text-xs text-[#5B6172]">Loading live triggers...</div>
+            ) : alerts.length === 0 ? (
+              <div className="p-4 text-xs text-[#5B6172]">No live alerts right now.</div>
+            ) : (
+              alerts.map((ev) => {
+                const isUnread = !seenIds.has(ev.id);
+                return (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => {
+                      setSeenIds((prev) => new Set(prev).add(ev.id));
+                      setOpen(false);
+                      onSelectAlert(ev.client_id, routeForEvent(ev));
+                    }}
+                    className={`w-full text-left p-3.5 hover:bg-[#F5F7F8] transition-colors cursor-pointer ${
+                      isUnread ? 'bg-[#E9F7F0]/35' : 'bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#282B3E]">{ev.client_name}</span>
+                      <EpistemicBadge kind={ev.status_badge} />
+                    </div>
+                    <p className="text-xs text-[#1E202B] mt-1 leading-snug">{ev.title}</p>
+                    {ev.next_actor ? (
+                      <div className="text-[11px] font-semibold text-[#007A40] mt-1">
+                        Next: {ev.next_actor}
+                      </div>
+                    ) : null}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

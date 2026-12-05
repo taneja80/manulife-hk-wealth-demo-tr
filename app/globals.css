@@ -18,6 +18,17 @@ button.mode-pill{border:0;color:#d5d9df;font:inherit;cursor:pointer}button.mode-
 .embed-compact-heading{margin-bottom:14px!important}
 .embed-compact-heading h1{font-size:20px!important;margin:6px 0 4px!important}
 .embed-stage-workspace{padding-top:12px!important;padding-bottom:12px!important}
+/* Boardroom density: keep 4 KPIs + top 5 priority clients above the fold at 1440×900 */
+.boardroom-dense{padding-top:0!important;padding-bottom:12px!important}
+.boardroom-kpi-card{padding:10px 12px!important}
+.boardroom-kpi-value{font-size:20px!important;margin:4px 0 6px!important}
+.boardroom-queue-panel .boardroom-queue-tabs{padding:0 12px;margin-top:0}
+.boardroom-queue-panel .boardroom-queue-tabs button{padding:8px 0 7px}
+@media (min-width:1400px) and (min-height:850px){
+  .boardroom-dense{padding-left:22px!important;padding-right:22px!important}
+  .boardroom-kpi-card .metric-footer span:last-child{display:none}
+}
+
 .single-column-mobile .portal-grid,
 .single-column-mobile .pillar-grid,
 .single-column-mobile .metric-grid{grid-template-columns:1fr!important}

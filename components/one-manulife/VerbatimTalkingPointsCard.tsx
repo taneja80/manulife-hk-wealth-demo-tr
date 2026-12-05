@@ -68,6 +68,21 @@ export function VerbatimTalkingPointsCard({
     setTimeout(() => setCopiedBanner(null), 3000);
   }
 
+  function formatScriptModeLabel(rawMode: string): string {
+    const normalized = rawMode.toLowerCase();
+    if (
+      normalized.includes('fallback') ||
+      normalized.includes('fail_safe') ||
+      normalized.includes('deterministic')
+    ) {
+      return 'Deterministic Script';
+    }
+    if (normalized.includes('vertex') || normalized.includes('live')) {
+      return 'Vertex AI';
+    }
+    return rawMode;
+  }
+
   return (
     <section
       aria-label="Verbatim Read-Aloud Advisor Call Script"
@@ -81,7 +96,7 @@ export function VerbatimTalkingPointsCard({
             </span>
             {mode ? (
               <span className="text-[10px] font-mono px-2 py-0.5 bg-[#F5F7F8] border border-[#E2E6EA] text-[#5B6172]">
-                {mode} · {locale.toUpperCase()}
+                {formatScriptModeLabel(mode)} · {locale.toUpperCase()}
               </span>
             ) : null}
             {memoryNotesUsedCount > 0 ? (

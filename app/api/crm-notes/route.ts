@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
   detectHealthPhiInNote,
+  repairCurrencyArtifacts,
   structureRawShorthandDeterministic,
   type AdvisorNoteCategory,
   type AdvisorNotePillarTag,
@@ -137,13 +138,15 @@ RULES:
           const parsed = JSON.parse(cleanedJson);
           if (parsed.cleanedSummary && Array.isArray(parsed.structuredBullets)) {
             structured = {
-              cleanedSummary: String(parsed.cleanedSummary),
+              cleanedSummary: repairCurrencyArtifacts(String(parsed.cleanedSummary)),
               noteCategory: parsed.noteCategory || deterministicFallback.noteCategory,
               pillarTag:
                 ['all', 'life', 'ilp', 'mpf', 'investment'].includes(parsed.pillarTag)
                   ? parsed.pillarTag
                   : deterministicFallback.pillarTag,
-              structuredBullets: parsed.structuredBullets.slice(0, 5).map(String),
+              structuredBullets: parsed.structuredBullets
+                .slice(0, 5)
+                .map((b: unknown) => repairCurrencyArtifacts(String(b))),
             };
           } else {
             mode = 'auto_recovered_fallback';
@@ -161,14 +164,15 @@ RULES:
     }
 
     // MODE 2: Persist Advisor Discussion Note to Supabase
-    const textToSave = String(summary || raw_text || '').trim();
+    const textToSave = repairCurrencyArtifacts(String(summary || raw_text || '').trim());
     if (!client_id || !textToSave) {
       return NextResponse.json({ error: 'client_id and summary are required' }, { status: 400 });
     }
 
-    const combinedForScan = `${textToSave} ${
-      Array.isArray(structured_bullets) ? structured_bullets.join(' ') : ''
-    }`;
+    const safeBullets = Array.isArray(structured_bullets)
+      ? structured_bullets.map((b) => repairCurrencyArtifacts(String(b)))
+      : [];
+    const combinedForScan = `${textToSave} ${safeBullets.join(' ')}`;
     const healthScan = detectHealthPhiInNote(combinedForScan);
 
     // Principle 9 hard enforcement: PHI-containing notes can NEVER enter AI memory
@@ -190,7 +194,7 @@ RULES:
         pillar_tag: safePillarTag,
         include_in_ai_memory: safeIncludeInAi,
         contains_health_redaction_flag: healthScan.hasHealthPhi,
-        structured_bullets: Array.isArray(structured_bullets) ? structured_bullets : [],
+        structured_bullets: safeBullets,
         is_seed_data: false,
       })
       .select()

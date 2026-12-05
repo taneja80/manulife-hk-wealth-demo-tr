@@ -1,5 +1,9 @@
 import type { HkLocale } from '@/lib/i18n/hkCopy';
 import type { SanitizedAiClientContext } from '@/lib/guardrails/aiContextFilter';
+import {
+  repairCurrencyArtifacts,
+  type SanitizedAdvisorNoteForAi,
+} from '@/lib/guardrails/advisorNotesGuard';
 import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 
@@ -20,6 +24,30 @@ export interface VerbatimTalkingPointsPayload {
 }
 
 /**
+ * Build a readable, word-boundary-safe memory snippet for spoken scripts / PDF cover notes.
+ * Prefers structured bullets when available so currency amounts and goals stay intact.
+ */
+export function formatMemorySnippet(
+  note: SanitizedAdvisorNoteForAi | null | undefined,
+  maxLen = 180,
+): string | null {
+  if (!note) return null;
+  const fromBullets = (note.structuredBullets || [])
+    .map((b) => repairCurrencyArtifacts(String(b || '').trim()))
+    .filter(Boolean)
+    .slice(0, 3)
+    .join('; ');
+  const raw = repairCurrencyArtifacts((fromBullets || note.summary || '').replace(/\s+/g, ' ').trim());
+  if (!raw) return null;
+  if (raw.length <= maxLen) return raw;
+
+  const cut = raw.slice(0, maxLen);
+  const breakAt = Math.max(cut.lastIndexOf('; '), cut.lastIndexOf(', '), cut.lastIndexOf(' '));
+  const clipped = (breakAt > maxLen * 0.55 ? cut.slice(0, breakAt) : cut).trim();
+  return `${clipped.replace(/[;,:]+$/g, '')}…`;
+}
+
+/**
  * Pure deterministic builder for natural read-aloud advisor scripts and Page-1 PDF cover notes
  * in HK English, Traditional Chinese, and Spoken Cantonese (粵語口語).
  * Operates strictly on SanitizedAiClientContext (zero health claims, zero unconsented pillars,
@@ -37,9 +65,7 @@ export function buildFallbackTalkingPoints(params: {
   const riskExpired = sanitized.client.risk_profile_expired;
 
   const latestMemoryNote = sanitized.advisorDiscussionNotes?.[0] || null;
-  const memorySnippet = latestMemoryNote
-    ? latestMemoryNote.summary.replace(/\s+/g, ' ').trim().slice(0, 140)
-    : null;
+  const memorySnippet = formatMemorySnippet(latestMemoryNote);
   const memoryCitationUsed = latestMemoryNote ? latestMemoryNote.citationLabel : null;
 
   const isMaturity = /matur/i.test(trigger);

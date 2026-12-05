@@ -155,6 +155,21 @@ describe('PR 11: Shorthand Structurer, XML Framing & Memory-Aware Talking Points
     expect(xml).toContain('Imperial College London');
   });
 
+  it('keeps HK$ thousand separators intact and repairs mangled currency artifacts', () => {
+    const structured = structureRawShorthandDeterministic(
+      'met kelvin, aiming for imperial college london 2036 tuition, open to HK$8,000/mo iFUNDS RSP with zero lock-in, prefers quick call Tue 3pm'
+    );
+    const joined = `${structured.cleanedSummary} ${structured.structuredBullets.join(' ')}`;
+    expect(joined).toContain('HK$8,000');
+    expect(joined).not.toMatch(/HK\$8\.\s*000/);
+
+    const repaired = structureRawShorthandDeterministic(
+      'Client mentioned Gleneagles Hospital MRI scan follow-up and L4-L5 diagnosis with HK$4. 850 medical claim receipt'
+    );
+    expect(repaired.cleanedSummary).toContain('HK$4,850');
+    expect(repaired.cleanedSummary).not.toMatch(/HK\$4\.\s*850/);
+  });
+
   it('weaves active Advisor Discussion Notes into Verbatim Scripts & Page-1 PDF Cover Notes with zero banking terms', () => {
     const ctx = buildSanitizedAiContext({
       surface: 'advisor',
@@ -177,6 +192,10 @@ describe('PR 11: Shorthand Structurer, XML Framing & Memory-Aware Talking Points
       expect(script.openerSpoken).toContain('Imperial College London');
       expect(script.personalizedCoverNote).toContain('Imperial College London');
       expect(script.memoryCitationUsed).toContain('[Advisor Note ·');
+      expect(script.openerSpoken).not.toMatch(/\bzer\)/);
+      expect(script.personalizedCoverNote).not.toMatch(/\bzer\)/);
+      expect(script.openerSpoken).not.toMatch(/HK\$\d+\.\s+\d{3}/);
+      expect(script.personalizedCoverNote).not.toMatch(/HK\$\d+\.\s+\d{3}/);
 
       const raw = JSON.stringify(script).toLowerCase();
       expect(raw).not.toContain('gleneagles');

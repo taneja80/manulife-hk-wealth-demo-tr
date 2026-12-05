@@ -182,9 +182,11 @@ export function filterAdvisorNotesForAi(params: {
       channel: n.channel || 'Meeting',
       category: String(n.note_category || 'Meeting Summary'),
       pillarTag: normalizePillarTag(n.pillar_tag),
-      summary: String(n.summary || '').trim(),
+      summary: repairCurrencyArtifacts(String(n.summary || '').trim()),
       structuredBullets: Array.isArray(n.structured_bullets)
-        ? n.structured_bullets.map((b) => String(b).trim()).filter(Boolean)
+        ? n.structured_bullets
+            .map((b) => repairCurrencyArtifacts(String(b).trim()))
+            .filter(Boolean)
         : [],
       createdAt,
     });
@@ -234,12 +236,46 @@ export interface StructuredShorthandResult {
   structuredBullets: string[];
 }
 
+const CURRENCY_COMMA_TOKEN = '\uE000';
+
+/** Repair mangled thousand separators like `HK$8. 000` → `HK$8,000`. */
+export function repairCurrencyArtifacts(text: string): string {
+  return String(text || '')
+    .replace(/(HK\$|US\$|\$)\s*(\d+)\.\s+(\d{3})(\.\d+)?\b/gi, (_, currency, whole, thousands, decimals) => {
+      return `${currency}${whole},${thousands}${decimals || ''}`;
+    })
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * Split meeting shorthand on commas/semicolons/periods without breaking
+ * currency thousand separators (`HK$8,000`) or decimal amounts.
+ */
+export function splitShorthandFragments(text: string): string[] {
+  const protectedText = String(text || '').replace(
+    /(HK\$|US\$|\$)?\d{1,3}(?:,\d{3})+(?:\.\d+)?/gi,
+    (match) => match.replace(/,/g, CURRENCY_COMMA_TOKEN),
+  );
+
+  return protectedText
+    .split(/[,;.\n]+/)
+    .map((part) => repairCurrencyArtifacts(part.replace(new RegExp(CURRENCY_COMMA_TOKEN, 'g'), ',')))
+    .filter((part) => part.length >= 4);
+}
+
+function sentenceCaseFragment(fragment: string): string {
+  const trimmed = fragment.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
 /**
  * Deterministic fallback structurer for messy post-meeting shorthand so
  * "Clean & Structure Shorthand" works cleanly even in Fail-Safe Mode.
  */
 export function structureRawShorthandDeterministic(rawText: string): StructuredShorthandResult {
-  const cleaned = rawText.replace(/\s+/g, ' ').trim();
+  const cleaned = repairCurrencyArtifacts(rawText.replace(/\s+/g, ' ').trim());
   const lower = cleaned.toLowerCase();
 
   let noteCategory: AdvisorNoteCategory = 'Meeting Summary';
@@ -259,22 +295,18 @@ export function structureRawShorthandDeterministic(rawText: string): StructuredS
   else if (/\b(ifunds|rsp|investchoice|unit trust|bond|income fund)\b|基金/.test(lower)) pillarTag = 'investment';
   else if (/\b(term|whole life|ci|critical illness|endowment|matur|conversion|protection)\b|人壽|危疾|期滿/.test(lower)) pillarTag = 'life';
 
-  const fragments = cleaned
-    .split(/[,;.\n]+/)
-    .map((s) => s.trim())
-    .filter((s) => s.length >= 4);
-
+  const fragments = splitShorthandFragments(cleaned);
   const structuredBullets =
-    fragments.length > 0
-      ? fragments.slice(0, 5).map((f) => f.charAt(0).toUpperCase() + f.slice(1))
-      : [cleaned];
+    fragments.length > 0 ? fragments.slice(0, 5).map(sentenceCaseFragment) : [cleaned];
 
-  const cleanedSummary = structuredBullets.join('. ') + (cleaned.endsWith('.') ? '' : '.');
+  const cleanedSummary =
+    structuredBullets.join('. ').replace(/\.\s*\./g, '.') +
+    (structuredBullets[structuredBullets.length - 1]?.endsWith('.') ? '' : '.');
 
   return {
-    cleanedSummary,
+    cleanedSummary: repairCurrencyArtifacts(cleanedSummary),
     noteCategory,
     pillarTag,
-    structuredBullets,
+    structuredBullets: structuredBullets.map(repairCurrencyArtifacts),
   };
 }

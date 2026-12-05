@@ -3,10 +3,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import { formatAsOf } from '@/lib/types/one-manulife';
-import type {
-  AdvisorCrmNote,
-  AdvisorNoteCategory,
-  AdvisorNotePillarTag,
+import {
+  repairCurrencyArtifacts,
+  type AdvisorCrmNote,
+  type AdvisorNoteCategory,
+  type AdvisorNotePillarTag,
 } from '@/lib/guardrails/advisorNotesGuard';
 import { emitCaseSync } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
@@ -492,12 +493,14 @@ export function AdvisorNotesMemoryPanel({
                     </div>
                   </div>
 
-                  <p className="text-[#1E202B] leading-relaxed">{n.summary}</p>
+                  <p className="text-[#1E202B] leading-relaxed">
+                    {repairCurrencyArtifacts(n.summary)}
+                  </p>
 
                   {Array.isArray(n.structured_bullets) && n.structured_bullets.length > 0 ? (
                     <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-[#5B6172]">
                       {n.structured_bullets.map((b, i) => (
-                        <li key={i}>{b}</li>
+                        <li key={i}>{repairCurrencyArtifacts(b)}</li>
                       ))}
                     </ul>
                   ) : null}

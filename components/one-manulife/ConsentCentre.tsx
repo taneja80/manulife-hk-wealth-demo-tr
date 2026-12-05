@@ -126,6 +126,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
             return (
               <div
                 key={pillarKey}
+                data-pillar={pillarKey}
                 className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1">

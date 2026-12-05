@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { resolveDemoSurface } from '@/lib/demo-auth'
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
 import { advisorHealthClaimSummary } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     if ((await resolveDemoSurface(req)) !== 'client') {
       return NextResponse.json(
         { error: 'Private health claims can only be submitted from the client surface' },

@@ -100,6 +100,11 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
 
     return {
       ...client,
+      // Advisor discussion notes never leave the advisor surface via the clients API.
+      crm_notes: surface === 'advisor' ? client.crm_notes || [] : [],
+      // External policy scan payloads stay advisor/co-browse only (masked downstream where needed).
+      external_policy_scans:
+        surface === 'client' ? [] : client.external_policy_scans || [],
       cases: clientCases,
       consents: clientConsents,
       priority: {

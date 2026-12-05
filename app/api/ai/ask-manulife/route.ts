@@ -3,12 +3,18 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter';
 import { searchHkFundCatalog } from '@/data/hk-fund-catalog';
 import { generateGroundedVertexText } from '@/lib/ai/vertexText';
+import { enforceAiRateLimit, requireDemoMutationAccess } from '@/lib/demo-auth';
 import type { HkLocale } from '@/lib/i18n/hkCopy';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+    const rateLimited = enforceAiRateLimit(request);
+    if (rateLimited) return rateLimited;
+
     const body = await request.json();
     const {
       question,

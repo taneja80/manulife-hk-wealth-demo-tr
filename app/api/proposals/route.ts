@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
+import { requireDemoMutationAccess } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -30,6 +31,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     const body = await req.json()
     if (!body.client_id || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
     const initiatedBy = body.initiated_by === 'Client' ? 'Client' : 'Advisor'
@@ -89,6 +92,8 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     const body = await req.json()
     if (!body.id) return NextResponse.json({ error: 'Proposal id is required' }, { status: 400 })
     const supabase = getSupabaseAdmin()

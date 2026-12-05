@@ -19,7 +19,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
-  // Local / Grok Build sandbox bypass unless FORCE_LOCAL_PIN=true
+  // Local bypass only when DEMO_ACCESS_PIN is unset (never on published / PIN-gated demos).
   if (localPinBypassEnabled(req)) {
     return NextResponse.next()
   }

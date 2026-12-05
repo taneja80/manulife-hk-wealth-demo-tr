@@ -60,6 +60,8 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ id: st
       proposalTitle: proposal.title,
       railStatus,
       rationale: proposal.advisor_suitability_rationale || 'Suitability rationale pending advisor confirmation.',
+      customCoverNote: proposal.custom_cover_note ?? null,
+      gl27Mode: proposal.gl27_mode ?? null,
       actions: Array.isArray(proposal.recommended_actions) ? proposal.recommended_actions : [],
       comparator,
       generatedAtIso: new Date().toISOString(),

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
 import { KELVIN_INITIAL_CASE } from '@/data/seed-kelvin-wong'
+import { ensureVelocityPersonas } from '@/lib/seed/ensure-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -11,6 +12,7 @@ export async function POST() {
     const supabase = getSupabaseAdmin()
     const tables = ['case_timeline_events', 'health_claims', 'cases', 'proposals', 'external_policy_scans', 'clients'] as const
     for (const table of tables) {
+      // Only wipe live demo rows — never delete is_seed_data = true seed clients.
       const { error } = await supabase.from(table).delete().eq('is_seed_data', false)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
@@ -27,6 +29,9 @@ export async function POST() {
       { onConflict: 'id' },
     )
     if (kelvinError) return NextResponse.json({ error: kelvinError.message }, { status: 500 })
+
+    // Restore / ensure the 4 PR7 velocity personas (Catherine, Patrick, Marcus, Vivian).
+    await ensureVelocityPersonas(supabase)
 
     const { error: shareError } = await supabase
       .from('consents')
@@ -48,7 +53,13 @@ export async function POST() {
         .in('client_id', householdIds)
       if (mpfError) return NextResponse.json({ error: mpfError.message }, { status: 500 })
     }
-    return NextResponse.json({ status: 'reset_complete' })
+
+    const { count, error: countError } = await supabase
+      .from('clients')
+      .select('*', { count: 'exact', head: true })
+    if (countError) return NextResponse.json({ error: countError.message }, { status: 500 })
+
+    return NextResponse.json({ status: 'reset_complete', clientCount: count ?? 0 })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Reset failed'
     const status = message.startsWith('Missing runtime secret') ? 503 : 500

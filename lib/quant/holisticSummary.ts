@@ -26,8 +26,8 @@ export interface PolicyRow {
   plan_name: string;
   sum_assured_hkd: number;
   annual_premium_hkd: number;
-  status: string;
-  tax_deductible: boolean;
+  status?: string;
+  tax_deductible?: boolean;
   covered_person?: string;
   pillar?: string | null;
   source_system?: string | null;

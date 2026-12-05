@@ -1,6 +1,7 @@
 import { buildHolisticSummary, inferHoldingPillar, inferPolicyPillar, type ConsentRecord, type PillarKey } from '@/lib/quant/holisticSummary'
 import { calculateProtection360 } from '@/lib/quant/protection360'
 import { calculateRetirementReadiness, generateContextualNudges } from '@/lib/quant/retirementReadiness'
+import { calculateClosingPriority } from '@/lib/quant/priorityScore'
 import { advisorHealthClaimSummary, type HealthClaimFlag } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { DemoSurface } from '@/lib/demo-surface'
@@ -35,13 +36,22 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
   if (clients.length === 0) return []
   const supabase = getSupabaseAdmin()
   const ids = clients.map((client) => client.id)
-  const [casesRes, consentsRes, claimsRes] = await Promise.all([
+  const [casesRes, consentsRes, claimsRes, handoffRes] = await Promise.all([
     supabase.from('cases').select('*').in('client_id', ids),
     supabase.from('consents').select('*').in('client_id', ids),
     supabase.from('health_claims').select('client_id, status, allow_status_flag_for_advisor').in('client_id', ids),
+    supabase
+      .from('case_timeline_events')
+      .select('client_id, event_type, title, created_at')
+      .in('client_id', ids)
+      .or('event_type.eq.ai_warm_handoff_to_advisor,title.ilike.%warm ai handoff%')
+      .order('created_at', { ascending: false }),
   ])
   const failure = [casesRes.error, consentsRes.error, claimsRes.error].find(Boolean)
   if (failure) throw new Error(failure.message)
+  // Handoff lookup is best-effort; missing rows must not block the book view.
+  const handoffRows = handoffRes.error ? [] : ((handoffRes.data || []) as Array<{ client_id: string }>)
+  const warmHandoffIds = new Set(handoffRows.map((row) => row.client_id))
 
   const cases = (casesRes.data || []) as CaseRow[]
   const consents = (consentsRes.data || []) as ConsentRow[]
@@ -63,6 +73,7 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
     const unsharedPillars = surface === 'client'
       ? []
       : PILLARS.filter((pillar) => !isShared(clientConsents, pillar, surface))
+    const riskProfileExpiresAt = clientCases.find((row) => row.risk_profile_expires_at)?.risk_profile_expires_at || null
     const riskProfileExpired = clientCases.some((row) => row.risk_profile_expires_at && new Date(row.risk_profile_expires_at).getTime() < Date.now())
     const retirementMonthly = client.goals
       .filter((goal) => /retire/i.test(goal.title))
@@ -71,10 +82,30 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
       .filter((holding) => inferHoldingPillar(holding) === 'ilp')
       .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
 
+    const closingPriority = calculateClosingPriority({
+      id: client.id,
+      full_name: client.full_name,
+      age: client.age,
+      annual_income_hkd: client.annual_income_hkd,
+      risk_profile: client.risk_profile,
+      digital_intent_score: client.digital_intent_score,
+      days_since_last_contact: client.days_since_last_contact,
+      holdings: client.holdings,
+      policies: client.policies,
+      consents: clientConsents,
+      riskProfileExpiresAt,
+      hasWarmHandoff: warmHandoffIds.has(client.id),
+      hasExternalPolicyScan: (client.external_policy_scans || []).length > 0,
+    })
+
     return {
       ...client,
       cases: clientCases,
       consents: clientConsents,
+      priority: {
+        ...closingPriority,
+        urgencyTag: closingPriority.primaryTrigger,
+      },
       // Boolean flag is advisor / co-browse only — never leak claim payload, only the flag
       ...(surface !== 'client' ? { hasOpenHealthRequest: summary.hasOpenHealthRequest } : {}),
       computed: {
@@ -104,6 +135,7 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
           unsharedPillars,
           riskProfileExpired,
         }),
+        closingPriority,
       },
     }
   })

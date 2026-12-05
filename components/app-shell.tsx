@@ -3,14 +3,16 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, Bell, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { Activity, BarChart3, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { getActiveCase } from '@/lib/active-case'
+import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
 import { ManulifeLogo } from './manulife-logo'
 import { LanguageAndA11yControls, useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { AdvisorCopilotDrawer } from '@/components/one-manulife/AdvisorCopilotDrawer'
+import { AdvisorNotificationsPopover } from '@/components/one-manulife/AdvisorNotificationsPopover'
 import { Scene12ImpactModal } from '@/components/one-manulife/Scene12ImpactModal'
 
 export function AppShell({
@@ -34,6 +36,7 @@ export function AppShell({
   const [busy, setBusy] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
   const [impactOpen, setImpactOpen] = useState(false)
+  const [hash, setHash] = useState('')
   const coBrowse = path.includes('co-browse')
   const clientPortal = path === '/client'
   const routeId = path.match(/clients\/([^/]+)/)?.[1]
@@ -46,16 +49,37 @@ export function AppShell({
   const hideChrome = embedMobile || embedStage
   const showAdvisorCopilot = !coBrowse && !clientPortal && !embedMobile
   const nav = [
-    { label: copy.navAdvisor.today, icon: LayoutDashboard, href: '/advisor' },
-    { label: copy.navAdvisor.clients, icon: Users, href: `/advisor/clients/${navId}` },
-    { label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
-    { label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
+    { id: 'today', label: copy.navAdvisor.today, icon: LayoutDashboard, href: '/advisor' },
+    { id: 'clients', label: copy.navAdvisor.clients, icon: Users, href: `/advisor/clients/${navId}` },
+    { id: 'knowledge', label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
+    { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
   ]
+
+  function isNavActive(id: string) {
+    if (id === 'today') return path === '/advisor' && hash !== '#knowledge' && hash !== '#activity'
+    if (id === 'clients') return path.includes('/clients/') && !path.includes('co-browse')
+    if (id === 'knowledge') return path === '/advisor' && hash === '#knowledge'
+    if (id === 'cases') return path === '/advisor' && hash === '#activity'
+    return false
+  }
+
+  function openClientFromAlert(clientId: string, section: AdvisorOpenSection) {
+    selectPersona(clientId)
+    queueClientSectionOpen(clientId, section)
+    router.push(`/advisor/clients/${clientId}`)
+  }
 
   useEffect(() => {
     const surface = clientPortal ? 'client' : coBrowse ? 'co_browse' : 'advisor'
     void refreshClients(surface)
   }, [clientPortal, coBrowse])
+
+  useEffect(() => {
+    const syncHash = () => setHash(typeof window !== 'undefined' ? window.location.hash : '')
+    syncHash()
+    window.addEventListener('hashchange', syncHash)
+    return () => window.removeEventListener('hashchange', syncHash)
+  }, [path])
 
   useEffect(() => {
     const openCopilot = () => setCopilotOpen(true)
@@ -138,7 +162,41 @@ export function AppShell({
       {!coBrowse && !hideChrome && <aside className="sidebar">
         <Link href="/advisor" className="brand"><ManulifeLogo /><span className="brand-sub">WEALTH ADVISORY</span></Link>
         <div className="rail-label">WORKSPACE</div>
-        <nav className="rail-nav">{nav.map((item) => <Link key={item.href} href={item.href} className={(item.href === '/advisor' && path === '/advisor') || (item.href.includes('/clients/') && path.includes('/clients/') && !path.includes('co-browse')) || (item.href.includes('#knowledge') && path === '/advisor') ? 'active' : ''}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
+        <nav className="rail-nav">{nav.map((item) => <Link key={item.id} href={item.href} className={isNavActive(item.id) ? 'active' : ''} onClick={(event) => {
+          // Same-route hash links do not fire hashchange; sync the advisor view explicitly.
+          if (item.id === 'today' && path === '/advisor') {
+            event.preventDefault()
+            if (window.location.hash) {
+              window.history.pushState(null, '', '/advisor')
+              window.dispatchEvent(new HashChangeEvent('hashchange'))
+            }
+            setHash('')
+            return
+          }
+          if (item.id === 'knowledge') {
+            if (path === '/advisor') {
+              event.preventDefault()
+              if (window.location.hash !== '#knowledge') {
+                window.location.hash = 'knowledge'
+              } else {
+                window.dispatchEvent(new HashChangeEvent('hashchange'))
+              }
+            }
+            setHash('#knowledge')
+            return
+          }
+          if (item.id === 'cases') {
+            if (path === '/advisor') {
+              event.preventDefault()
+              if (window.location.hash !== '#activity') {
+                window.location.hash = 'activity'
+              } else {
+                window.dispatchEvent(new HashChangeEvent('hashchange'))
+              }
+            }
+            setHash('#activity')
+          }
+        }}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
         <div className="rail-label rail-lower">ADVISORY TOOLS</div>
         <nav className="rail-nav"><Link href={`/advisor/clients/${navId}`}><ShieldCheck size={17} strokeWidth={1.7} />Protection review</Link><Link href={`/client?persona=${navId}`}><BarChart3 size={17} strokeWidth={1.7} />Client portal</Link></nav>
         <div className="rail-bottom"><div className="help-block"><CircleHelp size={17}/><div><b>Need help?</b><span>Visit the support centre</span></div></div><div className="advisor-profile"><div className="avatar avatar-small">AC</div><div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div><LogOut size={15}/></div></div>
@@ -146,12 +204,17 @@ export function AppShell({
       <div className="main-column">
         {!coBrowse && !embedMobile && (
           <header className={`app-header${embedStage ? ' embed-stage-header' : ''}`}>
-            <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : path === '/advisor' ? copy.navAdvisor.today : 'Client workspace'}</strong></div>
+            <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : path === '/advisor' ? (hash === '#knowledge' ? copy.navAdvisor.knowledge : hash === '#activity' ? copy.navAdvisor.cases : copy.navAdvisor.today) : 'Client workspace'}</strong></div>
             <div className="header-right">
               {!embedStage && <LanguageAndA11yControls />}
               {!embedStage && <span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span>}
               {showAdvisorCopilot && <button type="button" className="primary-button" onClick={() => setCopilotOpen(true)}><Sparkles size={15}/> {copy.navAdvisor.copilot}</button>}
-              {!embedStage && <button aria-label="Notifications" className="icon-button"><Bell size={18}/><i /></button>}
+              {!embedStage && !clientPortal && (
+                <AdvisorNotificationsPopover
+                  clients={demo.clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
+                  onSelectAlert={openClientFromAlert}
+                />
+              )}
               {!embedStage && <button aria-label="Settings" className="icon-button"><Settings size={18}/></button>}
               {!embedStage && <div className="avatar avatar-header">AC</div>}
             </div>

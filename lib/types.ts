@@ -216,7 +216,7 @@ export type DrawdownPathsResult = {
 export type PriorityResult = {
   score: number
   urgencyTag: string
-}
+} & Partial<import('@/lib/quant/priorityScore').ClosingPriorityAssessment>
 
 export type SeedPersona = {
   id: string
@@ -258,6 +258,7 @@ export type HolisticComputed = {
   protection360?: import('@/lib/quant/protection360').Protection360Report
   retirementReadiness?: import('@/lib/quant/retirementReadiness').RetirementReadinessReport
   contextualNudges?: import('@/lib/quant/retirementReadiness').ContextualNudge[]
+  closingPriority?: import('@/lib/quant/priorityScore').ClosingPriorityAssessment
 }
 
 export type EnrichedClient = {

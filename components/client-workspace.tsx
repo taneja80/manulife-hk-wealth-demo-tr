@@ -26,6 +26,7 @@ import { RetirementReadinessCard } from '@/components/one-manulife/RetirementRea
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import { consumeClientSectionOpen } from '@/lib/open-client-section'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 const tabs = ['10-Sec Brief', 'Drawdown Workbench', 'Investment Translator', '2-Way Proposals', 'Meeting Debrief']
@@ -69,18 +70,20 @@ export function ClientWorkspace({
   id,
   embedStage = false,
   forcedReviewTab,
+  forceOpenXray = false,
   onReviewTabChange,
 }: {
   id: string
   embedStage?: boolean
   forcedReviewTab?: ReviewTab
+  forceOpenXray?: boolean
   onReviewTabChange?: (tab: ReviewTab) => void
 }) {
   const demo = useDemoState()
   const person = findClient(demo.clients, id)
   const [tab, setTab] = useState(tabs[0])
   const [openedDrawdown, setOpenedDrawdown] = useState(false)
-  const [xray, setXray] = useState(false)
+  const [xray, setXray] = useState(forceOpenXray)
   const [modal, setModal] = useState<'pdf' | 'email' | null>(null)
   const [comment, setComment] = useState('')
   const [brief, setBrief] = useState<{ mode: string; data: Brief } | null>(null)
@@ -97,6 +100,29 @@ export function ClientWorkspace({
   useEffect(() => {
     if (forcedReviewTab) setReviewTab(forcedReviewTab)
   }, [forcedReviewTab])
+
+  useEffect(() => {
+    if (forceOpenXray) setXray(true)
+  }, [forceOpenXray])
+
+  useEffect(() => {
+    const targetId = person?.id || id
+    if (!targetId) return
+    const pending = consumeClientSectionOpen(targetId)
+    if (!pending) return
+    if (pending === 'xray') {
+      setXray(true)
+      return
+    }
+    const nextTab: ReviewTab =
+      pending === 'builder'
+        ? 'Portfolio Builder'
+        : pending === 'rails'
+          ? 'Orchestration & Timeline'
+          : 'Health Check & Annual Review'
+    setReviewTab(nextTab)
+    onReviewTabChange?.(nextTab)
+  }, [person?.id, id, onReviewTabChange])
 
   const onSync = useCallback((msg: OneManulifeSyncMessage) => {
     if (

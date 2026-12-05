@@ -147,20 +147,30 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
     }
 
     // =========================================================================
-    // SCOPE 2: FULL 16-CLIENT BOOK SCREENING
+    // SCOPE 2: FULL BOOK SCREENING (Closing-Velocity Digests)
     // =========================================================================
     if (scope === 'book') {
-      const [clientsRes, holdingsRes, casesRes, consentsRes] = await Promise.all([
-        supabase.from('clients').select('id, full_name, age, cohort, risk_profile, annual_income_hkd, days_since_last_contact'),
-        supabase.from('holdings').select('client_id, category, market_value_hkd, asset_class'),
+      const { calculateClosingPriority } = await import('@/lib/quant/priorityScore');
+      const [clientsRes, holdingsRes, policiesRes, casesRes, consentsRes, scansRes, handoffRes] = await Promise.all([
+        supabase.from('clients').select('id, full_name, age, cohort, risk_profile, annual_income_hkd, days_since_last_contact, digital_intent_score'),
+        supabase.from('holdings').select('client_id, category, product_name, market_value_hkd, cost_basis_hkd, annual_fee_pct, asset_class, pillar'),
+        supabase.from('policies').select('client_id, policy_type, plan_name, sum_assured_hkd, annual_premium_hkd, status, tax_deductible, pillar'),
         supabase.from('cases').select('client_id, case_number, status, risk_profile_expires_at'),
         supabase.from('consents').select('client_id, pillar, shared_with_advisor'),
+        supabase.from('external_policy_scans').select('client_id'),
+        supabase
+          .from('case_timeline_events')
+          .select('client_id, event_type, title')
+          .or('event_type.eq.ai_warm_handoff_to_advisor,title.ilike.%warm ai handoff%'),
       ]);
 
       const clients = clientsRes.data || [];
       const holdings = holdingsRes.data || [];
+      const policies = policiesRes.data || [];
       const cases = casesRes.data || [];
       const consents = consentsRes.data || [];
+      const scanClientIds = new Set((scansRes.data || []).map((row) => row.client_id as string));
+      const warmHandoffIds = new Set((handoffRes.data || []).map((row) => row.client_id as string));
 
       const bookDigest = clients.map((c) => {
         const cConsents = consents.filter((x) => x.client_id === c.id);
@@ -172,6 +182,12 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
           if (h.category !== 'MPF' && h.category !== 'ILAS' && unshared.includes('investment')) return false;
           return true;
         });
+        const cPolicies = policies.filter((p) => {
+          if (p.client_id !== c.id) return false;
+          if (p.policy_type === 'VHIS' && unshared.includes('health')) return false;
+          if (p.policy_type !== 'VHIS' && unshared.includes('life')) return false;
+          return true;
+        });
         const total = cHoldings.reduce((s, h) => s + Number(h.market_value_hkd), 0);
         const hkChina = cHoldings
           .filter((h) => h.asset_class === 'HK/China Equity')
@@ -180,6 +196,40 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
         const expired = Boolean(
           cCase?.risk_profile_expires_at && new Date(cCase.risk_profile_expires_at).getTime() < Date.now()
         );
+        const closing = calculateClosingPriority({
+          id: c.id,
+          full_name: c.full_name,
+          age: Number(c.age),
+          annual_income_hkd: Number(c.annual_income_hkd),
+          risk_profile: String(c.risk_profile || 'Moderate'),
+          digital_intent_score: Number(c.digital_intent_score ?? 60),
+          days_since_last_contact: Number(c.days_since_last_contact ?? 0),
+          holdings: cHoldings.map((h) => ({
+            category: String(h.category),
+            product_name: String(h.product_name || ''),
+            market_value_hkd: Number(h.market_value_hkd),
+            cost_basis_hkd: Number(h.cost_basis_hkd || 0),
+            annual_fee_pct: Number(h.annual_fee_pct || 0),
+            asset_class: String(h.asset_class || ''),
+            pillar: h.pillar ? String(h.pillar) : null,
+          })),
+          policies: cPolicies.map((p) => ({
+            policy_type: String(p.policy_type),
+            plan_name: String(p.plan_name || ''),
+            sum_assured_hkd: Number(p.sum_assured_hkd),
+            annual_premium_hkd: Number(p.annual_premium_hkd || 0),
+            status: String(p.status || 'Active'),
+            tax_deductible: Boolean(p.tax_deductible),
+            pillar: p.pillar ? String(p.pillar) : null,
+          })),
+          consents: cConsents.map((row) => ({
+            pillar: row.pillar as 'life' | 'health' | 'ilp' | 'mpf' | 'investment',
+            shared_with_advisor: Boolean(row.shared_with_advisor),
+          })),
+          riskProfileExpiresAt: cCase?.risk_profile_expires_at || null,
+          hasWarmHandoff: warmHandoffIds.has(c.id),
+          hasExternalPolicyScan: scanClientIds.has(c.id),
+        });
         return {
           name: c.full_name,
           age: c.age,
@@ -189,18 +239,30 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
           riskProfileExpired: expired,
           unsharedPillars: unshared,
           caseNumber: cCase?.case_number || null,
+          closingScore: closing.score,
+          primaryTrigger: closing.primaryTrigger,
+          opportunityValueHkd: closing.opportunityValueHkd,
+          readinessStatus: closing.readinessStatus,
+          filterTags: closing.filterTags,
+          isReadyToClose: closing.isReadyToClose,
+          tier: closing.tier,
         };
       });
 
+      const ranked = [...bookDigest].sort((a, b) => b.closingScore - a.closingScore);
       const expiredNames = bookDigest.filter((b) => b.riskProfileExpired).map((b) => b.name);
       const concentrated = bookDigest.filter((b) => b.hkChinaExposurePct >= 50).map((b) => `${b.name} (${b.hkChinaExposurePct}%)`);
       const unsharedList = bookDigest.filter((b) => b.unsharedPillars.length > 0).map((b) => `${b.name} (${b.unsharedPillars.join(', ')})`);
+      const topClose = ranked.slice(0, 3).map((b) => `${b.name} (score ${b.closingScore}: ${b.primaryTrigger})`);
+      const maturing = bookDigest.filter((b) => b.filterTags.includes('maturing_policy')).map((b) => b.name);
+      const stepUp = bookDigest.filter((b) => b.filterTags.includes('premium_step_up')).map((b) => b.name);
+      const zeroProtection = bookDigest.filter((b) => b.filterTags.includes('zero_protection')).map((b) => b.name);
 
-      const fallbackText = `**16-Client Book Screening Summary (Consented Data Only):**\n• **Expired Risk Profiles (Blocking Recommendations):** ${expiredNames.length > 0 ? expiredNames.join(', ') : 'None currently expired'}.\n• **High HK/China Concentration (>=50%):** ${concentrated.length > 0 ? concentrated.join(', ') : 'None detected'}.\n• **Partial Consent (Value-Exchange Opportunity):** ${unsharedList.length > 0 ? unsharedList.join(', ') : 'All pillars shared'}.\n• *Privacy Guarantee:* Private health claims and unconsented pillars were excluded across all ${bookDigest.length} clients.`;
+      const fallbackText = `**${bookDigest.length}-Client Book Screening Summary (Consented Data Only):**\n• **Top Closest-to-Close:** ${topClose.join('; ') || 'None'}.\n• **Maturing Policy / Age-50 Step-Up:** ${[...maturing, ...stepUp].join(', ') || 'None detected'}.\n• **Zero Manulife Protection (Investment-only):** ${zeroProtection.join(', ') || 'None detected'}.\n• **Expired Risk Profiles (Blocking Recommendations):** ${expiredNames.length > 0 ? expiredNames.join(', ') : 'None currently expired'}.\n• **High HK/China Concentration (>=50%):** ${concentrated.length > 0 ? concentrated.join(', ') : 'None detected'}.\n• **Partial Consent (Value-Exchange Opportunity):** ${unsharedList.length > 0 ? unsharedList.join(', ') : 'All pillars shared'}.\n• *Privacy Guarantee:* Private health claims and unconsented pillars were excluded across all ${bookDigest.length} clients.`;
 
       const aiRes = await generateGroundedVertexText({
-        systemInstruction: `You are the One Manulife HK Advisor Book Intelligence Copilot. ${languageDirective(locale)} Answer using ONLY the privacy-filtered BOOK_DIGEST. Never mention medical claims. Keep answers crisp with bullet points and numbers.`,
-        userPrompt: `QUESTION: ${question}\n\nBOOK_DIGEST (${bookDigest.length} clients):\n${JSON.stringify(bookDigest, null, 2)}`,
+        systemInstruction: `You are the One Manulife HK Advisor Book Intelligence Copilot. ${languageDirective(locale)} Answer using ONLY the privacy-filtered BOOK_DIGEST (includes closingScore, primaryTrigger, opportunityValueHkd, readinessStatus, filterTags). Prefer ranking by closingScore for "closest-to-close" questions. Never mention medical claims. Keep answers crisp with bullet points and numbers.`,
+        userPrompt: `QUESTION: ${question}\n\nBOOK_DIGEST (${bookDigest.length} clients):\n${JSON.stringify(ranked, null, 2)}`,
         fallbackText,
         failSafeMode,
       });
@@ -210,8 +272,8 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
         refused: false,
         mode: aiRes.mode,
         modelUsed: aiRes.modelUsed,
-        citations: [`Consented Book Digest (${bookDigest.length} Clients)`, 'One Manulife Consent Ledger'],
-        auditGuardrailsApplied: ['BOOK_WIDE_CONSENT_FILTERED', 'PRIVATE_HEALTH_CLAIMS_STRIPPED'],
+        citations: [`Consented Book Digest (${bookDigest.length} Clients)`, 'Closing-Velocity Prioritisation Engine', 'One Manulife Consent Ledger'],
+        auditGuardrailsApplied: ['BOOK_WIDE_CONSENT_FILTERED', 'PRIVATE_HEALTH_CLAIMS_STRIPPED', 'CLOSING_PRIORITY_DIGEST'],
       });
     }
 

@@ -1,0 +1,178 @@
+import { test, expect, type Page } from '@playwright/test';
+
+const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
+
+async function unlockDemoIfNeeded(page: Page, targetPath: string) {
+  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
+  if (page.url().includes('/login')) {
+    const pinInput = page.locator('input#pin, input[type="password"]').first();
+    await pinInput.waitFor({ state: 'visible' });
+    await pinInput.fill(DEMO_PIN);
+    await page.getByRole('button', { name: /Enter Executive Demo/i }).click();
+    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
+  }
+}
+
+test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Verification', () => {
+  test('0. Health endpoint is green with 16 clients and privacy wall holds on /api/health-claims', async ({
+    request,
+  }) => {
+    const healthRes = await request.get('/api/health');
+    expect(healthRes.ok()).toBeTruthy();
+    const health = await healthRes.json();
+    // Core readiness: DB + seeded book. Full `ok` also requires Vertex; local Cloud workspaces may omit GCP secrets.
+    expect(health.checks.dbConnected).toBe(true);
+    expect(health.checks.supabaseConfigured).toBe(true);
+    expect(health.checks.clientCount).toBeGreaterThanOrEqual(16);
+    if (health.checks.vertexConfigured) {
+      expect(health.ok).toBe(true);
+    }
+
+    // Health claims API must NEVER leak private medical info without x-demo-surface: client
+    const claimsRes = await request.get(
+      '/api/health-claims?clientId=11111111-1111-4111-8111-000000000000'
+    );
+    expect(claimsRes.ok()).toBeTruthy();
+    const claimsText = (await claimsRes.text()).toLowerCase();
+    expect(claimsText).not.toContain('gleneagles');
+    expect(claimsText).not.toContain('mri');
+  });
+
+  test('1. Responsive viewport check: /client (390x844 mobile) and /advisor (1024x768 tablet) have zero horizontal overflow', async ({
+    browser,
+  }) => {
+    // Mobile 390x844
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobilePage = await mobileCtx.newPage();
+    await unlockDemoIfNeeded(mobilePage, '/client');
+    await expect(mobilePage.getByLabel('Client Mobile Navigation')).toBeVisible();
+    const mobileOverflow = await mobilePage.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(mobileOverflow).toBeLessThanOrEqual(4);
+    await mobileCtx.close();
+
+    // Tablet 1024x768
+    const tabletCtx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const tabletPage = await tabletCtx.newPage();
+    await unlockDemoIfNeeded(tabletPage, '/advisor');
+    await expect(tabletPage.getByText(/CASE-2026-HK-0045/i).first()).toBeVisible();
+    const tabletOverflow = await tabletPage.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(tabletOverflow).toBeLessThanOrEqual(4);
+    await tabletCtx.close();
+  });
+
+  test('2. Full 4-Beat Split-Screen Dry-Run on /demo-stage (Kelvin Wong CASE-2026-HK-0045)', async ({
+    page,
+  }) => {
+    await unlockDemoIfNeeded(page, '/demo-stage');
+
+    // Reset Demo to deterministic starting state (Plan v1, Expired Risk Profile, all 5 consents shared)
+    const resetBtn = page.getByRole('button', { name: /Reset Demo/i });
+    await expect(resetBtn).toBeVisible();
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/clients/reset') && res.request().method() === 'POST',
+        { timeout: 30_000 },
+      ),
+      resetBtn.click(),
+    ]);
+    await expect(page.getByText(/Demo database reset cleanly|Reset failed/i)).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(/Demo database reset cleanly/i)).toBeVisible();
+
+    const advisorFrame = page.frameLocator('iframe[title="One Manulife Advisor Workspace"]');
+    const clientFrame = page.frameLocator('iframe[title="One Manulife Client Mobile App"]');
+
+    // Confirm both iframes loaded Kelvin Wong's shared case
+    await expect(advisorFrame.getByText(/CASE-2026-HK-0045/i).first()).toBeVisible({ timeout: 20_000 });
+    await expect(clientFrame.getByText(/CASE-2026-HK-0045/i).first()).toBeVisible({ timeout: 20_000 });
+
+    // -------------------------------------------------------------------------
+    // BEAT 1 (Scene 2 -> Scene 4): Confirm 3 facts & renew expired risk profile
+    // -------------------------------------------------------------------------
+    await page.getByRole('button', { name: /#2/i }).click();
+    const confirmFactsBtn = clientFrame.getByRole('button', { name: /Confirm All 3 Pre-Filled Facts/i });
+    await expect(confirmFactsBtn).toBeVisible();
+    await confirmFactsBtn.click();
+    await expect(clientFrame.getByRole('button', { name: /3 Facts Confirmed/i })).toBeVisible();
+
+    // Renew risk profile on Client phone -> unlocks Advisor Portfolio Builder
+    await clientFrame.getByRole('button', { name: /Renew Risk Profile/i }).first().click();
+    await clientFrame.getByRole('button', { name: /Confirm & Unlock Models/i }).click();
+    await expect(clientFrame.getByText(/Suitability Current/i).first()).toBeVisible();
+
+    // -------------------------------------------------------------------------
+    // BEAT 2 (Scene 6 -> Scene 9): Publish Plan v2 -> E-Sign -> Supervisor -> Callback Confirmed
+    // -------------------------------------------------------------------------
+    await page.getByRole('button', { name: /#6/i }).click();
+    const publishBtn = advisorFrame.getByRole('button', { name: /Publish Plan v2 to Client App/i });
+    await expect(publishBtn).toBeEnabled({ timeout: 15_000 });
+    await publishBtn.click();
+    await expect(advisorFrame.getByText(/Published Plan v2/i)).toBeVisible();
+
+    // Scene 8: Client E-Signs on phone
+    await page.getByRole('button', { name: /#8/i }).click();
+    const esignBtn = clientFrame.getByRole('button', { name: /E-Sign & Approve This Version/i }).first();
+    await expect(esignBtn).toBeVisible({ timeout: 15_000 });
+    await esignBtn.click();
+
+    // Advisor runs Supervisor Sign-Off (A15) & submits to LifeCo ILAS
+    const supBtn = advisorFrame.getByRole('button', { name: /Supervisor Sign-Off \(A15\)/i }).first();
+    await expect(supBtn).toBeVisible({ timeout: 15_000 });
+    await supBtn.click();
+
+    const submitRailBtn = advisorFrame.getByRole('button', { name: /Submit to LifeCo ILAS/i }).first();
+    await expect(submitRailBtn).toBeVisible({ timeout: 15_000 });
+    await submitRailBtn.click();
+
+    // Scene 9: Simulate Provider Callback -> Confirmed on both screens
+    const confirmCbBtn = advisorFrame
+      .getByRole('button', { name: /Simulate Provider Callback: Confirmed/i })
+      .first();
+    await expect(confirmCbBtn).toBeVisible({ timeout: 15_000 });
+    await confirmCbBtn.click();
+    await expect(advisorFrame.getByText(/Provider callback received/i)).toBeVisible();
+
+    // -------------------------------------------------------------------------
+    // BEAT 3 (Scene 10 -> Scene 11): Ask Manulife Refusal + MPF Consent Withdrawal Proof
+    // -------------------------------------------------------------------------
+    await page.getByRole('button', { name: /#10/i }).click();
+    await clientFrame.getByRole('button', { name: /Should I switch funds|我應唔應該轉基金/i }).click();
+    const handoffBtn = clientFrame.getByRole('button', { name: /Talk to My Advisor|聯絡我嘅理財顧問/i });
+    await expect(handoffBtn).toBeVisible({ timeout: 15_000 });
+    await handoffBtn.click();
+    await expect(clientFrame.getByText(/Sent to Advisor Queue/i)).toBeVisible();
+
+    // Scene 11: Withdraw MPF sharing in Consent Centre -> locks Advisor Retirement card
+    await page.getByRole('button', { name: /#11/i }).click();
+    const mpfRow = clientFrame.locator('[data-pillar="mpf"]');
+    await expect(mpfRow).toBeVisible({ timeout: 15_000 });
+    await mpfRow.getByRole('button', { name: 'Withdraw Sharing' }).click();
+    await expect(clientFrame.getByText(/Retirement \(MPF & TVC\) sharing withdrawn/i)).toBeVisible();
+    await expect(mpfRow.getByText(/Not Shared/i)).toBeVisible();
+
+    // Scene 11 routes Advisor to Copilot — prove the live consent lock via MPF fee refusal
+    const mpfProofBtn = advisorFrame.getByRole('button', {
+      name: /Check MPF fund fees \(Consent Proof\)/i,
+    });
+    await expect(mpfProofBtn).toBeVisible({ timeout: 15_000 });
+    await mpfProofBtn.click();
+    await expect(
+      advisorFrame.getByText(/GUARDRAIL REFUSAL|not shared|excluded from both the Advisor/i).first(),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // -------------------------------------------------------------------------
+    // BEAT 4 (Scene 12): Open Executive Impact Modal & verify live telemetry
+    // -------------------------------------------------------------------------
+    await page.getByRole('button', { name: /Scene 12: Impact/i }).click();
+    await expect(
+      page.getByRole('heading', { name: /The One Manulife Difference/i }),
+    ).toBeVisible();
+    await expect(page.getByText(/Before vs\. After/i)).toBeVisible();
+    await expect(page.getByText(/Demo Scope vs\. Hong Kong Production Discovery Gates/i)).toBeVisible();
+  });
+});

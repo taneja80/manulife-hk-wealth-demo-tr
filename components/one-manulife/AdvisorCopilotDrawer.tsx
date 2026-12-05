@@ -22,6 +22,7 @@ interface ChatEntry {
   refused?: boolean;
   citations?: string[];
   guardrails?: string[];
+  memoryNotesUsedCount?: number;
 }
 
 export function AdvisorCopilotDrawer({
@@ -113,6 +114,8 @@ export function AdvisorCopilotDrawer({
         refused: Boolean(data.refused),
         citations: Array.isArray(data.citations) ? data.citations : [],
         guardrails: Array.isArray(data.auditGuardrailsApplied) ? data.auditGuardrailsApplied : [],
+        memoryNotesUsedCount:
+          typeof data.memoryNotesUsedCount === 'number' ? data.memoryNotesUsedCount : 0,
       };
       setMessages((prev) => [...prev, botMsg]);
       void logDemoEvent('ai_copilot_queried', { scope, refused: botMsg.refused }, clientId);
@@ -240,9 +243,16 @@ export function AdvisorCopilotDrawer({
               >
                 {m.role === 'copilot' ? (
                   <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]">
-                      {m.refused ? 'GUARDRAIL REFUSAL' : 'AI DRAFT · ADVISOR REVIEW'}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]">
+                        {m.refused ? 'GUARDRAIL REFUSAL' : 'AI DRAFT · ADVISOR REVIEW'}
+                      </span>
+                      {!m.refused && (m.memoryNotesUsedCount || 0) > 0 ? (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-[#E9F7F0] border border-[#BFE8D3] text-[#007A40]">
+                          Grounded in {m.memoryNotesUsedCount} Advisor Notes
+                        </span>
+                      ) : null}
+                    </div>
                     {m.mode ? (
                       <span className="text-[10px] font-mono text-[#5B6172]">{m.mode}</span>
                     ) : null}

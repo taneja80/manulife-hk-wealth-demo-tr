@@ -16,6 +16,10 @@ export async function POST() {
       const { error } = await supabase.from(table).delete().eq('is_seed_data', false)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
+
+    // Restore seeded advisor discussion notes — delete non-seed crm_notes only.
+    const { error: notesError } = await supabase.from('crm_notes').delete().eq('is_seed_data', false)
+    if (notesError) return NextResponse.json({ error: notesError.message }, { status: 500 })
     const restored = await Promise.all(
       SEED_PERSONAS.map((person) =>
         supabase

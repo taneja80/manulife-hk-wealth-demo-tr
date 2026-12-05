@@ -47,6 +47,7 @@ export type DemoEventName =
   | 'scene_selected'
   | 'facts_confirmed'
   | 'risk_profile_renewed'
+  | 'life_event_reported'
   | 'proposal_published'
   | 'proposal_esigned'
   | 'rail_confirmed'

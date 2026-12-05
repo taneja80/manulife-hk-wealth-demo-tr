@@ -1,0 +1,148 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseAdmin } from '@/lib/supabase';
+import {
+  LIFE_EVENT_DEFINITIONS,
+  simulateLifeEventImpact,
+  type LifeEventKey,
+} from '@/lib/quant/lifeEvents';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { client_id, case_id, event_key, custom_note } = body as {
+      client_id: string;
+      case_id?: string | null;
+      event_key: LifeEventKey;
+      custom_note?: string;
+    };
+
+    if (!client_id || !event_key || !LIFE_EVENT_DEFINITIONS[event_key]) {
+      return NextResponse.json(
+        { error: 'Valid client_id and event_key are required' },
+        { status: 400 }
+      );
+    }
+
+    const supabase = getSupabaseAdmin();
+    const [clientRes, policiesRes, holdingsRes, caseRes] = await Promise.all([
+      supabase.from('clients').select('*').eq('id', client_id).single(),
+      supabase.from('policies').select('*').eq('client_id', client_id),
+      supabase.from('holdings').select('*').eq('client_id', client_id),
+      case_id
+        ? supabase.from('cases').select('*').eq('id', case_id).maybeSingle()
+        : supabase.from('cases').select('*').eq('client_id', client_id).maybeSingle(),
+    ]);
+
+    if (clientRes.error || !clientRes.data) {
+      return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    }
+
+    const client = clientRes.data;
+    const policies = policiesRes.data || [];
+    const holdings = holdingsRes.data || [];
+    const ilpAccountValueHkd = holdings
+      .filter((h) => h.category === 'ILAS' || h.pillar === 'ilp')
+      .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
+
+    const simulation = simulateLifeEventImpact({
+      eventKey: event_key,
+      currentAnnualIncomeHkd: Number(client.annual_income_hkd || 0),
+      currentHouseholdSummary: client.household_summary,
+      policies,
+      ilpAccountValueHkd,
+    });
+
+    const def = LIFE_EVENT_DEFINITIONS[event_key];
+
+    // 1. Update client verified fact fields (income / household) without touching private health data
+    const clientPatch: Record<string, unknown> = {
+      household_summary: simulation.updatedHouseholdNote,
+      digital_intent_score: Math.min(99, Math.max(92, Number(client.digital_intent_score || 85) + 5)),
+    };
+    if (simulation.afterIncomeHkd !== simulation.beforeIncomeHkd) {
+      clientPatch.annual_income_hkd = simulation.afterIncomeHkd;
+    }
+
+    const { error: updateClientErr } = await supabase
+      .from('clients')
+      .update(clientPatch)
+      .eq('id', client_id);
+    if (updateClientErr) throw updateClientErr;
+
+    // 2. Update shared Case fact_find_snapshot so both apps stay synchronized (Principle 1 & 11)
+    const activeCase = caseRes.data;
+    if (activeCase) {
+      const existingSnapshot = (activeCase.fact_find_snapshot || {}) as Record<
+        string,
+        { value: string | number; label: string; verified: boolean }
+      >;
+      const nextSnapshot = {
+        ...existingSnapshot,
+        ...(simulation.afterIncomeHkd !== simulation.beforeIncomeHkd
+          ? {
+              annualIncomeHkd: {
+                value: simulation.afterIncomeHkd,
+                label: 'Annual Income (Updated via Life Milestone)',
+                verified: true,
+              },
+            }
+          : {}),
+        latestLifeMilestone: {
+          value: custom_note?.trim()
+            ? `${def.factFindLabel} (${custom_note.trim()})`
+            : def.factFindLabel,
+          label: 'Client Reported Life Event (Journey J3)',
+          verified: true,
+        },
+      };
+
+      await supabase
+        .from('cases')
+        .update({
+          fact_find_snapshot: nextSnapshot,
+          status: 'Life Event Review',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', activeCase.id);
+    }
+
+    // 3. Fire live alert into shared case_timeline_events -> lights up Advisor Notification Bell immediately
+    const deltaText =
+      simulation.lifeShortfallDeltaHkd > 0 || simulation.ciShortfallDeltaHkd > 0
+        ? `Illustrated gap change: Life +HK$${simulation.lifeShortfallDeltaHkd.toLocaleString()}, CI +HK$${simulation.ciShortfallDeltaHkd.toLocaleString()}`
+        : `Protection 360° score ${simulation.beforeProtection360.overallScore} -> ${simulation.afterProtection360.overallScore}/100`;
+
+    await supabase.from('case_timeline_events').insert({
+      case_id: activeCase?.id || case_id || null,
+      client_id,
+      pillar: event_key === 'planning_retirement' ? 'mpf' : 'life',
+      actor_role: 'Client',
+      event_type: 'life_event_reported',
+      title: `Life Milestone Reported (${client.full_name}): ${def.factFindLabel} — ${deltaText}`,
+      status_badge: 'Illustration',
+      source_system: 'One Manulife Client App (Journey J3)',
+      next_actor: 'Advisor: Review updated Protection 360° Wheel & prepare tailored options',
+      payload: {
+        eventKey: event_key,
+        beforeIncomeHkd: simulation.beforeIncomeHkd,
+        afterIncomeHkd: simulation.afterIncomeHkd,
+        lifeShortfallDeltaHkd: simulation.lifeShortfallDeltaHkd,
+        ciShortfallDeltaHkd: simulation.ciShortfallDeltaHkd,
+        beforeScore: simulation.beforeProtection360.overallScore,
+        afterScore: simulation.afterProtection360.overallScore,
+      },
+      is_seed_data: false,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      simulation,
+      alertFired: true,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to process life event';
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

@@ -19,6 +19,8 @@ import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import { LifeEventSimulatorCard } from '@/components/one-manulife/LifeEventSimulatorCard'
+import { MpfFullPortabilityBanner } from '@/components/one-manulife/MpfFullPortabilityBanner'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
@@ -72,6 +74,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const [answer, setAnswer] = useState<Knowledge | null>(null)
   const [mode, setMode] = useState('')
   const [shared, setShared] = useState(false)
+  const [homeDetail, setHomeDetail] = useState<'retirement' | null>(null)
 
   const onSync = useCallback((msg: OneManulifeSyncMessage) => {
     if (
@@ -150,6 +153,9 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const mpfShared = mpfSharedFromConsents(consents, 'client')
   const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
   const refreshClient = () => { void refreshClients('client') }
+  const ilpAccountValueHkd = person.holdings
+    .filter((holding) => holding.category === 'ILAS' || (holding as { pillar?: string }).pillar === 'ilp')
+    .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
 
   const tabs: Array<{ id: PortalTab; label: string }> = [
     { id: 'home', label: copy.navClient.home },
@@ -238,6 +244,15 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             if (pillar === 'consent') setPortalTab('consent')
             if (pillar === 'protection') setPortalTab('health')
           }}
+        />
+        <LifeEventSimulatorCard
+          clientId={person.id}
+          caseId={caseRecord?.id}
+          annualIncomeHkd={person.annual_income_hkd}
+          householdSummary={person.household_summary}
+          policies={person.policies}
+          ilpAccountValueHkd={ilpAccountValueHkd}
+          onMilestoneApplied={refreshClient}
         />
         {protection360 ? <Protection360Wheel report={protection360} /> : null}
         <RetirementReadinessCard
@@ -339,9 +354,32 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
               surface="client"
               onSelectPillar={(pillar) => {
                 if (pillar === 'protection') setPortalTab('health')
+                if (pillar === 'retirement') setHomeDetail('retirement')
               }}
               onConsentMutated={() => { void refreshClients('client') }}
             />
+            <LifeEventSimulatorCard
+              clientId={person.id}
+              caseId={caseRecord?.id}
+              annualIncomeHkd={person.annual_income_hkd}
+              householdSummary={person.household_summary}
+              policies={person.policies}
+              ilpAccountValueHkd={ilpAccountValueHkd}
+              onMilestoneApplied={refreshClient}
+            />
+            {homeDetail === 'retirement' ? (
+              <div className="space-y-3" aria-label="Retirement and MPF detail">
+                <MpfFullPortabilityBanner
+                  compact
+                  onLaunchEmpfHandoff={() => {
+                    setPortalTab('plan')
+                    window.setTimeout(() => {
+                      window.dispatchEvent(new Event('one-manulife:open-empf'))
+                    }, 50)
+                  }}
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
 

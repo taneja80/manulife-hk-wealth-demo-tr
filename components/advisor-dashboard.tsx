@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, CircleDollarSign, Clock3, Download, FileText, Layers3, PanelLeft, ShieldCheck, Sparkles, TrendingDown, Users } from 'lucide-react'
-import { refreshClients, selectPersona, useDemoState } from '@/lib/demo-state'
+import { ArrowRight, ArrowUpRight, CircleDollarSign, Clock3, FileText, Layers3, ShieldCheck, Sparkles, TrendingDown, Users } from 'lucide-react'
+import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { downloadBookOverviewCsv } from '@/lib/export/bookOverviewCsv'
 import { bookMillions } from '@/lib/format'
 import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore'
+import { AdvisorCompactHeader } from '@/components/one-manulife/AdvisorCompactHeader'
 import { HkFundCatalogPanel } from '@/components/one-manulife/HkFundCatalogPanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { PriorityQueueTable } from '@/components/one-manulife/PriorityQueueTable'
@@ -61,6 +62,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [queueOpen, setQueueOpen] = useState(false)
   const [queueFilter, setQueueFilter] = useState<'all' | PriorityFilterTag>('all')
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
   const [nudgeNotice, setNudgeNotice] = useState<string | null>(null)
   const clients = demo.clients
   const aum = clients.reduce((sum, client) => sum + client.health.totalAumHkd, 0)
@@ -72,10 +74,10 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const mpfCount = clients.filter((client) => client.holdings.some((holding) => holding.category === 'MPF')).length
   const selected = demo.selected || clients[0]?.id || ''
   const metrics = [
-    { label: 'Book AUM', value: bookMillions(aum), change: `${clients.length} clients`, note: 'deterministic market value', icon: CircleDollarSign },
-    { label: 'Protection In-Force', value: bookMillions(protection), change: 'Sum assured', note: 'life, CI and medical', icon: ShieldCheck },
-    { label: 'Underwater Clients', value: String(underwater.length), change: underwater.length ? 'Need attention' : 'None', note: 'loss beyond 10%', icon: TrendingDown, alert: underwater.length > 0 },
-    { label: 'Active Proposals', value: String(activeProposals), change: `${hot.length} hot inbound`, note: 'two-way drafts', icon: FileText },
+    { label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length}`, icon: CircleDollarSign },
+    { label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: copy.advisorOverview.kpiProtectionInForceSub, note: '', icon: ShieldCheck },
+    { label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: copy.advisorOverview.kpiUnderwaterClientsSub, note: '', icon: TrendingDown, alert: underwater.length > 0 },
+    { label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length}`, icon: FileText },
   ]
 
   const priorityRows = useMemo(
@@ -135,11 +137,24 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   }, [clients])
 
   async function handleRefreshBook() {
-    await Promise.all([refreshClients('advisor'), loadHandoffs()])
-    const now = new Date()
-    setLastRefreshedAt(
-      now.toLocaleTimeString('en-HK', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    )
+    setRefreshing(true)
+    try {
+      await Promise.all([refreshClients('advisor'), loadHandoffs()])
+      const now = new Date()
+      setLastRefreshedAt(
+        now.toLocaleTimeString('en-HK', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      )
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  async function handleResetDemo() {
+    await fetch('/api/clients/reset', { method: 'POST' })
+    resetLocalDemo()
+    await refreshClients('advisor')
+    router.push('/advisor')
+    router.refresh()
   }
 
   function handleExportOverview() {
@@ -192,21 +207,30 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     router.push(`/advisor/clients/${clientId}`)
   }
 
+  const compactHeader = (
+    <AdvisorCompactHeader
+      advisorName="Alex"
+      activeNavLabel={view === 'knowledge' ? copy.navAdvisor.knowledge : copy.navAdvisor.today}
+      clients={clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
+      lastRefreshedLabel={lastRefreshedAt}
+      refreshing={refreshing}
+      failSafeMode={demo.fallbackMode}
+      onToggleFailSafeMode={setFallbackMode}
+      onOpenTodayQueue={() => setQueueOpen(true)}
+      onExportOverview={handleExportOverview}
+      onRefresh={() => { void handleRefreshBook() }}
+      onOpenClientWorkspace={() => openClient(openTargetId, 'review')}
+      onOpenCopilot={() => window.dispatchEvent(new CustomEvent('one-manulife:open-copilot'))}
+      onSelectAlert={(clientId, section) => openClient(clientId, section)}
+      onResetDemo={handleResetDemo}
+      compactEmbed={embedStage}
+    />
+  )
+
   if (view === 'knowledge') {
     return (
-      <main className={`content dashboard-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
-        <div className={`page-heading${embedStage ? ' embed-compact-heading' : ''}`}>
-          <div>
-            <div className="eyebrow"><span /> ADVISOR WORKBENCH <span className="eyebrow-divider">/</span> {copy.navAdvisor.knowledge.toUpperCase()}</div>
-            <h1 className={embedStage ? 'text-xl' : undefined}>HK Fund Catalog</h1>
-            <p>Searchable 29-MPF + 15-Flagship Manulife HK fund shelf for advisor-side discovery.</p>
-          </div>
-          <div className="heading-actions">
-            <button type="button" className="outline-button" onClick={() => setQueueOpen(true)}>
-              <PanelLeft size={15}/> Today queue
-            </button>
-          </div>
-        </div>
+      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <div className="-mx-7 mb-3">{compactHeader}</div>
         <section className="panel queue-panel" id="knowledge">
           <HkFundCatalogPanel />
         </section>
@@ -220,13 +244,13 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     )
   }
 
-  return <main className={`content dashboard-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
-    <div className={`page-heading${embedStage ? ' embed-compact-heading' : ''}`}><div><div className="eyebrow"><span /> ADVISOR WORKBENCH <span className="eyebrow-divider">/</span> {copy.navAdvisor.today.toUpperCase()}</div><h1 className={embedStage ? 'text-xl' : undefined}>Good morning, Alex.</h1><p>Here&apos;s what&apos;s happening across your client book today.</p></div><div className="heading-actions"><button type="button" className="outline-button" onClick={() => setQueueOpen(true)}><PanelLeft size={15}/> Today queue</button><button type="button" className="outline-button" onClick={handleExportOverview}><Download size={15}/> Export overview</button><button type="button" className="primary-button" onClick={() => openClient(openTargetId, 'review')} disabled={!openTargetId}><PlusIcon/> Open client workspace</button></div></div>
+  return <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
+    <div className="-mx-7 mb-3">{compactHeader}</div>
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
 
     {handoffs.length > 0 && (
-      <div className="mb-5 space-y-2" aria-label="Client AI warm handoffs">
+      <div className="mb-3 space-y-2" aria-label="Client AI warm handoffs">
         {handoffs.map((event) => {
           const client = clients.find((row) => row.id === event.client_id)
           return (
@@ -252,8 +276,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       </div>
     )}
 
-    <div className="section-topline"><div><h2>Book overview</h2><p>Your portfolio at a glance <span>•</span> Figures are calculated from the book{lastRefreshedAt ? <> <span>•</span> Updated {lastRefreshedAt}</> : null}</p></div><button type="button" className="period-button" onClick={() => { void handleRefreshBook() }}><CalendarDays size={15}/> Refresh <ChevronDown size={14}/></button></div>
-    <div className="metric-grid">{metrics.map((metric) => <div className={`metric-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}><div className="metric-heading"><span>{metric.label}</span><div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}><metric.icon size={17}/></div></div><div className="metric-value">{metric.value}</div><div className="metric-footer"><span className={metric.alert ? 'alert-text' : 'positive'}>{!metric.alert && <ArrowUpRight size={13}/>} {metric.change}</span><span>{metric.note}</span></div></div>)}</div>
+    <div className="section-topline !mb-3"><div><h2>{copy.advisorOverview.bookOverviewTitle}</h2><p>Your portfolio at a glance <span>•</span> Figures are calculated from the book{lastRefreshedAt ? <> <span>•</span> {copy.advisorHeader.updatedAt} {lastRefreshedAt}</> : null}</p></div></div>
+    <div className="metric-grid !mb-3 !gap-3">{metrics.map((metric) => <div className={`metric-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}><div className="metric-heading"><span>{metric.label}</span><div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}><metric.icon size={17}/></div></div><div className="metric-value">{metric.value}</div><div className="metric-footer"><span className={metric.alert ? 'alert-text' : 'positive'}>{!metric.alert && <ArrowUpRight size={13}/>} {metric.change}</span><span>{metric.note}</span></div></div>)}</div>
 
     <TodayActionQueueDrawer
       open={queueOpen}
@@ -262,8 +286,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
     />
 
-    <div className="workspace-grid"><div className="primary-column min-w-0">
-      <section className="panel queue-panel" id="prioritization-queue"><div className="panel-title-row"><div><div className="title-with-icon"><span className="section-icon"><Users size={17}/></span><h2>Client prioritisation queue</h2></div><p>Focus your attention where it matters most.</p></div></div>
+    <div className="workspace-grid !gap-3"><div className="primary-column min-w-0">
+      <section className="panel queue-panel" id="prioritization-queue"><div className="panel-title-row !pt-3"><div><div className="title-with-icon"><span className="section-icon"><Users size={17}/></span><h2>{copy.advisorOverview.priorityQueueTitle}</h2></div><p>{copy.advisorOverview.priorityQueueSub}</p></div></div>
         <div className="tabs queue-tabs overflow-x-auto">
           <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
           <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
@@ -346,5 +370,4 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   </main>
 }
 
-function PlusIcon() { return <span className="plus-icon">+</span> }
 function Campaign({ title, text, count }: { title: string; text: string; count: string }) { return <div className="campaign"><Layers3 size={18}/><h4>{title}</h4><p>{text}</p><b>{count}</b><span>Scheduled · Q1</span></div> }

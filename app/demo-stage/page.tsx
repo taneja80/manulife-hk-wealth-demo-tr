@@ -27,6 +27,22 @@ export default function ExecutiveDemoStagePage() {
     logDemoEvent('stage_opened', { defaultHero: 'Kelvin Wong' }, KELVIN_WONG_ID);
   }, []);
 
+  // Relay CLIENT_REFRESH (and other sync) from either iframe to its sibling so
+  // Journey J3 life-event alerts light the advisor bell within <1s on split-screen.
+  useEffect(() => {
+    function onMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.channel !== 'one-manulife-sync' || !event.data?.payload) return;
+      const payload = event.data.payload as Record<string, unknown>;
+      const origin = window.location.origin;
+      const envelope = { channel: 'one-manulife-sync', payload };
+      advisorFrameRef.current?.contentWindow?.postMessage(envelope, origin);
+      clientFrameRef.current?.contentWindow?.postMessage(envelope, origin);
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   function notifyPanes(payload: Record<string, unknown>) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '*';
     const envelope = { channel: 'one-manulife-sync', payload };

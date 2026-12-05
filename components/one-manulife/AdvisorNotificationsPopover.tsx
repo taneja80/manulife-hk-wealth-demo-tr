@@ -72,6 +72,8 @@ export function AdvisorNotificationsPopover({
     if (ev.event_type.includes('external_policy')) return 'xray';
     if (ev.event_type.includes('esign') || ev.event_type.includes('rail')) return 'rails';
     if (ev.event_type.includes('maturity') || ev.event_type.includes('derisk')) return 'builder';
+    // Journey J3 life milestones open the Annual Review canvas with updated Protection 360°.
+    if (ev.event_type.includes('life_event')) return 'review';
     return 'review';
   }
 

@@ -37,7 +37,7 @@ export function HolisticSummaryStrip({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#5B6172]">
-                Total Managed Wealth &amp; Retirement (AUM)
+                {copy.pillars.subLabels.totalWealthAum}
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
                 {copy.badges.fact}
@@ -84,40 +84,40 @@ export function HolisticSummaryStrip({
             <div className="bg-[#F5F7F8] px-2.5 py-2 border border-[#E2E6EA]">
               <div className="flex items-center gap-1.5 text-[#5B6172]">
                 <span className="w-2 h-2 bg-[#00A758] inline-block shrink-0" />
-                <span>Liquid (iFUNDS)</span>
+                <span>{copy.pillars.investment}</span>
               </div>
               <div className="font-semibold text-[#1E202B] tabular-nums mt-0.5">
                 {aum.excludedPillars.includes('investment')
                   ? 'Not Shared'
                   : formatHkdCompact(aum.liquidInvestmentsHkd)}
               </div>
-              <div className="text-[10px] text-[#5B6172]">T+2 to T+4 liquidity</div>
+              <div className="text-[10px] text-[#5B6172]">{copy.pillars.subLabels.investmentLiquidity}</div>
             </div>
 
             <div className="bg-[#F5F7F8] px-2.5 py-2 border border-[#E2E6EA]">
               <div className="flex items-center gap-1.5 text-[#5B6172]">
                 <span className="w-2 h-2 bg-[#282B3E] inline-block shrink-0" />
-                <span>Policy-Wrapped (ILP)</span>
+                <span>{copy.pillars.ilp}</span>
               </div>
               <div className="font-semibold text-[#1E202B] tabular-nums mt-0.5">
                 {aum.excludedPillars.includes('ilp')
                   ? 'Not Shared'
                   : formatHkdCompact(aum.policyWrappedIlpHkd)}
               </div>
-              <div className="text-[10px] text-[#5B6172]">Surrender rules apply</div>
+              <div className="text-[10px] text-[#5B6172]">{copy.pillars.subLabels.ilpLiquidity}</div>
             </div>
 
             <div className="bg-[#F5F7F8] px-2.5 py-2 border border-[#E2E6EA]">
               <div className="flex items-center gap-1.5 text-[#5B6172]">
                 <span className="w-2 h-2 bg-[#06C7BA] inline-block shrink-0" />
-                <span>Preserved (MPF)</span>
+                <span>{copy.pillars.retirement}</span>
               </div>
               <div className="font-semibold text-[#1E202B] tabular-nums mt-0.5">
                 {aum.excludedPillars.includes('mpf')
                   ? 'Not Shared'
                   : formatHkdCompact(aum.preservedRetirementMpfHkd)}
               </div>
-              <div className="text-[10px] text-[#5B6172]">Preserved to age 65</div>
+              <div className="text-[10px] text-[#5B6172]">{copy.pillars.subLabels.retirementLiquidity}</div>
             </div>
           </div>
         </div>
@@ -129,14 +129,14 @@ export function HolisticSummaryStrip({
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#5B6172]">
-                Total Protection Coverage
+                {copy.pillars.subLabels.totalProtectionCover}
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
                 {copy.badges.fact}
               </span>
             </div>
             <span className="text-[11px] font-medium text-[#5B6172]">
-              Shown separately from AUM
+              {copy.pillars.subLabels.shownSeparately}
             </span>
           </div>
 

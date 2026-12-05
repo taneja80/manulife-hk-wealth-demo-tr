@@ -178,12 +178,25 @@ export function SharedCaseBanner({
 }
 
 export function emitCaseSync(clientId: string, reason: string) {
-  if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
+  if (typeof window === 'undefined') return;
+  const payload = { type: 'CLIENT_REFRESH' as const, clientId, reason, timestamp: Date.now() };
   try {
-    const ch = new BroadcastChannel('one-manulife-sync');
-    ch.postMessage({ type: 'CLIENT_REFRESH', clientId, reason, timestamp: Date.now() });
-    ch.close();
+    if ('BroadcastChannel' in window) {
+      const ch = new BroadcastChannel('one-manulife-sync');
+      ch.postMessage(payload);
+      ch.close();
+    }
   } catch {
     // Ignore in restricted environments
+  }
+  // Also notify parent / sibling frames (demo-stage split screen) via postMessage.
+  try {
+    const envelope = { channel: 'one-manulife-sync', payload };
+    window.postMessage(envelope, window.location.origin);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(envelope, window.location.origin);
+    }
+  } catch {
+    // Ignore cross-origin parent access
   }
 }

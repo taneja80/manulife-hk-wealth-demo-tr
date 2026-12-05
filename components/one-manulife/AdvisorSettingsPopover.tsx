@@ -23,12 +23,12 @@ export function AdvisorSettingsPopover({
     setChecking(true);
     setHealthText(null);
     try {
-      const res = await fetch('/api/health', { cache: 'no-store' });
+      const res = await fetch('/api/health?diagnostics=1', { cache: 'no-store', credentials: 'include' });
       const data = await res.json();
       setHealthText(
         data.ok
           ? `OK · ${data.checks?.clientCount ?? 0} clients · Vertex ${data.checks?.vertexConfigured ? 'Live' : 'Fallback'}`
-          : `Check warning: ${data.checks?.dbError || 'Not fully ready'}`
+          : `Check warning: ${data.checks?.dbError || data.checks?.diagnostics || 'Not fully ready'}`
       );
     } catch {
       setHealthText('Unable to reach /api/health');

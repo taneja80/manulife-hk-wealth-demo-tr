@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
+import {
+  hasClientPrivateAccess,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth'
 import { advisorHealthClaimSummary } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -23,26 +27,35 @@ function generateClaimRef() {
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     const clientId = req.nextUrl.searchParams.get('clientId')
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+
     const surface = await resolveDemoSurface(req)
+    const privateOk = await hasClientPrivateAccess(req)
     const supabase = getSupabaseAdmin()
-    if (surface !== 'client') {
+
+    // Full diagnosis / provider rows require a client-role session — spoofing
+    // x-demo-surface alone is not enough (advisor cookies must never see vault data).
+    if (surface === 'client' && privateOk) {
       const { data, error } = await supabase
         .from('health_claims')
-        .select('status, allow_status_flag_for_advisor')
+        .select('*')
         .eq('client_id', clientId)
-        .eq('allow_status_flag_for_advisor', true)
+        .order('submitted_at', { ascending: false })
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      return summaryResponse(data || [])
+      return NextResponse.json({ claims: data || [] })
     }
+
     const { data, error } = await supabase
       .from('health_claims')
-      .select('*')
+      .select('status, allow_status_flag_for_advisor')
       .eq('client_id', clientId)
-      .order('submitted_at', { ascending: false })
+      .eq('allow_status_flag_for_advisor', true)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ claims: data || [] })
+    return summaryResponse(data || [])
   } catch (error) {
     return apiError(error, 'Unable to load health claims')
   }
@@ -52,7 +65,7 @@ export async function POST(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    if ((await resolveDemoSurface(req)) !== 'client') {
+    if ((await resolveDemoSurface(req)) !== 'client' || !(await hasClientPrivateAccess(req))) {
       return NextResponse.json(
         { error: 'Private health claims can only be submitted from the client surface' },
         { status: 403 },

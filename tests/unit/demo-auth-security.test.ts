@@ -72,6 +72,15 @@ describe('Demo auth hardening', () => {
     expect(surface).toBe('client')
   })
 
+  it('defaults missing surface headers to the authenticated role', async () => {
+    process.env.DEMO_ACCESS_PIN = '246810'
+    const advisorCookie = await createDemoAuthCookieValue('246810', 'advisor')
+    const surface = await resolveDemoSurface(
+      req('http://localhost:3000/api/health-claims', {}, `${DEMO_AUTH_COOKIE}=${advisorCookie}`),
+    )
+    expect(surface).toBe('advisor')
+  })
+
   it('rate-limits shared AI endpoints per IP', () => {
     const ipReq = req('http://localhost:3000/api/ai/brief', { 'x-forwarded-for': `203.0.113.${Date.now() % 200}` })
     for (let i = 0; i < 20; i++) {

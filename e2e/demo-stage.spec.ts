@@ -20,22 +20,20 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     const healthRes = await request.get('/api/health');
     expect(healthRes.ok()).toBeTruthy();
     const health = await healthRes.json();
-    // Core readiness: DB + seeded book. Full `ok` also requires Vertex; local Cloud workspaces may omit GCP secrets.
-    expect(health.checks.dbConnected).toBe(true);
+    // Public liveness is config-only (no unauthenticated service-role DB probes).
     expect(health.checks.supabaseConfigured).toBe(true);
-    expect(health.checks.clientCount).toBeGreaterThanOrEqual(16);
-    if (health.checks.vertexConfigured) {
-      expect(health.ok).toBe(true);
-    }
+    expect(health.checks.diagnostics).toBe('auth_required');
+    expect(health.checks.clientCount).toBeNull();
 
-    // Health claims API must NEVER leak private medical info without x-demo-surface: client
+    // Health claims must not leak private medical info without a client-role session
     const claimsRes = await request.get(
       '/api/health-claims?clientId=11111111-1111-4111-8111-000000000000'
     );
-    expect(claimsRes.ok()).toBeTruthy();
+    expect([200, 401, 503]).toContain(claimsRes.status());
     const claimsText = (await claimsRes.text()).toLowerCase();
     expect(claimsText).not.toContain('gleneagles');
     expect(claimsText).not.toContain('mri');
+    expect(claimsText).not.toContain('diagnosis_or_treatment_private');
   });
 
   test('1. Responsive viewport check: /client (390x844 mobile) and /advisor (1024x768 tablet) have zero horizontal overflow', async ({

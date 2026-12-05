@@ -101,7 +101,18 @@ export async function resolveDemoSurface(req: NextRequest): Promise<DemoSurface>
   }
   if (claimed === 'co_browse') return 'co_browse'
   if (claimed === 'client') return 'client'
+  // No header: bind to the authenticated role instead of defaulting to client
+  // (which would leak client-only payloads to advisor sessions).
+  if (localBypass || session?.role === 'advisor') return 'advisor'
   return 'client'
+}
+
+/** True when the caller may read client-private vault fields (not just claim client surface). */
+export async function hasClientPrivateAccess(req: NextRequest): Promise<boolean> {
+  if (localPinBypassEnabled(req)) return true
+  const pin = process.env.DEMO_ACCESS_PIN
+  const session = await parseDemoAuthCookie(req.cookies.get(DEMO_AUTH_COOKIE)?.value, pin)
+  return session?.role === 'client'
 }
 
 /** Block mutating demo APIs when the PIN gate is active and the caller is unauthenticated. */

@@ -11,7 +11,8 @@ import {
   formatHkdCompact,
   formatAsOf,
   broadcastOneManulifeSync,
-} from '@/lib/types/one-manulife';
+} from '@/lib/types/one-manulife'
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 
 interface FourPillarGridProps {
   clientId: string;
@@ -39,8 +40,23 @@ export function FourPillarGrid({
   onSelectPillar,
   onConsentMutated,
 }: FourPillarGridProps) {
+  const { copy } = useHkLocale();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<Record<string, string>>({});
+  const pillarTitle = (key: PillarCardSummary['key']) => {
+    if (key === 'protection') return copy.pillars.protection;
+    if (key === 'ilp') return copy.pillars.ilp;
+    if (key === 'retirement') return copy.pillars.retirement;
+    return copy.pillars.investment;
+  };
+  const localizedBadge = (badge: string) => {
+    const upper = (badge || 'FACT').toUpperCase();
+    if (upper === 'FACT') return copy.badges.fact;
+    if (upper === 'ILLUSTRATION') return copy.badges.illustration;
+    if (upper === 'RECOMMENDATION') return copy.badges.recommendation;
+    if (upper === 'INSTRUCTION') return copy.badges.instruction;
+    return badge;
+  };
 
   async function handleAdvisorRequestAccess(pillarKey: PillarKey) {
     setBusyKey(pillarKey);
@@ -139,9 +155,9 @@ export function FourPillarGrid({
             <div>
               {/* Top Row: Pillar Title + FACT Badge */}
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#282B3E] leading-snug">{card.title}</h3>
+                <h3 className="text-sm font-bold text-[#282B3E] leading-snug">{pillarTitle(card.key)}</h3>
                 <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3] shrink-0">
-                  {card.badge}
+                  {localizedBadge(card.badge)}
                 </span>
               </div>
 

@@ -10,6 +10,7 @@ import { FinancialChart } from './financial-chart'
 import { ManulifeLogo } from './manulife-logo'
 import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
+import { LanguageAndA11yControls } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
@@ -31,7 +32,7 @@ export function CoBrowse({ id }: { id: string }) {
   const protection360 = person.computed?.protection360
   const mpfShared = mpfSharedFromConsents(consents, 'co_browse')
 
-  return <main className="cobrowse"><div className="cobrowse-top"><Link href={`/advisor/clients/${person.id}`}><ArrowLeft size={15}/> Return to workspace</Link><div className="cobrowse-brand"><ManulifeLogo/></div><span><BadgeCheck size={16}/> PRESENTATION MODE</span></div>
+  return <main className="cobrowse"><div className="cobrowse-top"><Link href={`/advisor/clients/${person.id}`}><ArrowLeft size={15}/> Return to workspace</Link><div className="cobrowse-brand"><ManulifeLogo/></div><div className="flex items-center gap-3"><LanguageAndA11yControls compact /><span><BadgeCheck size={16}/> PRESENTATION MODE</span></div></div>
     <div className="cobrowse-content"><div className="eyebrow"><span/> YOUR FINANCIAL PICTURE</div><h1>Let&apos;s plan for what matters, {person.full_name.split(' ')[0]}.</h1><p>A shared view of the balance sheet, the paths, and any proposal. Internal scores and competitor notes stay with the advisor. Private health claim details never appear in this room.</p>
       {holistic ? (
         <div className="space-y-4 mb-6">

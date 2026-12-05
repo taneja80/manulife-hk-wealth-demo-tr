@@ -3,33 +3,40 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, Bell, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, Plus, RotateCcw, Settings, ShieldCheck, Users, X } from 'lucide-react'
+import { Activity, BarChart3, Bell, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, Plus, RotateCcw, Settings, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
+import { getActiveCase } from '@/lib/active-case'
 import { ManulifeLogo } from './manulife-logo'
+import { LanguageAndA11yControls, useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
+import { AdvisorCopilotDrawer } from '@/components/one-manulife/AdvisorCopilotDrawer'
 
 export function AppShell({ children, selectedId }: { children: React.ReactNode; selectedId?: string }) {
   const path = usePathname()
   const router = useRouter()
   const demo = useDemoState()
+  const { copy } = useHkLocale()
   const [modal, setModal] = useState(false)
   const [name, setName] = useState('')
   const [age, setAge] = useState('45')
   const [cohort, setCohort] = useState<string>(COHORTS[1])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [copilotOpen, setCopilotOpen] = useState(false)
   const coBrowse = path.includes('co-browse')
   const clientPortal = path === '/client'
   const routeId = path.match(/clients\/([^/]+)/)?.[1]
   const currentId = routeId || selectedId || demo.selected
   const current = demo.clients.find((client) => client.id === currentId || client.slug === currentId)
   const navId = current?.id || currentId || 'kenneth-wong'
+  const activeCase = getActiveCase(current)
+  const showAdvisorCopilot = !coBrowse && !clientPortal
   const nav = [
-    { label: 'Overview', icon: LayoutDashboard, href: '/advisor' },
-    { label: 'Clients', icon: Users, href: `/advisor/clients/${navId}` },
-    { label: 'Insights', icon: BarChart3, href: '/advisor#insights' },
-    { label: 'Activity', icon: Activity, href: '/advisor#activity' },
+    { label: copy.navAdvisor.today, icon: LayoutDashboard, href: '/advisor' },
+    { label: copy.navAdvisor.clients, icon: Users, href: `/advisor/clients/${navId}` },
+    { label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
+    { label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
   ]
 
   useEffect(() => {
@@ -102,16 +109,26 @@ export function AppShell({ children, selectedId }: { children: React.ReactNode; 
       {!coBrowse && <aside className="sidebar">
         <Link href="/advisor" className="brand"><ManulifeLogo /><span className="brand-sub">WEALTH ADVISORY</span></Link>
         <div className="rail-label">WORKSPACE</div>
-        <nav className="rail-nav">{nav.map((item) => <Link key={item.label} href={item.href} className={(item.label === 'Overview' && path === '/advisor') || (item.label === 'Clients' && path.includes('/clients/')) ? 'active' : ''}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
+        <nav className="rail-nav">{nav.map((item) => <Link key={item.href} href={item.href} className={(item.href === '/advisor' && path === '/advisor') || (item.href.includes('/clients/') && path.includes('/clients/') && !path.includes('co-browse')) || (item.href.includes('#knowledge') && path === '/advisor') ? 'active' : ''}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
         <div className="rail-label rail-lower">ADVISORY TOOLS</div>
         <nav className="rail-nav"><Link href={`/advisor/clients/${navId}`}><ShieldCheck size={17} strokeWidth={1.7} />Protection review</Link><Link href={`/client?persona=${navId}`}><BarChart3 size={17} strokeWidth={1.7} />Client portal</Link></nav>
         <div className="rail-bottom"><div className="help-block"><CircleHelp size={17}/><div><b>Need help?</b><span>Visit the support centre</span></div></div><div className="advisor-profile"><div className="avatar avatar-small">AC</div><div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div><LogOut size={15}/></div></div>
       </aside>}
       <div className="main-column">
-        {!coBrowse && <header className="app-header"><div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : path === '/advisor' ? 'Overview' : 'Client workspace'}</strong></div><div className="header-right"><span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span><button aria-label="Notifications" className="icon-button"><Bell size={18}/><i /></button><button aria-label="Settings" className="icon-button"><Settings size={18}/></button><div className="avatar avatar-header">AC</div></div></header>}
+        {!coBrowse && <header className="app-header"><div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : path === '/advisor' ? copy.navAdvisor.today : 'Client workspace'}</strong></div><div className="header-right"><LanguageAndA11yControls /><span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span>{showAdvisorCopilot && <button type="button" className="primary-button" onClick={() => setCopilotOpen(true)}><Sparkles size={15}/> {copy.navAdvisor.copilot}</button>}<button aria-label="Notifications" className="icon-button"><Bell size={18}/><i /></button><button aria-label="Settings" className="icon-button"><Settings size={18}/></button><div className="avatar avatar-header">AC</div></div></header>}
         {children}
       </div>
     </div>
+    {showAdvisorCopilot && (
+      <AdvisorCopilotDrawer
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        clientId={current?.id || demo.selected || demo.clients[0]?.id || ''}
+        clientName={current?.full_name || demo.clients.find((c) => c.id === demo.selected)?.full_name || demo.clients[0]?.full_name || 'Selected Client'}
+        caseId={activeCase?.id || null}
+        failSafeMode={demo.fallbackMode}
+      />
+    )}
     {modal && <div className="modal-backdrop" onClick={() => setModal(false)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-client-title" onClick={(event) => event.stopPropagation()}><div className="modal-head"><h2 id="new-client-title">Add a new client</h2><button onClick={() => setModal(false)} aria-label="Close"><X size={20}/></button></div><p>This saves a live client with is_seed_data turned off. Reset Demo removes it.</p><label htmlFor="client-name">Client name</label><input id="client-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter full name"/><label htmlFor="client-age">Age</label><input id="client-age" value={age} onChange={(event) => setAge(event.target.value)} inputMode="numeric"/><label htmlFor="client-cohort">Cohort</label><select id="client-cohort" className="demo-field" value={cohort} onChange={(event) => setCohort(event.target.value)}>{COHORTS.map((item) => <option key={item} value={item}>{COHORT_LABELS[item]}</option>)}</select><button className="primary-button" onClick={createClient} disabled={busy || !name.trim()}>Create live client</button>{notice && <p className="success-note">{notice}</p>}</div></div>}
   </div>
 }

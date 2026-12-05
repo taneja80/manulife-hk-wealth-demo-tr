@@ -61,6 +61,15 @@ export async function POST(req: NextRequest) {
     if (body.no_change_baseline !== undefined || body.noChangeBaseline !== undefined) {
       row.no_change_baseline = body.no_change_baseline ?? body.noChangeBaseline
     }
+    if (body.custom_cover_note !== undefined || body.customCoverNote !== undefined) {
+      row.custom_cover_note = body.custom_cover_note ?? body.customCoverNote
+    }
+    if (body.delivery_channels !== undefined || body.deliveryChannels !== undefined) {
+      row.delivery_channels = body.delivery_channels ?? body.deliveryChannels
+    }
+    if (body.gl27_mode !== undefined || body.gl27Mode !== undefined) {
+      row.gl27_mode = body.gl27_mode ?? body.gl27Mode
+    }
     const { error } = await supabase.from('proposals').insert(row)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     await boostClientDraft(String(row.client_id), initiatedBy)

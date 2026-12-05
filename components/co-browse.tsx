@@ -14,6 +14,7 @@ import { LanguageAndA11yControls } from '@/components/one-manulife/LanguageAndA1
 import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import { ExternalPolicyXRayPanel } from '@/components/one-manulife/ExternalPolicyXRayPanel'
 import {
   useOneManulifeSync,
   type OneManulifeSyncMessage,
@@ -70,6 +71,13 @@ export function CoBrowse({ id }: { id: string }) {
             onConsentMutated={() => { void refreshClients('co_browse') }}
           />
           {protection360 ? <Protection360Wheel report={protection360} /> : null}
+          <ExternalPolicyXRayPanel
+            clientId={person.id}
+            clientName={person.full_name}
+            caseId={caseRecord?.id}
+            surface="co_browse"
+            zeroManulifeProtection={person.policies.length === 0}
+          />
           <RetirementReadinessCard
             clientId={person.id}
             caseId={caseRecord?.id}

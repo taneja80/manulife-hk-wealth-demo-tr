@@ -10,7 +10,11 @@ import {
 } from '@/components/one-manulife/useOneManulifeSync'
 import { refreshClients, resetLocalDemo } from '@/lib/demo-state'
 
-export type AdvisorReviewSection = 'Health Check & Annual Review' | 'Portfolio Builder' | 'Orchestration & Timeline'
+export type AdvisorReviewSection =
+  | 'Health Check & Annual Review'
+  | 'Portfolio Builder'
+  | 'Orchestration & Timeline'
+  | 'Policy X-Ray & Compare'
 
 interface AdvisorHostProps {
   embedStage?: boolean
@@ -40,6 +44,7 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       setForceOpenXray(detail.section === 'xray')
       if (detail.section === 'builder') setReviewTab('Portfolio Builder')
       else if (detail.section === 'rails') setReviewTab('Orchestration & Timeline')
+      else if (detail.section === 'xray') setReviewTab('Policy X-Ray & Compare')
       else setReviewTab('Health Check & Annual Review')
     }
     window.addEventListener('one-manulife:open-client-section', onOpen as EventListener)

@@ -17,6 +17,9 @@ export interface ProposalSummaryItem {
   advisor_suitability_rationale?: string | null;
   no_change_baseline?: Record<string, number | string> | null;
   recommended_actions?: Array<{ actionType: string; description: string; amountHkd: number }>;
+  custom_cover_note?: string | null;
+  delivery_channels?: string[] | null;
+  gl27_mode?: string | null;
   created_at?: string;
 }
 
@@ -266,6 +269,17 @@ export function ApprovalsAndRailsTimeline({
                     );
                   })}
                 </div>
+
+                {prop.custom_cover_note && String(prop.custom_cover_note).trim() ? (
+                  <div className="bg-[#E9F7F0] border border-[#00A758] border-l-4 border-l-[#00A758] p-3 space-y-1">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#007A40]">
+                      Personal Note from Your Advisor (Alex Chan)
+                    </div>
+                    <p className="text-xs text-[#1E202B] leading-relaxed whitespace-pre-wrap">
+                      {prop.custom_cover_note}
+                    </p>
+                  </div>
+                ) : null}
 
                 {/* Action List */}
                 {Array.isArray(prop.recommended_actions) && prop.recommended_actions.length > 0 ? (

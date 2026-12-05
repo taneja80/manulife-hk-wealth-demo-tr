@@ -14,7 +14,6 @@ import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
 import { AdvisorBattlecards } from './advisor-battlecards'
 import { FinancialChart } from './financial-chart'
-import { PolicyXray } from './policy-xray'
 import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
 import { openProposalPdf } from '@/lib/open-proposal-pdf'
 import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
@@ -25,13 +24,35 @@ import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
+import { ExternalPolicyXRayPanel, type XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyXRayPanel'
+import { VerbatimTalkingPointsCard } from '@/components/one-manulife/VerbatimTalkingPointsCard'
+import {
+  CustomizeAndSendProposalModal,
+  type CustomizableActionItem,
+} from '@/components/one-manulife/CustomizeAndSendProposalModal'
+import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 import { consumeClientSectionOpen } from '@/lib/open-client-section'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 const tabs = ['10-Sec Brief', 'Drawdown Workbench', 'Investment Translator', '2-Way Proposals', 'Meeting Debrief']
-const reviewTabs = ['Health Check & Annual Review', 'Portfolio Builder', 'Orchestration & Timeline'] as const
+const reviewTabs = [
+  'Health Check & Annual Review',
+  'Portfolio Builder',
+  'Orchestration & Timeline',
+  'Policy X-Ray & Compare',
+] as const
 type ReviewTab = (typeof reviewTabs)[number]
+
+type CustomizeModalSeed = {
+  title: string
+  coverNote: string
+  actions: CustomizableActionItem[]
+  gl27Mode?: Gl27Mode
+  whatsappDraft?: string
+  emailBody?: string
+  noChangeBaseline?: Record<string, number | string>
+}
 
 function findClient(clients: EnrichedClient[], id: string) {
   return clients.find((client) => client.id === id || client.slug === id)
@@ -83,7 +104,6 @@ export function ClientWorkspace({
   const person = findClient(demo.clients, id)
   const [tab, setTab] = useState(tabs[0])
   const [openedDrawdown, setOpenedDrawdown] = useState(false)
-  const [xray, setXray] = useState(forceOpenXray)
   const [modal, setModal] = useState<'pdf' | 'email' | null>(null)
   const [comment, setComment] = useState('')
   const [brief, setBrief] = useState<{ mode: string; data: Brief } | null>(null)
@@ -95,31 +115,36 @@ export function ClientWorkspace({
   const [transcriptId, setTranscriptId] = useState('')
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reviewTab, setReviewTab] = useState<ReviewTab>(forcedReviewTab || 'Health Check & Annual Review')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>(
+    forceOpenXray ? 'Policy X-Ray & Compare' : forcedReviewTab || 'Health Check & Annual Review',
+  )
+  const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
 
   useEffect(() => {
     if (forcedReviewTab) setReviewTab(forcedReviewTab)
   }, [forcedReviewTab])
 
   useEffect(() => {
-    if (forceOpenXray) setXray(true)
-  }, [forceOpenXray])
+    if (forceOpenXray) {
+      setReviewTab('Policy X-Ray & Compare')
+      onReviewTabChange?.('Policy X-Ray & Compare')
+    }
+  }, [forceOpenXray, onReviewTabChange])
 
   useEffect(() => {
     const targetId = person?.id || id
     if (!targetId) return
     const pending = consumeClientSectionOpen(targetId)
     if (!pending) return
-    if (pending === 'xray') {
-      setXray(true)
-      return
-    }
     const nextTab: ReviewTab =
-      pending === 'builder'
-        ? 'Portfolio Builder'
-        : pending === 'rails'
-          ? 'Orchestration & Timeline'
-          : 'Health Check & Annual Review'
+      pending === 'xray'
+        ? 'Policy X-Ray & Compare'
+        : pending === 'builder'
+          ? 'Portfolio Builder'
+          : pending === 'rails'
+            ? 'Orchestration & Timeline'
+            : 'Health Check & Annual Review'
     setReviewTab(nextTab)
     onReviewTabChange?.(nextTab)
   }, [person?.id, id, onReviewTabChange])
@@ -211,10 +236,50 @@ export function ClientWorkspace({
   const mpfShared = mpfSharedFromConsents(consents, 'advisor')
   const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
   const refreshAdvisor = () => { void refreshClients('advisor') }
+  const zeroManulifeProtection = person.policies.length === 0
+  const showInlineXRay =
+    zeroManulifeProtection || Boolean(person.priority?.filterTags?.includes('premium_step_up'))
 
   function selectReviewTab(next: ReviewTab) {
     setReviewTab(next)
     onReviewTabChange?.(next)
+  }
+
+  function openCustomizeModal(seed: CustomizeModalSeed) {
+    setCustomizeSeed(seed)
+    setCustomizeOpen(true)
+  }
+
+  function openCustomizeFromXRay(seed: XRayProposalSeed) {
+    openCustomizeModal({
+      title: seed.title,
+      coverNote: seed.coverNote,
+      actions: seed.actions,
+      gl27Mode: seed.gl27Mode,
+    })
+  }
+
+  const nextAction = person.next_action
+  const clientFullName = person.full_name
+  const totalAumHkd = person.health.totalAumHkd || 500000
+
+  function defaultRecommendedActions(): CustomizableActionItem[] {
+    if (nextAction) {
+      return [
+        {
+          actionType: zeroManulifeProtection ? 'Protection' : 'Review',
+          description: nextAction,
+          amountHkd: totalAumHkd,
+        },
+      ]
+    }
+    return [
+      {
+        actionType: 'Review',
+        description: `Personalized suitability proposal for ${clientFullName}`,
+        amountHkd: totalAumHkd,
+      },
+    ]
   }
 
   return <main className={`content workspace-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
@@ -240,6 +305,16 @@ export function ClientWorkspace({
           surface="advisor"
           onConsentMutated={refreshAdvisor}
         />
+        {showInlineXRay && reviewTab !== 'Policy X-Ray & Compare' ? (
+          <ExternalPolicyXRayPanel
+            clientId={person.id}
+            clientName={person.full_name}
+            caseId={caseRecord?.id}
+            surface="advisor"
+            zeroManulifeProtection={zeroManulifeProtection}
+            onFastTrackProposal={openCustomizeFromXRay}
+          />
+        ) : null}
         <section className="panel work-panel">
           <div className="work-panel-heading">
             <div>
@@ -288,6 +363,28 @@ export function ClientWorkspace({
                 surface="advisor"
                 onTimelineMutated={refreshAdvisor}
               />
+              <VerbatimTalkingPointsCard
+                clientId={person.id}
+                clientName={person.full_name}
+                surface="advisor"
+                failSafeMode={demo.fallbackMode}
+                onCustomizeAndSend={(prefill) =>
+                  openCustomizeModal({
+                    title: `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`,
+                    coverNote: prefill.coverNote,
+                    actions: defaultRecommendedActions(),
+                    whatsappDraft: prefill.whatsappDraft,
+                    emailBody: prefill.emailBody,
+                    gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
+                    noChangeBaseline: {
+                      currentAsiaConcentrationPct: 70,
+                      currentWeightedTerPct: 2.02,
+                      proposedAsiaConcentrationPct: 10,
+                      proposedTerPct: 1.38,
+                    },
+                  })
+                }
+              />
             </div>
           ) : null}
           {reviewTab === 'Portfolio Builder' ? (
@@ -299,6 +396,15 @@ export function ClientWorkspace({
               caseRecord={caseRecord}
               surface="advisor"
               onProposalPublished={refreshAdvisor}
+              onCustomizeAndSend={(seed) =>
+                openCustomizeModal({
+                  title: seed.title,
+                  coverNote: seed.coverNote,
+                  actions: seed.actions,
+                  noChangeBaseline: seed.noChangeBaseline,
+                  gl27Mode: 'none',
+                })
+              }
             />
           ) : null}
           {reviewTab === 'Orchestration & Timeline' ? (
@@ -311,10 +417,20 @@ export function ClientWorkspace({
               onMutated={refreshAdvisor}
             />
           ) : null}
+          {reviewTab === 'Policy X-Ray & Compare' ? (
+            <ExternalPolicyXRayPanel
+              clientId={person.id}
+              clientName={person.full_name}
+              caseId={caseRecord?.id}
+              surface="advisor"
+              zeroManulifeProtection={zeroManulifeProtection}
+              onFastTrackProposal={openCustomizeFromXRay}
+            />
+          ) : null}
         </section>
       </div>
     ) : null}
-    <div className="client-workspace-grid"><aside className="panel balance-panel"><div className="panel-padding"><div className="title-with-icon"><span className="section-icon"><Landmark size={17}/></span><h2>360° Non-Banking Balance Sheet</h2></div><p className="side-description">{person.household_summary}</p><div className="balance-total"><span>PORTFOLIO HEALTH</span><strong>{person.health.overallScore}/100</strong><small>{person.health.unrealizedPnlPct}% vs cost · consented AUM shown in Holistic Bar above</small></div><BalanceSheet person={person}/><button className="outline-button full-width" onClick={() => setXray(true)}><Upload size={15}/> + Scan External Policy (PDF)</button>{person.external_policy_scans[0] && <p className="small-disclaimer">Latest scan: {person.external_policy_scans[0].insurer_name} · gap {hkd(person.external_policy_scans[0].deterministic_gaps.estimatedOutOfPocketGapHkd)}</p>}<p className="small-disclaimer">Protection amounts are cover, not assets. Private health claims never appear here.</p></div></aside>
+    <div className="client-workspace-grid"><aside className="panel balance-panel"><div className="panel-padding"><div className="title-with-icon"><span className="section-icon"><Landmark size={17}/></span><h2>360° Non-Banking Balance Sheet</h2></div><p className="side-description">{person.household_summary}</p><div className="balance-total"><span>PORTFOLIO HEALTH</span><strong>{person.health.overallScore}/100</strong><small>{person.health.unrealizedPnlPct}% vs cost · consented AUM shown in Holistic Bar above</small></div><BalanceSheet person={person}/><button className="outline-button full-width" onClick={() => selectReviewTab('Policy X-Ray & Compare')}><Upload size={15}/> + Scan External Policy (PDF)</button>{person.external_policy_scans[0] && <p className="small-disclaimer">Latest scan: {person.external_policy_scans[0].insurer_name} · gap {hkd(person.external_policy_scans[0].deterministic_gaps.estimatedOutOfPocketGapHkd)}</p>}<p className="small-disclaimer">Protection amounts are cover, not assets. Private health claims never appear here.</p></div></aside>
     <div className="workspace-main"><div className="tabs workspace-tabs">{tabs.map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>)}</div>
       {tab === '10-Sec Brief' && <section className="panel work-panel"><div className="work-panel-heading"><div><div className="eyebrow"><span/> YOUR 10-SECOND BRIEF</div><h2>Know the person behind the portfolio.</h2><p>Prepared for {person.full_name}. The model may only cite the verified figures.</p></div><span className="live-badge">{modeLabel(brief?.mode)}</span></div>{!brief && <p className="side-description">Preparing the brief…</p>}{brief && <><div className="brief-highlight"><Sparkles size={19}/><div><b>What changed</b>{brief.data.whatChanged?.map((line) => <p key={line}>{line}</p>)}</div></div><div className="brief-grid"><div><span>TOP OPPORTUNITIES</span>{brief.data.topOpportunities?.map((line) => <p key={line}>{line}</p>)}</div><div><span>LOSS SENSITIVITY</span><b>{person.health.isUnderwaterAlert ? 'Elevated' : 'Explore in conversation'}</b><p>{brief.data.riskAndLossSensitivity}</p></div><div><span>COMPLIANCE FLAGS</span>{brief.data.complianceFlags?.map((line) => <p key={line}>{line}</p>)}</div></div><div className="explanation"><h3>Recommended opening question</h3><p>{brief.data.recommendedOpeningQuestion}</p></div></>}</section>}
       {tab === 'Drawdown Workbench' && <section className="panel work-panel"><div className="work-panel-heading"><div><div className="eyebrow"><span/> ADVISOR GUIDANCE</div><h2>Navigate the drawdown together</h2><p>{person.priority.urgencyTag}. Volatility reduction illustrated at {person.drawdown.volatilityReductionPct}%.</p></div><span className="internal-badge">INTERNAL ONLY</span></div><div className="brief-highlight"><Sparkles size={19}/><div><b>Empathy-first opening</b><p>{drawdown?.data.empathyOpener || 'Preparing the conversation…'}</p></div></div><div className="explanation"><h3>Behavioral Anchor</h3><p>{drawdown?.data.behavioralAnchor}</p><p>{drawdown?.data.pathComparisonNarrative}</p></div><h3 className="chart-title">Three forward paths</h3><p className="side-description">Values are HKD millions from the deterministic paths. Not a forecast.</p><FinancialChart series={series}/><Paths person={person}/><span className="live-badge">{modeLabel(drawdown?.mode)}</span></section>}
@@ -330,7 +446,25 @@ export function ClientWorkspace({
       {tab === 'Meeting Debrief' && <section className="panel work-panel"><div className="work-panel-heading"><div><h2>Meeting debrief</h2><p>Turn a sample conversation into a suitability note.</p></div><span className="live-badge">{modeLabel(debrief?.mode)}</span></div><label className="field-label" htmlFor="preset">Choose a preset transcript</label><select id="preset" className="demo-field" value={transcriptId} onChange={(event) => { setTranscriptId(event.target.value); setDebrief(null) }}><option value="">Select a conversation</option>{SAMPLE_TRANSCRIPTS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select>{transcriptId && <div className="explanation"><b>{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.channel}</b><p className="preserve-lines">{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.text}</p></div>}<button className="primary-button" disabled={!transcriptId || busy} onClick={async () => { setBusy(true); const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId }); setDebrief(result); setBusy(false); await refreshClients() }}><Sparkles size={15}/> Generate debrief</button>{debrief && <div className="debrief-results"><div className="explanation"><h3>Structured CRM notes</h3><p>{debrief.data.crmSummary}</p><h3>Suitability audit trail</h3><p><b>Objective:</b> {debrief.data.suitabilityAuditTrail?.clientObjective}</p><p><b>Risk:</b> {debrief.data.suitabilityAuditTrail?.riskAlignment}</p><p><b>Alternatives:</b> {debrief.data.suitabilityAuditTrail?.alternativesConsidered}</p><p>{debrief.data.suitabilityAuditTrail?.advisorAccountabilityNote}</p></div><div className="explanation"><h3>Follow-up email · English</h3><p className="preserve-lines">{debrief.data.clientFollowUpEmailEn}</p><h3>跟進電郵 · 繁體中文</h3><p className="preserve-lines">{debrief.data.clientFollowUpSummaryZhHK}</p></div></div>}</section>}
     </div></div>
     <div className="page-footnote"><ShieldCheck size={13}/> Advisor workspace · Advisory only. Do not enter real client data.</div>
-    {xray && <PolicyXray clientId={person.id} onClose={() => setXray(false)} onAdd={(gap, result) => { void createProposal(gap, result.deterministicGaps.estimatedOutOfPocketGapHkd) }} />}
+    <CustomizeAndSendProposalModal
+      open={customizeOpen}
+      onClose={() => setCustomizeOpen(false)}
+      clientId={person.id}
+      clientName={person.full_name}
+      riskProfile={person.risk_profile}
+      caseRecord={caseRecord}
+      initialTitle={customizeSeed?.title || `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`}
+      initialCoverNote={customizeSeed?.coverNote || ''}
+      initialActions={customizeSeed?.actions || defaultRecommendedActions()}
+      initialGl27Mode={customizeSeed?.gl27Mode || 'none'}
+      initialWhatsappDraft={customizeSeed?.whatsappDraft}
+      initialEmailBody={customizeSeed?.emailBody}
+      noChangeBaseline={customizeSeed?.noChangeBaseline}
+      onPublished={async () => {
+        await refreshClients('advisor')
+        selectReviewTab('Orchestration & Timeline')
+      }}
+    />
     {modal === 'email' && <div className="modal-backdrop" onClick={() => setModal(null)}><div className="modal document-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><div className="modal-head"><h2>Draft client email</h2><button onClick={() => setModal(null)} aria-label="Close"><X size={20}/></button></div><textarea rows={9} defaultValue={latest?.pdf_email_draft || `Dear ${person.full_name},\n\nThank you for our conversation.\n\nBest,\nAlex Cheung`}/><p className="small-disclaimer">Draft only. No email is sent from this demo.</p></div></div>}
   </main>
 }

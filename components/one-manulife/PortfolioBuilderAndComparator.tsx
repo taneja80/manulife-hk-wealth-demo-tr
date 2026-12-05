@@ -16,6 +16,13 @@ import {
 } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
+export interface PortfolioCustomizeSeed {
+  title: string;
+  coverNote: string;
+  actions: Array<{ actionType: string; description: string; amountHkd: number }>;
+  noChangeBaseline: Record<string, number | string>;
+}
+
 interface PortfolioBuilderAndComparatorProps {
   clientId: string;
   clientName: string;
@@ -24,6 +31,7 @@ interface PortfolioBuilderAndComparatorProps {
   caseRecord?: SharedCaseRecord | null;
   surface: 'client' | 'advisor' | 'co_browse';
   onProposalPublished?: () => Promise<void> | void;
+  onCustomizeAndSend?: (seed: PortfolioCustomizeSeed) => void;
 }
 
 type BuilderFlow = 'ilp_holdings' | 'ilp_future_premium' | 'ifunds_rsp';
@@ -36,6 +44,7 @@ export function PortfolioBuilderAndComparator({
   caseRecord,
   surface,
   onProposalPublished,
+  onCustomizeAndSend,
 }: PortfolioBuilderAndComparatorProps) {
   const [flow, setFlow] = useState<BuilderFlow>('ilp_holdings');
   const [rspMonthlyHkd, setRspMonthlyHkd] = useState(8000);
@@ -374,18 +383,55 @@ export function PortfolioBuilderAndComparator({
               </span>
             )}
           </div>
-          <button
-            type="button"
-            disabled={expired || publishing}
-            onClick={handlePublishVersionedProposal}
-            className="min-h-[44px] px-5 py-2.5 bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] text-white text-xs font-semibold transition-colors cursor-pointer"
-          >
-            {publishing
-              ? 'Publishing Versioned Plan...'
-              : expired
-              ? 'Blocked — Risk Profile Expired'
-              : `Publish Plan v${(caseRecord?.plan_version || 1) + 1} to Client App`}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onCustomizeAndSend ? (
+              <button
+                type="button"
+                disabled={expired}
+                onClick={() => {
+                  const flowTitle =
+                    flow === 'ilp_holdings'
+                      ? `ILP Existing Holdings Switch -> ${selectedModel.name} (${selectedModel.code})`
+                      : flow === 'ilp_future_premium'
+                      ? `ILP Future Premium Allocation Redirect -> ${selectedModel.name} (${selectedModel.code})`
+                      : `iFUNDS Monthly RSP (${formatHkdCompact(rspMonthlyHkd)}/mo) -> ${selectedModel.name}`;
+                  onCustomizeAndSend({
+                    title: flowTitle,
+                    coverNote: `I've prepared a personalized portfolio comparison for you against a clear "No Change" baseline, using approved shelf model ${selectedModel.code} aligned to your ${riskProfile} profile.`,
+                    actions: [
+                      {
+                        actionType: flow === 'ifunds_rsp' ? 'New Policy' : 'Switch',
+                        description: flowTitle,
+                        amountHkd: flow === 'ifunds_rsp' ? rspMonthlyHkd * 12 : ilpTotal || 500000,
+                      },
+                    ],
+                    noChangeBaseline: {
+                      currentAsiaConcentrationPct: currentAsiaPct,
+                      currentWeightedTerPct: currentWeightedTer,
+                      proposedAsiaConcentrationPct: selectedModel.allocation.hkChinaAsiaEquityPct,
+                      proposedTerPct: selectedModel.indicativeTerPct,
+                      selectedModelCode: selectedModel.code,
+                    },
+                  });
+                }}
+                className="min-h-[44px] px-4 py-2.5 bg-white border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Customize &amp; Send
+              </button>
+            ) : null}
+            <button
+              type="button"
+              disabled={expired || publishing}
+              onClick={handlePublishVersionedProposal}
+              className="min-h-[44px] px-5 py-2.5 bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              {publishing
+                ? 'Publishing Versioned Plan...'
+                : expired
+                ? 'Blocked — Risk Profile Expired'
+                : `Publish Plan v${(caseRecord?.plan_version || 1) + 1} to Client App`}
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

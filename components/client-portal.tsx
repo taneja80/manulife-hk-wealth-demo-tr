@@ -20,6 +20,7 @@ import { RetirementReadinessCard } from '@/components/one-manulife/RetirementRea
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
+import { ExternalPolicyXRayPanel } from '@/components/one-manulife/ExternalPolicyXRayPanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import {
   ClientMobileBottomNav,
@@ -271,13 +272,22 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     ) : null}
 
     {portalTab === 'health' ? (
-      <PrivateHealthVault
-        clientId={person.id}
-        clientName={person.full_name}
-        surface="client"
-        vhisPlanName={vhisPolicy?.plan_name || 'Manulife VHIS Flexi Plan (Family)'}
-        annualLimitHkd={vhisPolicy?.sum_assured_hkd || 6000000}
-      />
+      <div className="space-y-4 mb-6">
+        <ExternalPolicyXRayPanel
+          clientId={person.id}
+          clientName={person.full_name}
+          caseId={caseRecord?.id}
+          surface="client"
+          zeroManulifeProtection={person.policies.length === 0}
+        />
+        <PrivateHealthVault
+          clientId={person.id}
+          clientName={person.full_name}
+          surface="client"
+          vhisPlanName={vhisPolicy?.plan_name || 'Manulife VHIS Flexi Plan (Family)'}
+          annualLimitHkd={vhisPolicy?.sum_assured_hkd || 6000000}
+        />
+      </div>
     ) : null}
 
     {portalTab === 'consent' ? (

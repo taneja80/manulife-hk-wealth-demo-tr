@@ -113,6 +113,9 @@ export type Proposal = {
   external_rail_name?: string | null
   external_rail_ref?: string | null
   no_change_baseline?: Record<string, number | string> | null
+  custom_cover_note?: string | null
+  delivery_channels?: string[] | null
+  gl27_mode?: string | null
 }
 
 export type CrmNote = {

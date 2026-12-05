@@ -56,8 +56,26 @@ export function isLocalDemoHost(req: NextRequest): boolean {
   return host.startsWith('localhost') || host.startsWith('127.0.0.1')
 }
 
+/**
+ * Dev convenience only when no PIN is configured.
+ * If DEMO_ACCESS_PIN is set (published / demo environments), never skip the gate —
+ * including localhost Host headers.
+ */
 export function localPinBypassEnabled(req: NextRequest): boolean {
-  return isLocalDemoHost(req) && process.env.FORCE_LOCAL_PIN !== 'true'
+  if (process.env.DEMO_ACCESS_PIN) return false
+  if (process.env.NODE_ENV === 'production') return false
+  return isLocalDemoHost(req)
+}
+
+/** Shared Vertex / AI call limiter (per isolate). */
+export function enforceAiRateLimit(req: NextRequest): NextResponse | null {
+  const ip = clientIpFromRequest(req)
+  const limited = allowRateLimitedRequest(`ai:${ip}`, 20, 60_000)
+  if (limited.allowed) return null
+  return NextResponse.json(
+    { error: 'AI rate limit exceeded. Please retry shortly.' },
+    { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec) } },
+  )
 }
 
 export async function hasValidDemoSession(req: NextRequest): Promise<boolean> {
@@ -77,8 +95,8 @@ export async function resolveDemoSurface(req: NextRequest): Promise<DemoSurface>
   const localBypass = localPinBypassEnabled(req)
 
   if (claimed === 'advisor') {
-    if (localBypass) return 'advisor'
-    if (session?.role === 'advisor') return 'advisor'
+    // Local bypass only applies when no PIN is configured (see localPinBypassEnabled).
+    if (localBypass || session?.role === 'advisor') return 'advisor'
     return 'client'
   }
   if (claimed === 'co_browse') return 'co_browse'

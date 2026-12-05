@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
+import { requireDemoMutationAccess } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -69,6 +70,8 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     const body = await req.json() as Record<string, unknown>
     const clientId = String(body.client_id || body.clientId || '')
     const title = String(body.title || '')

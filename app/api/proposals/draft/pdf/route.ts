@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { requireDemoMutationAccess } from '@/lib/demo-auth'
 import type { ProposalPdfPayload } from '@/lib/pdf/ProposalPdfDocument'
 import { draftPayload, pdfFilename, renderProposalPdf } from '@/lib/pdf/renderProposalPdf'
 
@@ -7,6 +8,8 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     const body = (await req.json()) as Partial<ProposalPdfPayload>
     const payload = draftPayload('DRAFT-PREVIEW', body)
     const pdfBuffer = await renderProposalPdf(payload)

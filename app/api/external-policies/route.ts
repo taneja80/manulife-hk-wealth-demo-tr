@@ -6,7 +6,7 @@ import {
   type ExternalPolicyRecord,
   type Gl27Mode,
 } from '@/data/sample-external-policies';
-import { resolveDemoSurface } from '@/lib/demo-auth';
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 
 export const dynamic = 'force-dynamic';
@@ -111,7 +111,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
     const surface = await parseSurface(request);
+    if (surface !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: external policy scans are advisor-only' }, { status: 403 });
+    }
     const body = await request.json();
     const {
       client_id,
@@ -223,7 +228,7 @@ export async function POST(request: NextRequest) {
       case_id: case_id || null,
       client_id,
       pillar: 'life',
-      actor_role: surface === 'client' ? 'Client' : 'Advisor',
+      actor_role: 'Advisor',
       event_type: 'external_policy_uploaded',
       title: `External Policy X-Ray completed: ${record.policy_category} analyzed for side-by-side gap comparison`,
       status_badge: 'Fact',

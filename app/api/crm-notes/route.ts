@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import {
+  enforceAiRateLimit,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
   detectHealthPhiInNote,
@@ -11,8 +16,10 @@ import { generateGroundedVertexText } from '@/lib/ai/vertexText';
 
 export const dynamic = 'force-dynamic';
 
-function assertAdvisorSurface(request: NextRequest): NextResponse | null {
-  const surface = (request.headers.get('x-demo-surface') || '').toLowerCase();
+async function assertAdvisorAccess(request: NextRequest): Promise<NextResponse | null> {
+  const authBlock = await requireDemoMutationAccess(request);
+  if (authBlock) return authBlock;
+  const surface = await resolveDemoSurface(request);
   if (surface !== 'advisor') {
     return NextResponse.json(
       {
@@ -26,7 +33,7 @@ function assertAdvisorSurface(request: NextRequest): NextResponse | null {
 }
 
 export async function GET(request: NextRequest) {
-  const blocked = assertAdvisorSurface(request);
+  const blocked = await assertAdvisorAccess(request);
   if (blocked) return blocked;
 
   try {
@@ -68,7 +75,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const blocked = assertAdvisorSurface(request);
+  const blocked = await assertAdvisorAccess(request);
   if (blocked) return blocked;
 
   try {
@@ -115,6 +122,9 @@ export async function POST(request: NextRequest) {
           mode: 'phi_guardrail_local',
         });
       }
+
+      const rateLimited = enforceAiRateLimit(request);
+      if (rateLimited) return rateLimited;
 
       const systemInstruction = `You are a Hong Kong Wealth Advisory CRM assistant. Clean and structure raw advisor meeting shorthand into concise JSON.
 RULES:
@@ -216,7 +226,7 @@ RULES:
 }
 
 export async function PATCH(request: NextRequest) {
-  const blocked = assertAdvisorSurface(request);
+  const blocked = await assertAdvisorAccess(request);
   if (blocked) return blocked;
 
   try {
@@ -282,7 +292,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const blocked = assertAdvisorSurface(request);
+  const blocked = await assertAdvisorAccess(request);
   if (blocked) return blocked;
 
   try {

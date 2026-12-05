@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
@@ -6,11 +7,25 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+
     const body = await request.json();
     const { action, client_id, case_id, proposal_id, external_rail_name, title } = body;
 
     if (!client_id || !action) {
       return NextResponse.json({ error: 'client_id and action are required' }, { status: 400 });
+    }
+
+    const surface = await resolveDemoSurface(request);
+    const clientActions = new Set(['client_esign', 'service_autopay', 'empf_handoff']);
+    const advisorActions = new Set(['supervisor_approve', 'submit_to_rail']);
+    if (clientActions.has(action) && surface === 'advisor') {
+      // Advisors may simulate client rail actions in the demo workbench.
+    } else if (clientActions.has(action) && surface !== 'client' && surface !== 'co_browse') {
+      return NextResponse.json({ error: 'Forbidden for this surface' }, { status: 403 });
+    } else if (advisorActions.has(action) && surface !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: advisor rail actions only' }, { status: 403 });
     }
 
     const supabase = getSupabaseAdmin();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import React from 'react'
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
+import { requireDemoMutationAccess } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { OneManulifeProposalPdf } from '@/lib/pdf/OneManulifeProposalPdf'
 import type { ProposalPdfPayload } from '@/lib/pdf/ProposalPdfDocument'
@@ -77,6 +78,8 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ id: st
 
 export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
     const { id } = await context.params
     const body = (await req.json()) as Partial<ProposalPdfPayload>
     const payload = draftPayload(id, body)

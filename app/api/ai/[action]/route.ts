@@ -11,7 +11,11 @@ import {
 import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter'
 import { loadSanitizedAiContext, refusalSurface, vertexClientFacts } from '@/lib/guardrails/loadSanitizedContext'
 import { getEnrichedClient } from '@/lib/enrich-client'
-import { resolveDemoSurface } from '@/lib/demo-auth'
+import {
+  enforceAiRateLimit,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth'
 import type { DemoSurface } from '@/lib/demo-surface'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { Battlecard } from '@/lib/types'
@@ -33,6 +37,11 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     return NextResponse.json({ error: 'Unknown AI action' }, { status: 404 })
   }
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+    const rateLimited = enforceAiRateLimit(req)
+    if (rateLimited) return rateLimited
+
     const body = await req.json()
     const fallbackMode = Boolean(body.fallbackMode)
     const client = body.clientId ? await getEnrichedClient(String(body.clientId)) : null

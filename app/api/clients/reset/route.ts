@@ -1,14 +1,21 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
 import { KELVIN_INITIAL_CASE, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
 import { ensureVelocityPersonas } from '@/lib/seed/ensure-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function POST() {
+export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request)
+    if (authBlock) return authBlock
+    if ((await resolveDemoSurface(request)) !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: Reset Demo is advisor-only' }, { status: 403 })
+    }
+
     const supabase = getSupabaseAdmin()
     const tables = ['case_timeline_events', 'health_claims', 'cases', 'proposals', 'external_policy_scans', 'clients'] as const
     for (const table of tables) {

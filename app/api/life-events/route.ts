@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
   LIFE_EVENT_DEFINITIONS,
@@ -10,6 +11,11 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+    if ((await resolveDemoSurface(request)) !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: life-event simulation is advisor-only' }, { status: 403 });
+    }
     const body = await request.json();
     const { client_id, case_id, event_key, custom_note } = body as {
       client_id: string;

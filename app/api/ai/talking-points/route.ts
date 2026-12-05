@@ -8,12 +8,28 @@ import {
   buildFallbackTalkingPoints,
   type VerbatimTalkingPointsPayload,
 } from '@/lib/ai/talkingPointsBuilder';
+import {
+  enforceAiRateLimit,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth';
 import type { HkLocale } from '@/lib/i18n/hkCopy';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
+    if ((await resolveDemoSurface(request)) !== 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: Talking points are restricted to the Advisor workspace.' },
+        { status: 403 },
+      );
+    }
+    const rateLimited = enforceAiRateLimit(request);
+    if (rateLimited) return rateLimited;
+
     const body = await request.json();
     const {
       clientId,

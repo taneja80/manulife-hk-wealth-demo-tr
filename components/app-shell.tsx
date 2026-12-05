@@ -60,7 +60,9 @@ export function AppShell({
     { id: 'protection', label: copy.navAdvisor.protectionReview, icon: ShieldCheck },
     { id: 'client-portal', label: copy.navAdvisor.clientPortal, icon: BarChart3 },
   ] as const
-  const hideAdvisorChromeHeader = !clientPortal && !coBrowse && path === '/advisor'
+  // Hide the white AppShell chrome only on /advisor Today (compact header lives in AdvisorDashboard).
+  // Keep it when a clientId query forces AdvisorHost into workspace mode (demo-stage embeds).
+  const hideAdvisorChromeHeader = !clientPortal && !coBrowse && path === '/advisor' && !selectedId
 
   function isNavActive(id: string) {
     if (id === 'today') return path === '/advisor' && hash !== '#knowledge' && hash !== '#activity'

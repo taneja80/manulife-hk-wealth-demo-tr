@@ -48,6 +48,8 @@ export type DemoEventName =
   | 'facts_confirmed'
   | 'risk_profile_renewed'
   | 'life_event_reported'
+  | 'advisor_note_saved'
+  | 'advisor_note_phi_blocked'
   | 'proposal_published'
   | 'proposal_esigned'
   | 'rail_confirmed'

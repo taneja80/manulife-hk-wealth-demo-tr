@@ -348,18 +348,32 @@ export function CustomizeAndSendProposalModal({
               ) : null}
             </div>
 
-            <button
-              type="button"
-              disabled={expired || sending || activeActions.length === 0}
-              onClick={handleSendCustomizedProposal}
-              className="min-h-[44px] px-5 py-2 bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] text-white font-semibold cursor-pointer"
-            >
-              {sending
-                ? 'Sending Plan...'
-                : publishedProposalId
-                ? `✓ Sent Plan v${nextVersion}`
-                : `Send Plan v${nextVersion} to Client App`}
-            </button>
+            <div className="flex flex-col items-stretch sm:items-end gap-1.5">
+              <button
+                type="button"
+                disabled={expired || sending || activeActions.length === 0}
+                onClick={handleSendCustomizedProposal}
+                title={
+                  expired
+                    ? 'Renew the client risk profile before publishing a customized proposal.'
+                    : undefined
+                }
+                className="min-h-[44px] px-5 py-2 bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] disabled:cursor-not-allowed text-white font-semibold cursor-pointer"
+              >
+                {sending
+                  ? 'Sending Plan...'
+                  : publishedProposalId
+                  ? `✓ Sent Plan v${nextVersion}`
+                  : expired
+                  ? 'Send Locked — Renew Risk Profile'
+                  : `Send Plan v${nextVersion} to Client App`}
+              </button>
+              {expired ? (
+                <p className="text-[11px] text-[#C63D2F] font-medium max-w-[280px] text-right">
+                  Cover note is editable now. Publishing unlocks after risk-profile renewal.
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

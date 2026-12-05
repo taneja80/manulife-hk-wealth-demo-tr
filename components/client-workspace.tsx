@@ -26,6 +26,7 @@ import { PortfolioBuilderAndComparator } from '@/components/one-manulife/Portfol
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { ExternalPolicyXRayPanel, type XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyXRayPanel'
 import { VerbatimTalkingPointsCard } from '@/components/one-manulife/VerbatimTalkingPointsCard'
+import { AdvisorNotesMemoryPanel } from '@/components/one-manulife/AdvisorNotesMemoryPanel'
 import {
   CustomizeAndSendProposalModal,
   type CustomizableActionItem,
@@ -121,6 +122,7 @@ export function ClientWorkspace({
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
   const [forceProtectionXray, setForceProtectionXray] = useState(false)
+  const [notesRefreshKey, setNotesRefreshKey] = useState(0)
 
   useEffect(() => {
     if (forcedReviewTab) setReviewTab(forcedReviewTab)
@@ -367,11 +369,19 @@ export function ClientWorkspace({
                 surface="advisor"
                 onTimelineMutated={refreshAdvisor}
               />
+              <AdvisorNotesMemoryPanel
+                clientId={person.id}
+                clientName={person.full_name}
+                surface="advisor"
+                failSafeMode={demo.fallbackMode}
+                onNotesMutated={() => setNotesRefreshKey((key) => key + 1)}
+              />
               <VerbatimTalkingPointsCard
                 clientId={person.id}
                 clientName={person.full_name}
                 surface="advisor"
                 failSafeMode={demo.fallbackMode}
+                notesRefreshKey={notesRefreshKey}
                 onCustomizeAndSend={(prefill) =>
                   openCustomizeModal({
                     title: `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`,

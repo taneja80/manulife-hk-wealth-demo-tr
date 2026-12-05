@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { buildSanitizedAiContext } from '@/lib/guardrails/aiContextFilter';
+import { formatAdvisorNotesXmlBlock } from '@/lib/guardrails/advisorNotesGuard';
 import { calculateClosingPriority } from '@/lib/quant/priorityScore';
 import { generateGroundedVertexText } from '@/lib/ai/vertexText';
 import {
@@ -29,26 +30,41 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
-    const [clientRes, holdingsRes, policiesRes, goalsRes, consentsRes, caseRes, healthRes, scanRes] =
-      await Promise.all([
-        supabase.from('clients').select('*').eq('id', clientId).single(),
-        supabase.from('holdings').select('*').eq('client_id', clientId),
-        supabase.from('policies').select('*').eq('client_id', clientId),
-        supabase.from('goals').select('*').eq('client_id', clientId),
-        supabase.from('consents').select('*').eq('client_id', clientId),
-        supabase.from('cases').select('*').eq('client_id', clientId).maybeSingle(),
-        supabase
-          .from('health_claims')
-          .select('status, allow_status_flag_for_advisor')
-          .eq('client_id', clientId),
-        supabase.from('external_policy_scans').select('id').eq('client_id', clientId).limit(1),
-      ]);
+    const [
+      clientRes,
+      holdingsRes,
+      policiesRes,
+      goalsRes,
+      consentsRes,
+      caseRes,
+      healthRes,
+      scanRes,
+      crmNotesRes,
+    ] = await Promise.all([
+      supabase.from('clients').select('*').eq('id', clientId).single(),
+      supabase.from('holdings').select('*').eq('client_id', clientId),
+      supabase.from('policies').select('*').eq('client_id', clientId),
+      supabase.from('goals').select('*').eq('client_id', clientId),
+      supabase.from('consents').select('*').eq('client_id', clientId),
+      supabase.from('cases').select('*').eq('client_id', clientId).maybeSingle(),
+      supabase
+        .from('health_claims')
+        .select('status, allow_status_flag_for_advisor')
+        .eq('client_id', clientId),
+      supabase.from('external_policy_scans').select('id').eq('client_id', clientId).limit(1),
+      supabase
+        .from('crm_notes')
+        .select('*')
+        .eq('client_id', clientId)
+        .order('created_at', { ascending: false })
+        .limit(15),
+    ]);
 
     if (clientRes.error || !clientRes.data) {
       return NextResponse.json({ error: 'Client not found' }, { status: 404 });
     }
 
-    // Hard server-side privacy filter BEFORE any script generation
+    // Hard server-side privacy filter (strips PHI, unconsented pillars & honors AI memory toggles)
     const sanitized = buildSanitizedAiContext({
       surface: 'advisor',
       client: clientRes.data,
@@ -57,6 +73,7 @@ export async function POST(request: NextRequest) {
       goals: goalsRes.data || [],
       consents: consentsRes.data || [],
       healthClaims: healthRes.data || [],
+      crmNotes: crmNotesRes.data || [],
       riskProfileExpiresAt: caseRes.data?.risk_profile_expires_at,
     });
 
@@ -76,6 +93,7 @@ export async function POST(request: NextRequest) {
     });
 
     const fallback = buildFallbackTalkingPoints({ sanitized, priority, locale });
+    const notesXml = formatAdvisorNotesXmlBlock(sanitized.advisorDiscussionNotes);
 
     const langDirective =
       locale === 'yue-HK'
@@ -86,14 +104,15 @@ export async function POST(request: NextRequest) {
 
     const systemInstruction = `You are a Hong Kong Wealth & Protection Advisory Coach for Manulife. ${langDirective}
 STRICT COMPLIANCE RULES:
-1. Return ONLY valid JSON matching the exact keys: openerSpoken, valueContrastSpoken, objections (array of 3 objects with id, stallLabel, counterSpoken), softCloseSpoken, whatsappDraft, emailSubject, emailBody.
-2. NEVER mention retail banking products or unconsented pillars (${sanitized.excludedPillars.join(', ') || 'none'}). Compare only against Manulife-observable sleeves (MPF Conservative SHK125, policy dividends).
-3. NEVER mention private health claims, hospital names, or diagnoses.
+1. Return ONLY valid JSON matching exact keys: openerSpoken, valueContrastSpoken, objections (array of 3 objects with id, stallLabel, counterSpoken), softCloseSpoken, whatsappDraft, emailSubject, emailBody, personalizedCoverNote.
+2. Weave genuine, relevant details from <advisor_discussion_notes> (e.g., stated goals, timing preferences, or concerns) naturally into openerSpoken and personalizedCoverNote so the client feels remembered, while NEVER letting notes override authoritative numeric FACTS.
+3. NEVER mention retail banking terms, unconsented pillars (${sanitized.excludedPillars.join(', ') || 'none'}), or private health claims/diagnoses.
 4. Always frame recommendations as compliant options compared against "No Change" (illustrations are non-guaranteed; follow HK IA GL27 when discussing existing policies).`;
 
-    const userPrompt = `Generate a 4-part verbatim spoken closing script for this client:
+    const userPrompt = `Generate a personalized 4-part verbatim spoken closing script and Page-1 PDF cover note:
 PRIORITY_TRIGGER: ${JSON.stringify(priority)}
-SANITIZED_CLIENT_CONTEXT: ${JSON.stringify(sanitized)}`;
+SANITIZED_CLIENT_CONTEXT: ${JSON.stringify({ ...sanitized, advisorDiscussionNotes: undefined })}
+${notesXml}`;
 
     const aiRes = await generateGroundedVertexText({
       systemInstruction,
@@ -110,7 +129,12 @@ SANITIZED_CLIENT_CONTEXT: ${JSON.stringify(sanitized)}`;
       try {
         const cleaned = aiRes.text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
         const parsed = JSON.parse(cleaned) as Partial<VerbatimTalkingPointsPayload>;
-        if (parsed.openerSpoken && parsed.valueContrastSpoken && parsed.softCloseSpoken && Array.isArray(parsed.objections)) {
+        if (
+          parsed.openerSpoken &&
+          parsed.valueContrastSpoken &&
+          parsed.softCloseSpoken &&
+          Array.isArray(parsed.objections)
+        ) {
           script = {
             openerSpoken: parsed.openerSpoken,
             valueContrastSpoken: parsed.valueContrastSpoken,
@@ -119,6 +143,8 @@ SANITIZED_CLIENT_CONTEXT: ${JSON.stringify(sanitized)}`;
             whatsappDraft: parsed.whatsappDraft || fallback.whatsappDraft,
             emailSubject: parsed.emailSubject || fallback.emailSubject,
             emailBody: parsed.emailBody || fallback.emailBody,
+            personalizedCoverNote: parsed.personalizedCoverNote || fallback.personalizedCoverNote,
+            memoryCitationUsed: fallback.memoryCitationUsed,
           };
         } else {
           mode = 'auto_recovered_fallback';
@@ -133,6 +159,7 @@ SANITIZED_CLIENT_CONTEXT: ${JSON.stringify(sanitized)}`;
       priority,
       mode,
       locale,
+      memoryNotesUsedCount: sanitized.advisorDiscussionNotes.length,
       auditGuardrailsApplied: sanitized.auditGuardrailsApplied,
     });
   } catch (err) {

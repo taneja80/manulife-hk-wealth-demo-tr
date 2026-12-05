@@ -1,5 +1,10 @@
 import type { ConsentRecord, HoldingRow, PolicyRow, PillarKey } from '@/lib/quant/holisticSummary';
 import { inferHoldingPillar, inferPolicyPillar } from '@/lib/quant/holisticSummary';
+import {
+  filterAdvisorNotesForAi,
+  type AdvisorCrmNote,
+  type SanitizedAdvisorNoteForAi,
+} from '@/lib/guardrails/advisorNotesGuard';
 
 export interface SanitizedAiClientContext {
   client: {
@@ -17,6 +22,7 @@ export interface SanitizedAiClientContext {
   holdings: HoldingRow[];
   policies: PolicyRow[];
   goals: unknown[];
+  advisorDiscussionNotes: SanitizedAdvisorNoteForAi[];
   healthStatusFlagOnly: {
     hasOpenHealthRequest: boolean;
     privacyBoundaryNotice: string;
@@ -25,7 +31,8 @@ export interface SanitizedAiClientContext {
 }
 
 /**
- * Physically strips unconsented pillars and ALL medical/health claim content
+ * Physically strips unconsented pillars, ALL medical/health claim content,
+ * and (on non-advisor surfaces) ALL private advisor discussion notes
  * BEFORE any payload is serialized into a Vertex AI prompt.
  */
 export function buildSanitizedAiContext(params: {
@@ -44,9 +51,20 @@ export function buildSanitizedAiContext(params: {
   goals: unknown[];
   consents: ConsentRecord[];
   healthClaims?: Array<{ status: string; allow_status_flag_for_advisor: boolean }>;
+  crmNotes?: AdvisorCrmNote[];
   riskProfileExpiresAt?: string | null;
 }): SanitizedAiClientContext {
-  const { surface, client, holdings, policies, goals, consents, healthClaims = [], riskProfileExpiresAt } = params;
+  const {
+    surface,
+    client,
+    holdings,
+    policies,
+    goals,
+    consents,
+    healthClaims = [],
+    crmNotes = [],
+    riskProfileExpiresAt,
+  } = params;
 
   const allPillars: PillarKey[] = ['life', 'health', 'ilp', 'mpf', 'investment'];
   const sharedPillars: PillarKey[] = [];
@@ -77,6 +95,13 @@ export function buildSanitizedAiContext(params: {
     riskProfileExpiresAt && new Date(riskProfileExpiresAt).getTime() < Date.now()
   );
 
+  // Advisor Discussion Notes Memory — STRICTLY advisor surface only, PHI-scanned & consent-filtered
+  const noteFilter = filterAdvisorNotesForAi({
+    surface,
+    notes: crmNotes,
+    excludedPillars,
+  });
+
   const auditGuardrailsApplied = [
     'PRIVATE_HEALTH_CLAIMS_STRIPPED',
     excludedPillars.length > 0
@@ -84,6 +109,22 @@ export function buildSanitizedAiContext(params: {
       : 'ALL_PILLARS_CONSENTED',
     surface === 'client' ? 'NO_PERSONAL_ADVICE_REFUSAL_ACTIVE' : 'ADVISOR_REVIEW_DRAFT_ONLY',
   ];
+
+  if (surface !== 'advisor' && crmNotes.length > 0) {
+    auditGuardrailsApplied.push('ADVISOR_NOTES_BLOCKED_NON_ADVISOR_SURFACE');
+  } else if (surface === 'advisor' && noteFilter.eligibleNotes.length > 0) {
+    auditGuardrailsApplied.push(`ADVISOR_NOTES_MEMORY_ACTIVE:${noteFilter.eligibleNotes.length}`);
+  }
+  if (noteFilter.excludedCounts.healthPhiBlocked > 0) {
+    auditGuardrailsApplied.push(
+      `ADVISOR_NOTE_HEALTH_PHI_BLOCKED:${noteFilter.excludedCounts.healthPhiBlocked}`
+    );
+  }
+  if (noteFilter.excludedCounts.consentBlocked > 0) {
+    auditGuardrailsApplied.push(
+      `ADVISOR_NOTE_CONSENT_EXCLUDED:${noteFilter.excludedCounts.consentBlocked}`
+    );
+  }
 
   return {
     client: {
@@ -101,6 +142,7 @@ export function buildSanitizedAiContext(params: {
     holdings: allowedHoldings,
     policies: allowedPolicies,
     goals,
+    advisorDiscussionNotes: noteFilter.eligibleNotes,
     healthStatusFlagOnly: {
       hasOpenHealthRequest,
       privacyBoundaryNotice:

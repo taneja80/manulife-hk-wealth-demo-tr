@@ -10,6 +10,7 @@ interface VerbatimTalkingPointsCardProps {
   clientName: string;
   surface: DemoSurface;
   failSafeMode?: boolean;
+  notesRefreshKey?: number;
   onCustomizeAndSend?: (prefill: { coverNote: string; whatsappDraft: string; emailBody: string }) => void;
 }
 
@@ -18,11 +19,13 @@ export function VerbatimTalkingPointsCard({
   clientName,
   surface,
   failSafeMode = false,
+  notesRefreshKey = 0,
   onCustomizeAndSend,
 }: VerbatimTalkingPointsCardProps) {
   const { locale } = useHkLocale();
   const [script, setScript] = useState<VerbatimTalkingPointsPayload | null>(null);
   const [mode, setMode] = useState<string>('');
+  const [memoryNotesUsedCount, setMemoryNotesUsedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeObjectionIdx, setActiveObjectionIdx] = useState(0);
   const [copiedBanner, setCopiedBanner] = useState<string | null>(null);
@@ -40,9 +43,13 @@ export function VerbatimTalkingPointsCard({
       const data = await res.json();
       setScript(data.script || null);
       setMode(data.mode || '');
+      setMemoryNotesUsedCount(
+        typeof data.memoryNotesUsedCount === 'number' ? data.memoryNotesUsedCount : 0,
+      );
       setActiveObjectionIdx(0);
     } catch {
       setScript(null);
+      setMemoryNotesUsedCount(0);
     } finally {
       setLoading(false);
     }
@@ -50,7 +57,7 @@ export function VerbatimTalkingPointsCard({
 
   useEffect(() => {
     loadScript();
-  }, [loadScript]);
+  }, [loadScript, notesRefreshKey]);
 
   // STRICT Defense-in-Depth: Read-aloud sales scripts NEVER appear on Client or Co-Browse screens
   if (surface !== 'advisor') return null;
@@ -59,6 +66,21 @@ export function VerbatimTalkingPointsCard({
     navigator.clipboard?.writeText(text);
     setCopiedBanner(`${label} copied to clipboard.`);
     setTimeout(() => setCopiedBanner(null), 3000);
+  }
+
+  function formatScriptModeLabel(rawMode: string): string {
+    const normalized = rawMode.toLowerCase();
+    if (
+      normalized.includes('fallback') ||
+      normalized.includes('fail_safe') ||
+      normalized.includes('deterministic')
+    ) {
+      return 'Deterministic Script';
+    }
+    if (normalized.includes('vertex') || normalized.includes('live')) {
+      return 'Vertex AI';
+    }
+    return rawMode;
   }
 
   return (
@@ -74,7 +96,12 @@ export function VerbatimTalkingPointsCard({
             </span>
             {mode ? (
               <span className="text-[10px] font-mono px-2 py-0.5 bg-[#F5F7F8] border border-[#E2E6EA] text-[#5B6172]">
-                {mode} · {locale.toUpperCase()}
+                {formatScriptModeLabel(mode)} · {locale.toUpperCase()}
+              </span>
+            ) : null}
+            {memoryNotesUsedCount > 0 ? (
+              <span className="text-[10px] font-semibold px-2 py-0.5 bg-[#E9F7F0] border border-[#BFE8D3] text-[#007A40]">
+                AI Memory Active ({memoryNotesUsedCount} notes)
               </span>
             ) : null}
           </div>
@@ -171,7 +198,9 @@ export function VerbatimTalkingPointsCard({
                   type="button"
                   onClick={() =>
                     onCustomizeAndSend({
-                      coverNote: `${script.openerSpoken.replace(/^["「]|["」]$/g, '')} ${script.valueContrastSpoken}`,
+                      coverNote:
+                        script.personalizedCoverNote ||
+                        `${script.openerSpoken.replace(/^["「]|["」]$/g, '')} ${script.valueContrastSpoken}`,
                       whatsappDraft: script.whatsappDraft,
                       emailBody: script.emailBody,
                     })

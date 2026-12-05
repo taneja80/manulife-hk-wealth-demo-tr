@@ -74,10 +74,10 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const mpfCount = clients.filter((client) => client.holdings.some((holding) => holding.category === 'MPF')).length
   const selected = demo.selected || clients[0]?.id || ''
   const metrics = [
-    { label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: `${clients.length} clients`, note: copy.advisorOverview.kpiBookAumSub, icon: CircleDollarSign },
-    { label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: 'Sum assured', note: copy.advisorOverview.kpiProtectionInForceSub, icon: ShieldCheck },
-    { label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: underwater.length ? 'Need attention' : 'None', note: copy.advisorOverview.kpiUnderwaterClientsSub, icon: TrendingDown, alert: underwater.length > 0 },
-    { label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: `${hot.length} hot inbound`, note: copy.advisorOverview.kpiActiveProposalsSub, icon: FileText },
+    { label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length}`, icon: CircleDollarSign },
+    { label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: copy.advisorOverview.kpiProtectionInForceSub, note: '', icon: ShieldCheck },
+    { label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: copy.advisorOverview.kpiUnderwaterClientsSub, note: '', icon: TrendingDown, alert: underwater.length > 0 },
+    { label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length}`, icon: FileText },
   ]
 
   const priorityRows = useMemo(

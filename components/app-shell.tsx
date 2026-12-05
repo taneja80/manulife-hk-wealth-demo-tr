@@ -246,7 +246,7 @@ export function AppShell({
               {!embedStage && <LanguageAndA11yControls />}
               {!embedStage && <span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span>}
               {showAdvisorCopilot && <button type="button" className="primary-button" onClick={() => setCopilotOpen(true)}><Sparkles size={15}/> {copy.navAdvisor.copilot}</button>}
-              {!embedStage && !clientPortal && (
+              {!clientPortal && (
                 <AdvisorNotificationsPopover
                   clients={demo.clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
                   onSelectAlert={openClientFromAlert}

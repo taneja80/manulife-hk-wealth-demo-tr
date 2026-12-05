@@ -8,7 +8,13 @@ import {
 import { calculateExternalPolicyGap } from '@/lib/quant/externalPolicyGap'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { ExtractedPolicyTerms } from '@/lib/types'
-import { getVertexClient, VERTEX_TIMEOUT_MS } from '@/lib/vertex'
+import {
+  extractVertexResponseText,
+  getVertexClient,
+  resolveVertexModel,
+  VERTEX_FLASH_GENERATION,
+  VERTEX_TIMEOUT_MS,
+} from '@/lib/vertex'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -62,12 +68,18 @@ export async function POST(req: NextRequest) {
 
     const pdfBase64 = Buffer.from(await file.arrayBuffer()).toString('base64')
     const ai = getVertexClient()
+    const model = resolveVertexModel()
     let timer: ReturnType<typeof setTimeout> | undefined
     const response = await Promise.race([
       ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model,
         contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'application/pdf', data: pdfBase64 } }, { text: 'Extract policy schedule terms and page citations.' }] }],
-        config: { systemInstruction: XRAY_PROMPT, responseMimeType: 'application/json', temperature: 0.1 },
+        config: {
+          systemInstruction: XRAY_PROMPT,
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+          ...VERTEX_FLASH_GENERATION,
+        },
       }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('Vertex AI timeout')), VERTEX_TIMEOUT_MS)
@@ -75,7 +87,7 @@ export async function POST(req: NextRequest) {
     ]).finally(() => {
       if (timer) clearTimeout(timer)
     })
-    const extractedTerms = JSON.parse(response.text || '{}') as ExtractedPolicyTerms
+    const extractedTerms = JSON.parse(extractVertexResponseText(response) || '{}') as ExtractedPolicyTerms
     const deterministicGaps = calculateExternalPolicyGap(extractedTerms)
     if (clientId) {
       const supabase = getSupabaseAdmin()

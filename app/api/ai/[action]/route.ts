@@ -19,7 +19,7 @@ import {
 import type { DemoSurface } from '@/lib/demo-surface'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { Battlecard } from '@/lib/types'
-import { generateStructuredJson, LITE_MODEL, PRIMARY_MODEL } from '@/lib/vertex'
+import { generateStructuredJson, resolveVertexModel } from '@/lib/vertex'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
 
     if (action === 'brief') {
       const result = await generateStructuredJson({
-        model: PRIMARY_MODEL,
+        model: resolveVertexModel(),
         systemInstruction: 'You are a senior Hong Kong Wealth & Insurance Advisory Copilot for a Manulife advisor preparing for a face-to-face or telephone meeting. You receive verified JSON of Manulife-observable holdings, MPF, VHIS/CI policies, deterministic health score, and CRM/digital signals. NEVER invent or recalculate numbers—cite only provided figures. Never mention retail banking products. Return strict JSON: { "whatChanged": string[], "topOpportunities": string[], "riskAndLossSensitivity": string, "recommendedOpeningQuestion": string, "complianceFlags": string[] }.',
         userPrompt: facts,
         fallbackData: briefFallback(client),
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
 
     if (action === 'drawdown') {
       const result = await generateStructuredJson({
-        model: PRIMARY_MODEL,
+        model: resolveVertexModel(),
         systemInstruction: 'You are a behavioral finance coach helping a Hong Kong advisor conduct a difficult F2F conversation with an underwater client. Using verified P&L and deterministic 3-Path JSON, return strict JSON: { "empathyOpener": string, "behavioralAnchor": string, "pathComparisonNarrative": string, "deEscalationTips": string[] }. Never blame the client or use clichés like "just stay the course."',
         userPrompt: facts,
         fallbackData: drawdownFallback(client, client.drawdown),
@@ -101,7 +101,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
 
     if (action === 'translate') {
       const result = await generateStructuredJson({
-        model: PRIMARY_MODEL,
+        model: resolveVertexModel(),
         systemInstruction: 'You are an investment specialist coaching a Hong Kong insurance agent strong on protection but less experienced pitching investment products. Translate the provided product and client JSON into strict JSON: { "oneSentenceEngine": string, "realisticDownside": string, "everydayAnalogy": string, "vsTimeDepositComparison": string, "top3Objections": [{ "objection": string, "compliantResponse": string }] }. For vsTimeDepositComparison, compare the product against MPF Conservative Fund (SHK125) and/or accumulated policy dividends — never against retail banking deposit products. Avoid jargon; never imply guaranteed returns on non-guaranteed funds; never mention retail banking products.',
         userPrompt: facts,
         fallbackData: translateFallback(client, client.tax),
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       const transcript = String(body.transcript || preset?.text || '')
       if (!transcript) return NextResponse.json({ error: 'A transcript is required' }, { status: 400 })
       const result = await generateStructuredJson({
-        model: PRIMARY_MODEL,
+        model: resolveVertexModel(),
         systemInstruction: 'You are a Hong Kong financial advisory compliance assistant. From the provided F2F/phone transcript and client JSON, return strict JSON: { "crmSummary": string, "updatedGoalsOrLifeEvents": string[], "suitabilityAuditTrail": { "clientObjective": string, "riskAlignment": string, "alternativesConsidered": string, "advisorAccountabilityNote": string }, "clientFollowUpEmailEn": string, "clientFollowUpSummaryZhHK": string }. State clearly that no execution occurs without explicit client approval.',
         userPrompt: JSON.stringify({ transcript, facts: vertexClientFacts(client, sanitized) }),
         fallbackData: debriefFallback(client, transcript),
@@ -145,7 +145,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       }
       const question = String(body.question || '')
       const result = await generateStructuredJson({
-        model: PRIMARY_MODEL,
+        model: resolveVertexModel(),
         systemInstruction: 'You are a grounded Hong Kong wealth education assistant. Answer only from the verified client JSON and general public rules for VHIS and diversification. Return strict JSON: { "answer": string, "citations": string[], "escalation": string }. Never tell the client to buy.',
         userPrompt: JSON.stringify({ question, facts: vertexClientFacts(client, sanitized) }),
         fallbackData: knowledgeFallback(question, client),
@@ -159,7 +159,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     const card = ((cards || []) as Battlecard[]).find((item) => item.id === body.battlecardId) || ((cards || []) as Battlecard[])[0]
     const guardrail = card?.compliance_guardrail || 'Do not invent competitor pricing or clauses.'
     const result = await generateStructuredJson({
-      model: LITE_MODEL,
+      model: resolveVertexModel(),
       systemInstruction: 'You are an internal Manulife HK sales-enablement coach. Adapt the provided compliance-approved Battlecard JSON to the active client\'s verified figures. NEVER invent competitor pricing or clauses. Obey compliance_guardrail strictly. Return strict JSON: { "openingReframe": string, "clientSpecificProofPoint": string, "twoDiagnosticQuestions": [string, string], "complianceReminder": string }.',
       userPrompt: JSON.stringify({ battlecard: card, facts: vertexClientFacts(client, sanitized) }),
       fallbackData: battlecardCoachFallback(client, guardrail),

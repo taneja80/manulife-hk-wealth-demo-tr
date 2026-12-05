@@ -1,4 +1,10 @@
-import { getVertexClient, PRIMARY_MODEL, VERTEX_TIMEOUT_MS } from '@/lib/vertex'
+import {
+  extractVertexResponseText,
+  getVertexClient,
+  resolveVertexModel,
+  VERTEX_FLASH_GENERATION,
+  VERTEX_TIMEOUT_MS,
+} from '@/lib/vertex'
 
 export interface VertexCallResult {
   text: string
@@ -8,9 +14,8 @@ export interface VertexCallResult {
 }
 
 /**
- * Grounded free-text Vertex caller for Advisor Copilot / Ask Manulife.
- * Reuses the verified @google/genai Vertex client + PRIMARY_MODEL from lib/vertex.ts
- * (honours process.env.VERTEX_AI_MODEL when set).
+ * Grounded free-text Vertex caller for Advisor Copilot / Ask Manulife / talking points.
+ * Always resolves model via resolveVertexModel() (VERTEX_AI_MODEL || gemini-3.8-flash).
  */
 export async function generateGroundedVertexText(params: {
   systemInstruction: string
@@ -19,7 +24,7 @@ export async function generateGroundedVertexText(params: {
   failSafeMode?: boolean
   temperature?: number
 }): Promise<VertexCallResult> {
-  const model = process.env.VERTEX_AI_MODEL || PRIMARY_MODEL
+  const model = resolveVertexModel()
 
   if (params.failSafeMode) {
     return { text: params.fallbackText, mode: 'fail_safe_fallback', modelUsed: 'deterministic_cache' }
@@ -45,14 +50,14 @@ export async function generateGroundedVertexText(params: {
       config: {
         systemInstruction: params.systemInstruction,
         temperature: params.temperature ?? 0.2,
-        maxOutputTokens: 900,
+        ...VERTEX_FLASH_GENERATION,
       },
     })
     const timeoutPromise = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error('Vertex AI timeout')), VERTEX_TIMEOUT_MS)
     })
     const response = await Promise.race([responsePromise, timeoutPromise])
-    const text = (response.text || '').trim()
+    const text = extractVertexResponseText(response)
     if (!text) throw new Error('Empty Vertex AI response')
     return { text, mode: 'live_vertex_ai', modelUsed: model }
   } catch (err) {

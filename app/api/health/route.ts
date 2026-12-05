@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { hasValidDemoSession, localPinBypassEnabled } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
+import { resolveVertexModel } from '@/lib/vertex'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest) {
       process.env.GCP_PROJECT_ID && process.env.GCP_SERVICE_ACCOUNT_B64
     ),
     vertexLocation: process.env.GCP_LOCATION || 'global',
+    vertexModel: resolveVertexModel(),
     pinGateConfigured: Boolean(process.env.DEMO_ACCESS_PIN),
   }
 

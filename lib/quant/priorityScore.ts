@@ -118,7 +118,7 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
     opportunityValueHkd = maturingValue || 1850000;
     opportunityLabel = 'Maturing Payout (28d)';
     primaryTrigger = `Policy Matures in 28d (HK$${(opportunityValueHkd / 1_000_000).toFixed(2)}M Payout)`;
-    secondaryReason = 'High bank-leakage risk — redeploy into safe monthly income model';
+    secondaryReason = 'SHK125 / policy-dividend over-allocation — redeploy into safe monthly income model'
     recommendedFastTrackAction = 'Fast-Track MNL-CI-01 Maturity Reinvestment';
     recommendedModelCode = 'MNL-CI-01';
   } else if (hasPremiumStepUp) {

@@ -49,14 +49,14 @@ export const SEED_BATTLECARDS: Battlecard[] = [
     competitor_archetype: 'High illustrated IRR participating plan with a large non-guaranteed slice',
     last_verified_quarter: '2026 Q4',
     where_they_win: [
-      'A headline illustrated rate that looks stronger than a time deposit on page one.',
+      'A headline illustrated rate that looks stronger than MPF Conservative (SHK125) on page one.',
       'A long premium holiday story for clients who focus on the best-case column.',
     ],
     where_manulife_wins: [
       'A clearer split between guaranteed cash value and non-guaranteed bonuses.',
       'Fulfillment-ratio stress tests the client can see before locking money away.',
     ],
-    compliance_guardrail: 'Do not say a non-guaranteed bonus will be paid. Do not compare an illustrated IRR to a deposit rate as if both were guaranteed.',
+    compliance_guardrail: 'Do not say a non-guaranteed bonus will be paid. Do not compare an illustrated IRR to an MPF Conservative or policy-dividend yield as if both were guaranteed.',
     pivot_questions: [
       'How much of the maturity figure on this illustration is guaranteed?',
       'What does the payout look like if fulfillment is 70 to 80 percent, not 100?',

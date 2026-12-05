@@ -29,7 +29,7 @@ Alex: We will look at that income as an illustration, not a guarantee. After you
     personaName: 'Madam Mei-Ling Ho',
     text: `Alex: Mei-Ling, I am calling because the participating endowment matures in about 38 days. Do you have ten minutes?
 Mei-Ling: Yes. The bank already asked me to roll it into another plan. The illustration has a big number and a small guaranteed number. I do not want another lecture about stocks.
-Alex: We will not start with stocks. You also have about HK$3.4 million in rolling time deposits. The useful comparison is what a deposit pays you for certain, versus what an income portfolio can distribute and what it can lose.
+Alex: We will not start with stocks. You also have about HK$3.4 million over-allocated in MPF Conservative Fund (SHK125). The useful comparison is what that sleeve yields for certain, versus what an income portfolio can distribute and what it can lose.
 Mei-Ling: My daughter said if the bonus is not guaranteed I should ignore the pretty column. Is that right?
 Alex: The non-guaranteed column is not a promise. We will read the guaranteed cash value first, then stress the bonus at a lower fulfillment. I can explain it the way I would explain it to your daughter, in one sentence, without a new contract today.
 Mei-Ling: Good. Call me after you have the one-page comparison. I will not sign anything on the phone.`,
@@ -41,7 +41,7 @@ Mei-Ling: Good. Call me after you have the one-page comparison. I will not sign 
     personaName: 'Chloe Tam',
     text: `Alex: Chloe, I can see the draft you sent from the MPF health check. You were not expecting a sales call, so I will keep this short.
 Chloe: I have three MPF accounts and I do not know which funds overlap. There is also an old VHIS I barely remember buying. I put a draft in the portal because the email said I could.
-Alex: That draft is not an order. It tells me you want the three MPF accounts looked at together, and that a TVC might be relevant before the tax year ends. Your cash is separate from the MPF.
+Alex: That draft is not an order. It tells me you want the three MPF accounts looked at together, and that a TVC might be relevant before the tax year ends. Your SHK125 sleeve is part of the MPF book and can be reviewed under Phase One MPF Full Portability (21 Dec 2026 · eMPF).
 Chloe: Can you just move it for me?
 Alex: No. I need a proper conversation on your risk, the preserved-account rules, and the combined QDAP/TVC cap. If you want, we book a phone review this week. Until you approve a proposal, nothing is transferred and nothing is bought.
 Chloe: Book the call. Leave the draft where it is so I can comment on it.`,
@@ -63,7 +63,7 @@ export function briefFallback(client: EnrichedClient): Brief {
   if (client.full_name === 'Kenneth Wong') {
     return {
       whatChanged: [
-        `Legacy China Equity ILAS is HK$2,150,000, about 28.4% below its cost. The whole non-banking book is ${hkd(health.totalAumHkd)} (${health.unrealizedPnlPct}% vs cost).`,
+        `Legacy China Equity ILAS is HK$2,150,000, about 28.4% below its cost. The whole Manulife-observable book is ${hkd(health.totalAumHkd)} (${health.unrealizedPnlPct}% vs cost).`,
         client.crm_notes[0]?.summary || 'No new CRM note.',
       ],
       topOpportunities: [
@@ -80,7 +80,7 @@ export function briefFallback(client: EnrichedClient): Brief {
   }
   return {
     whatChanged: [
-      `Non-banking book is ${hkd(health.totalAumHkd)} (${health.unrealizedPnlPct}% vs cost).`,
+      `Manulife-observable book is ${hkd(health.totalAumHkd)} (${health.unrealizedPnlPct}% vs cost).`,
       client.crm_notes[0]?.summary || 'No new digital activity logged in the past 14 days.',
     ],
     topOpportunities: [
@@ -120,11 +120,11 @@ export function drawdownFallback(client: EnrichedClient, paths: DrawdownPathsRes
 export function translateFallback(client: EnrichedClient, tax: HkTaxOptimizationResult) {
   return {
     oneSentenceEngine: 'A global multi-asset income portfolio holds a mix of bonds and shares and tries to pay you a distribution from that mix.',
-    realisticDownside: 'The distribution can be cut, and the value can fall. It is not a time deposit and it is not capital guaranteed.',
-    everydayAnalogy: 'A time deposit is a locked jar with a known interest rate. A multi-asset income fund is a basket of IOUs and company shares that can pay you, and the basket itself can get lighter.',
-    vsTimeDepositComparison: `${client.full_name.split(' ')[0]} can compare a known HKD deposit rate with an illustrated income target. Only the deposit rate is contractual. Household QDAP/TVC headroom is ${hkd(tax.remainingQdapTvcCapHkd)} at a ${tax.marginalTaxRatePct}% marginal salaries-tax band, worth about ${hkd(tax.potentialQdapTvcTaxSavingHkd)} of tax if the full headroom is used and qualifies.`,
+    realisticDownside: 'The distribution can be cut, and the value can fall. It is not MPF Conservative Fund (SHK125), not accumulated policy dividends, and it is not capital guaranteed.',
+    everydayAnalogy: 'MPF Conservative Fund (SHK125) is a capital-preservation sleeve with a known fee and limited upside. A multi-asset income fund is a basket of IOUs and company shares that can pay you, and the basket itself can get lighter.',
+    vsTimeDepositComparison: `${client.full_name.split(' ')[0]} can compare an SHK125 / policy-dividend sleeve with an illustrated multi-asset income target. Only guaranteed policy values are contractual. Household QDAP/TVC headroom is ${hkd(tax.remainingQdapTvcCapHkd)} at a ${tax.marginalTaxRatePct}% marginal salaries-tax band, worth about ${hkd(tax.potentialQdapTvcTaxSavingHkd)} of tax if the full headroom is used and qualifies.`,
     top3Objections: [
-      { objection: 'I would rather keep the time deposit. I know what I get.', compliantResponse: 'Then the deposit stays the guaranteed piece. Any income fund is an extra sleeve with a risk of loss, not a replacement promise.' },
+      { objection: 'I would rather keep the MPF Conservative Fund (SHK125). I know what I get.', compliantResponse: 'Then SHK125 stays the capital-preservation piece. Any income fund is an extra sleeve with a risk of loss, not a replacement promise.' },
       { objection: 'The illustrated payout looks higher, so it must be better.', compliantResponse: 'A higher illustration is not a higher guarantee. We read the guaranteed column first.' },
       { objection: 'Can you just move the maturity for me?', compliantResponse: 'No. You approve a written proposal after we record your objective, horizon and the fact that bonuses are not guaranteed.' },
     ],
@@ -139,7 +139,7 @@ export function debriefFallback(client: EnrichedClient, transcript: string) {
     suitabilityAuditTrail: {
       clientObjective: client.goals[0]?.title || client.opportunity,
       riskAlignment: `Recorded risk profile is ${client.risk_profile}. Alignment must be reconfirmed before a recommendation is signed.`,
-      alternativesConsidered: 'Hold, rebalance, income sleeve, phased exit, and keeping cash or deposits were available as discussion paths.',
+      alternativesConsidered: 'Hold, rebalance, income sleeve, phased exit, and keeping MPF Conservative (SHK125) or policy dividend reserves were available as discussion paths.',
       advisorAccountabilityNote: 'Alex Cheung remains responsible for the suitability note. The system did not execute a transaction.',
     },
     clientFollowUpEmailEn: `Dear ${client.full_name},\n\nThank you for your time. We discussed ${client.opportunity.toLowerCase()}. Nothing will be bought, switched or surrendered unless you approve a written proposal.\n\nBest,\nAlex Cheung\nManulife Hong Kong`,

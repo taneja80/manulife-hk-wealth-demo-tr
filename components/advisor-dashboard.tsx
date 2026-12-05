@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, CircleDollarSign, Clock3, FileText, Layers3, ShieldCheck, Sparkles, TrendingDown, Users } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CircleDollarSign, Clock3, FileText, Layers3, ShieldCheck, Sparkles, TrendingDown } from 'lucide-react'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { downloadBookOverviewCsv } from '@/lib/export/bookOverviewCsv'
 import { bookMillions } from '@/lib/format'
@@ -244,20 +244,20 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     )
   }
 
-  return <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
-    <div className="-mx-7 mb-3">{compactHeader}</div>
+  return <main className={`content dashboard-content boardroom-dense overflow-x-hidden !pt-0 !pb-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+    <div className="-mx-7 mb-2">{compactHeader}</div>
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
 
     {handoffs.length > 0 && (
-      <div className="mb-3 space-y-2" aria-label="Client AI warm handoffs">
+      <div className="mb-2 space-y-1.5" aria-label="Client AI warm handoffs">
         {handoffs.map((event) => {
           const client = clients.find((row) => row.id === event.client_id)
           return (
             <Link
               key={event.id}
               href={`/advisor/clients/${event.client_id}`}
-              className="flex flex-wrap items-center justify-between gap-3 border border-[#F5D3A1] bg-[#FFF6EB] px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-3 border border-[#F5D3A1] bg-[#FFF6EB] px-4 py-2"
               onClick={() => queueClientSectionOpen(event.client_id, 'review')}
             >
               <div>
@@ -276,8 +276,35 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       </div>
     )}
 
-    <div className="section-topline !mb-3"><div><h2>{copy.advisorOverview.bookOverviewTitle}</h2><p>Your portfolio at a glance <span>•</span> Figures are calculated from the book{lastRefreshedAt ? <> <span>•</span> {copy.advisorHeader.updatedAt} {lastRefreshedAt}</> : null}</p></div></div>
-    <div className="metric-grid !mb-3 !gap-3">{metrics.map((metric) => <div className={`metric-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}><div className="metric-heading"><span>{metric.label}</span><div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}><metric.icon size={17}/></div></div><div className="metric-value">{metric.value}</div><div className="metric-footer"><span className={metric.alert ? 'alert-text' : 'positive'}>{!metric.alert && <ArrowUpRight size={13}/>} {metric.change}</span><span>{metric.note}</span></div></div>)}</div>
+    <div className="section-topline !mb-1.5 !items-center">
+      <div>
+        <h2 className="!text-[13px]">{copy.advisorOverview.bookOverviewTitle}</h2>
+        {lastRefreshedAt ? (
+          <p className="!mt-0.5 !text-[10px]">
+            {copy.advisorHeader.updatedAt} {lastRefreshedAt}
+          </p>
+        ) : null}
+      </div>
+    </div>
+    <div className="metric-grid boardroom-kpi-grid !mb-2 !gap-2">
+      {metrics.map((metric) => (
+        <div className={`metric-card boardroom-kpi-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}>
+          <div className="metric-heading">
+            <span>{metric.label}</span>
+            <div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}>
+              <metric.icon size={15} />
+            </div>
+          </div>
+          <div className="metric-value boardroom-kpi-value">{metric.value}</div>
+          <div className="metric-footer">
+            <span className={metric.alert ? 'alert-text' : 'positive'}>
+              {!metric.alert && <ArrowUpRight size={12} />} {metric.change}
+            </span>
+            {metric.note ? <span>{metric.note}</span> : null}
+          </div>
+        </div>
+      ))}
+    </div>
 
     <TodayActionQueueDrawer
       open={queueOpen}
@@ -286,20 +313,23 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
     />
 
-    <div className="workspace-grid !gap-3"><div className="primary-column min-w-0">
-      <section className="panel queue-panel" id="prioritization-queue"><div className="panel-title-row !pt-3"><div><div className="title-with-icon"><span className="section-icon"><Users size={17}/></span><h2>{copy.advisorOverview.priorityQueueTitle}</h2></div><p>{copy.advisorOverview.priorityQueueSub}</p></div></div>
-        <div className="tabs queue-tabs overflow-x-auto">
+    <div className="workspace-grid !gap-2"><div className="primary-column min-w-0">
+      <section className="panel queue-panel boardroom-queue-panel" id="prioritization-queue">
+        <div className="tabs queue-tabs boardroom-queue-tabs overflow-x-auto">
           <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
           <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
         </div>
         {tab === 'queue' ? (
-          <PriorityQueueTable
-            clients={priorityRows}
-            selectedClientId={selected}
-            activeFilter={queueFilter}
-            onActiveFilterChange={setQueueFilter}
-            onOpenClient={(clientId, section) => openClient(clientId, section || 'review')}
-          />
+          <div className="px-3 pb-2 pt-1.5">
+            <PriorityQueueTable
+              clients={priorityRows}
+              selectedClientId={selected}
+              activeFilter={queueFilter}
+              onActiveFilterChange={setQueueFilter}
+              onOpenClient={(clientId, section) => openClient(clientId, section || 'review')}
+              dense
+            />
+          </div>
         ) : (
           <div className="autopilot-content">
             <div className="autopilot-intro">

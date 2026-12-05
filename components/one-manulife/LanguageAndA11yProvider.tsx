@@ -77,13 +77,15 @@ export function useHkLocale() {
 export function LanguageAndA11yControls({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale, textScale, setTextScale } = useHkLocale();
 
+  const controlHeight = compact ? 'min-h-[32px]' : 'min-h-[36px]'
+
   return (
     <div
-      className="inline-flex flex-wrap items-center gap-1.5"
+      className="inline-flex flex-nowrap items-center gap-1"
       role="group"
       aria-label="Language and Accessibility Controls"
     >
-      <div className="inline-flex border border-[#D4DAE2] bg-white overflow-hidden">
+      <div className="inline-flex border border-[#D4DAE2] bg-white overflow-hidden shrink-0">
         {(
           [
             { id: 'en', label: 'EN' },
@@ -96,7 +98,7 @@ export function LanguageAndA11yControls({ compact = false }: { compact?: boolean
             type="button"
             onClick={() => setLocale(item.id)}
             aria-pressed={locale === item.id}
-            className={`min-h-[36px] px-2.5 text-[11px] font-bold transition-colors cursor-pointer ${
+            className={`${controlHeight} px-2 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
               locale === item.id
                 ? 'bg-[#282B3E] text-white'
                 : 'bg-white text-[#282B3E] hover:bg-[#F5F7F8]'

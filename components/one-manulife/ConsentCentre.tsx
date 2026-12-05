@@ -11,6 +11,7 @@ import {
   formatAsOf,
   broadcastOneManulifeSync,
 } from '@/lib/types/one-manulife';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface ConsentCentreProps {
   clientId: string;
@@ -74,6 +75,11 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
           : `${PILLAR_LABELS[pillar].title} sharing withdrawn. Advisor view and AI context updated immediately — your standalone access is unaffected.`
       );
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar });
+      void logDemoEvent(
+        nextShared ? 'consent_granted' : 'consent_withdrawn',
+        { pillar },
+        clientId,
+      );
       await loadConsents();
       await onConsentMutated?.();
     } catch {

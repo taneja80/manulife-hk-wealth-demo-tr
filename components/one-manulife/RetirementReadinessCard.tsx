@@ -10,6 +10,7 @@ import {
   WhyAmISeeingThisDrawer,
   emitCaseSync,
 } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface RetirementReadinessCardProps {
   clientId: string;
@@ -85,6 +86,7 @@ export function RetirementReadinessCard({
         'Logged on shared case timeline as "Continue with provider (eMPF)". No synthetic completion status assumed.'
       );
       emitCaseSync(clientId, 'empf_handoff');
+      void logDemoEvent('empf_handoff_logged', { surface, actionLabel }, clientId);
       await onTimelineMutated?.();
     } finally {
       setLoggingEmpf(false);

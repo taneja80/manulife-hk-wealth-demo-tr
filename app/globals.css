@@ -7,3 +7,30 @@
 @media print{body:has(.paper-preview) *{visibility:hidden!important}body:has(.paper-preview) .paper-preview,body:has(.paper-preview) .paper-preview *{visibility:visible!important}body:has(.paper-preview) .paper-preview{position:absolute;inset:0;width:100%;min-height:0;margin:0;border:0;box-shadow:none}.paper-preview img{print-color-adjust:exact}}
 @media(max-width:1250px){.demo-label{display:none}.demo-bar{gap:8px;padding:0 12px}.demo-controls{gap:7px}.workspace-grid{grid-template-columns:minmax(0,1fr) 240px}.content{padding-left:24px;padding-right:24px}.metric-value{font-size:20px}.sidebar{width:185px}.client-workspace-grid{grid-template-columns:235px minmax(0,1fr)}}@media(max-width:1000px){.demo-bar{flex-wrap:wrap;padding:8px 14px}.surface-switcher{height:30px}.demo-controls{margin-left:0}.sidebar{width:60px}.brand{padding:20px 18px}.brand>span:last-child,.rail-label,.rail-nav a:not(.active){font-size:0}.brand-sub,.rail-bottom{display:none}.rail-nav a{font-size:0;justify-content:center;padding:13px}.workspace-grid{grid-template-columns:1fr}.insights-column{display:grid;grid-template-columns:1fr 1fr}.client-workspace-grid{grid-template-columns:1fr}.balance-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.balance-panel .full-width{max-width:300px}.metric-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:650px){.demo-controls{width:100%;overflow-x:auto}.surface-switcher{overflow-x:auto;max-width:100%}.surface-switcher a{padding:0 8px;font-size:10px}.sidebar{display:none}.app-header{height:50px;padding:0 16px}.header-date,.header-right .icon-button{display:none}.content{padding:24px 16px}.page-heading{align-items:flex-start;flex-direction:column;margin-bottom:24px}.page-heading h1{font-size:25px}.metric-grid,.pillar-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric-card,.pillar-card{padding:12px}.metric-value{font-size:18px}.metric-footer{flex-wrap:wrap}.table-toolbar{align-items:flex-start;flex-direction:column}.table-actions{width:100%}.search-box{flex:1}.search-box input{width:100%}.insights-column,.portal-grid,.cobrowse-grid{grid-template-columns:1fr}.page-footnote span{display:none}.work-panel{padding:17px}.work-panel-heading{flex-wrap:wrap}.brief-grid,.paths-grid{grid-template-columns:1fr;gap:10px}.brief-grid>div{border-right:0;border-bottom:1px solid #edf0f1;padding-bottom:10px}.proposal-grid,.campaign-grid{grid-template-columns:1fr}.health-layout{grid-template-columns:1fr}.balance-list{grid-template-columns:1fr}.cobrowse-content{padding:30px 16px}.cobrowse-top{padding:0 15px}.cobrowse-top>span{font-size:0}.cobrowse-top>span svg{width:20px;height:20px}.bot-launcher{bottom:12px;right:12px}.portal-proposal{align-items:flex-start;flex-direction:column}.chart-wrap{height:230px}}
 button.mode-pill{border:0;color:#d5d9df;font:inherit;cursor:pointer}button.mode-pill.live span{background:#00a758}
+
+/* PR5 embed / responsive helpers */
+.app-frame.embed-mobile .body-layout,
+.app-frame.embed-stage .body-layout{min-height:100vh}
+.app-frame.embed-mobile .sidebar,
+.app-frame.embed-stage .sidebar{display:none}
+.embed-stage-header{height:44px!important;padding:0 16px!important}
+.embed-stage-header .breadcrumb{font-size:10px}
+.embed-compact-heading{margin-bottom:14px!important}
+.embed-compact-heading h1{font-size:20px!important;margin:6px 0 4px!important}
+.embed-stage-workspace{padding-top:12px!important;padding-bottom:12px!important}
+.single-column-mobile .portal-grid,
+.single-column-mobile .pillar-grid,
+.single-column-mobile .metric-grid{grid-template-columns:1fr!important}
+.embed-mobile-body .content{padding:16px 14px 88px!important;max-width:100%}
+@media(max-width:1279px){
+  .workspace-grid{grid-template-columns:1fr}
+  .table-scroll,.proposal-grid{overflow-x:auto;max-width:100%}
+}
+
+/* PR5 tablet demo-bar overflow fix */
+@media(max-width:1279px){
+  .demo-bar{flex-wrap:wrap;row-gap:8px;max-width:100%;overflow-x:hidden}
+  .demo-controls{flex-wrap:wrap;max-width:100%;margin-left:0;gap:8px}
+  .surface-switcher{max-width:100%;overflow-x:auto}
+  .persona-select select{max-width:96px}
+}

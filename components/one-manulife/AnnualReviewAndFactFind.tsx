@@ -10,6 +10,7 @@ import {
   emitCaseSync,
   isRiskProfileExpired,
 } from './EpistemicPrimitives';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface AnnualReviewAndFactFindProps {
   clientId: string;
@@ -71,6 +72,8 @@ export function AnnualReviewAndFactFind({
       if (!res.ok) throw new Error('Case update failed');
       setBanner(successText);
       emitCaseSync(clientId, key);
+      if (key === 'confirm_facts') void logDemoEvent('facts_confirmed', { surface }, clientId);
+      if (key === 'renew_risk') void logDemoEvent('risk_profile_renewed', { surface, riskProfile: selectedRisk }, clientId);
       await onMutated?.();
     } catch {
       setBanner('Unable to update case state right now.');

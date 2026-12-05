@@ -1,9 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { ArrowLeft, BadgeCheck, HeartPulse, Landmark, ShieldCheck, TrendingUp } from 'lucide-react'
-import { refreshClients, selectPersona, useDemoState, useOneManulifeSync } from '@/lib/demo-state'
+import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
 import { hkd, hkdMillions } from '@/lib/format'
 import type { EnrichedClient } from '@/lib/types'
 import { FinancialChart } from './financial-chart'
@@ -14,12 +14,27 @@ import { LanguageAndA11yControls } from '@/components/one-manulife/LanguageAndA1
 import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
+import {
+  useOneManulifeSync,
+  type OneManulifeSyncMessage,
+} from '@/components/one-manulife/useOneManulifeSync'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 
 export function CoBrowse({ id }: { id: string }) {
   const demo = useDemoState()
   const person = demo.clients.find((client) => client.id === id || client.slug === id)
-  useOneManulifeSync('co_browse')
+  const onSync = useCallback((msg: OneManulifeSyncMessage) => {
+    if (
+      msg.type === 'CONSENT_UPDATED' ||
+      msg.type === 'HEALTH_CLAIM_UPDATED' ||
+      msg.type === 'CLIENT_REFRESH' ||
+      msg.type === 'STAGE_RESET_DEMO'
+    ) {
+      if (msg.type === 'STAGE_RESET_DEMO') resetLocalDemo()
+      void refreshClients('co_browse')
+    }
+  }, [])
+  useOneManulifeSync(onSync)
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   if (!demo.loaded) return <main className="cobrowse"><p className="empty-state">Loading the presentation…</p></main>
   if (!person) return <main className="cobrowse"><p className="empty-state">{demo.error || 'This client is not on the book.'}</p></main>

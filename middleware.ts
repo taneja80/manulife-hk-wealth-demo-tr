@@ -14,6 +14,7 @@ export function middleware(req: NextRequest) {
   }
 
   const { pathname } = req.nextUrl;
+  // /demo-stage, /advisor, /client and APIs (except auth/health) all require DEMO_ACCESS_PIN
   if (
     pathname.startsWith('/login') ||
     pathname.startsWith('/api/auth') ||

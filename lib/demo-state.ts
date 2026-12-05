@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import type { DemoSurface } from '@/lib/demo-surface'
 import type { EnrichedClient } from '@/lib/types'
 
@@ -91,16 +91,4 @@ export async function refreshClients(surface?: DemoSurface) {
 
 export function resetLocalDemo() {
   update({ ...state, approved: {}, selected: '' })
-}
-
-/** Re-fetch /api/clients whenever another tab posts to BroadcastChannel('one-manulife-sync'). */
-export function useOneManulifeSync(surface?: DemoSurface) {
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return
-    const channel = new BroadcastChannel('one-manulife-sync')
-    channel.onmessage = () => {
-      void refreshClients(surface || state.surface)
-    }
-    return () => channel.close()
-  }, [surface])
 }

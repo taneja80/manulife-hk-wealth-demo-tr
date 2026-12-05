@@ -1,10 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, HeartPulse, Landmark, Mail, Presentation, ShieldCheck, Sparkles, TrendingUp, Upload, X } from 'lucide-react'
 import { modeLabel, postAi } from '@/lib/api-client'
-import { refreshClients, selectPersona, useDemoState, useOneManulifeSync } from '@/lib/demo-state'
+import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
+import {
+  useOneManulifeSync,
+  type OneManulifeSyncMessage,
+} from '@/components/one-manulife/useOneManulifeSync'
 import { hkd, hkdMillions } from '@/lib/format'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
@@ -61,7 +65,17 @@ type DrawdownCopy = { empathyOpener: string; behavioralAnchor: string; pathCompa
 type Translation = { oneSentenceEngine: string; realisticDownside: string; everydayAnalogy: string; vsTimeDepositComparison: string; top3Objections: Array<{ objection: string; compliantResponse: string }> }
 type Debrief = { crmSummary: string; updatedGoalsOrLifeEvents: string[]; suitabilityAuditTrail: { clientObjective: string; riskAlignment: string; alternativesConsidered: string; advisorAccountabilityNote: string }; clientFollowUpEmailEn: string; clientFollowUpSummaryZhHK: string }
 
-export function ClientWorkspace({ id }: { id: string }) {
+export function ClientWorkspace({
+  id,
+  embedStage = false,
+  forcedReviewTab,
+  onReviewTabChange,
+}: {
+  id: string
+  embedStage?: boolean
+  forcedReviewTab?: ReviewTab
+  onReviewTabChange?: (tab: ReviewTab) => void
+}) {
   const demo = useDemoState()
   const person = findClient(demo.clients, id)
   const [tab, setTab] = useState(tabs[0])
@@ -78,9 +92,25 @@ export function ClientWorkspace({ id }: { id: string }) {
   const [transcriptId, setTranscriptId] = useState('')
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [reviewTab, setReviewTab] = useState<ReviewTab>('Health Check & Annual Review')
+  const [reviewTab, setReviewTab] = useState<ReviewTab>(forcedReviewTab || 'Health Check & Annual Review')
 
-  useOneManulifeSync('advisor')
+  useEffect(() => {
+    if (forcedReviewTab) setReviewTab(forcedReviewTab)
+  }, [forcedReviewTab])
+
+  const onSync = useCallback((msg: OneManulifeSyncMessage) => {
+    if (
+      msg.type === 'CONSENT_UPDATED' ||
+      msg.type === 'HEALTH_CLAIM_UPDATED' ||
+      msg.type === 'CLIENT_REFRESH' ||
+      msg.type === 'STAGE_RESET_DEMO'
+    ) {
+      if (msg.type === 'STAGE_RESET_DEMO') resetLocalDemo()
+      void refreshClients('advisor')
+    }
+  }, [])
+
+  useOneManulifeSync(onSync)
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   useEffect(() => {
     if (person?.health.isUnderwaterAlert && !openedDrawdown) {
@@ -156,8 +186,14 @@ export function ClientWorkspace({ id }: { id: string }) {
   const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
   const refreshAdvisor = () => { void refreshClients('advisor') }
 
-  return <main className="content workspace-content"><Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>
-    <div className="page-heading client-heading"><div><div className="eyebrow"><span/> CLIENT WORKSPACE <span className="eyebrow-divider">/</span> 360° VIEW</div><div className="profile-heading"><span className={`avatar profile-avatar ${person.color}`}>{person.initials}</span><div><h1>{person.full_name}</h1><p>{person.cohort_label} <span>•</span> Age {person.age_label} <span>•</span> Hong Kong</p></div><span className={`intent-badge ${person.lapse_risk_flag ? '' : 'high'}`}>{person.lapse_risk_flag ? 'Grace period' : 'Active client'}</span></div></div><Link className="outline-button" href={`/advisor/clients/${person.id}/co-browse`}><Presentation size={15}/> Start co-browse <ArrowUpRight size={14}/></Link></div>
+  function selectReviewTab(next: ReviewTab) {
+    setReviewTab(next)
+    onReviewTabChange?.(next)
+  }
+
+  return <main className={`content workspace-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
+    {!embedStage && <Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>}
+    <div className={`page-heading client-heading${embedStage ? ' embed-compact-heading' : ''}`}><div><div className="eyebrow"><span/> CLIENT WORKSPACE <span className="eyebrow-divider">/</span> 360° VIEW</div><div className="profile-heading"><span className={`avatar profile-avatar ${person.color}`}>{person.initials}</span><div><h1 className={embedStage ? 'text-xl' : undefined}>{person.full_name}</h1><p>{person.cohort_label} <span>•</span> Age {person.age_label} <span>•</span> Hong Kong</p></div><span className={`intent-badge ${person.lapse_risk_flag ? '' : 'high'}`}>{person.lapse_risk_flag ? 'Grace period' : 'Active client'}</span></div></div>{!embedStage && <Link className="outline-button" href={`/advisor/clients/${person.id}/co-browse`}><Presentation size={15}/> Start co-browse <ArrowUpRight size={14}/></Link>}</div>
     {holistic ? (
       <div className="space-y-4 mb-6">
         <SharedCaseBanner
@@ -186,13 +222,13 @@ export function ClientWorkspace({ id }: { id: string }) {
               <p>Shared case spine under the federated pillar cards. Private health claims stay in the client vault only.</p>
             </div>
           </div>
-          <div className="tabs workspace-tabs mb-4">
+          <div className="tabs workspace-tabs mb-4 overflow-x-auto">
             {reviewTabs.map((item) => (
               <button
                 key={item}
                 type="button"
                 className={reviewTab === item ? 'active' : ''}
-                onClick={() => setReviewTab(item)}
+                onClick={() => selectReviewTab(item)}
               >
                 {item}
               </button>
@@ -211,8 +247,8 @@ export function ClientWorkspace({ id }: { id: string }) {
                 surface="advisor"
                 onMutated={refreshAdvisor}
                 onJumpToPillar={(pillar) => {
-                  if (pillar === 'ilp' || pillar === 'investment') setReviewTab('Portfolio Builder')
-                  if (pillar === 'protection') setReviewTab('Health Check & Annual Review')
+                  if (pillar === 'ilp' || pillar === 'investment') selectReviewTab('Portfolio Builder')
+                  if (pillar === 'protection') selectReviewTab('Health Check & Annual Review')
                 }}
               />
               {protection360 ? <Protection360Wheel report={protection360} /> : null}

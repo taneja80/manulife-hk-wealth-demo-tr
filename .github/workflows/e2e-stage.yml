@@ -1,0 +1,50 @@
+name: Playwright E2E (4-Beat Executive Stage)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: 'Target deployment URL (defaults to Production)'
+        required: false
+        default: 'https://manulife-hk-wealth-demo.vercel.app'
+
+jobs:
+  e2e:
+    name: Run 4-Beat /demo-stage E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Execute Playwright 4-Beat Executive Stage Suite
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ inputs.target_url || 'https://manulife-hk-wealth-demo.vercel.app' }}
+          DEMO_ACCESS_PIN: ${{ secrets.DEMO_ACCESS_PIN }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: pnpm test:e2e
+
+      - name: Upload Playwright report & failure traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-stage-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

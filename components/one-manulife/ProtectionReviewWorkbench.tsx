@@ -133,7 +133,7 @@ export function ProtectionReviewWorkbench({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#06C7BA]">
-                ADVISORY TOOL · MODULE A8 PROTECTION 360° REVIEW &amp; NEEDS CALCULATOR
+                ADVISORY TOOL · PROTECTION 360° REVIEW &amp; NEEDS CALCULATOR
               </span>
               <EpistemicBadge kind="ILLUSTRATION" />
             </div>
@@ -305,7 +305,7 @@ export function ProtectionReviewWorkbench({
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">
-                      Interactive Protection Needs &amp; HK VHIS Tax Calculator (A8)
+                      Interactive Protection Needs &amp; HK VHIS Tax Calculator
                     </h3>
                     <EpistemicBadge kind="ILLUSTRATION" />
                   </div>

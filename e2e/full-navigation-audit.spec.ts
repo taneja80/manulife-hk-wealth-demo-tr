@@ -69,7 +69,7 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
 
     // 6) Client workspace has ZERO duplicate legacy 360 balance sheet
     await page.locator('aside.sidebar').getByRole('link', { name: /^Clients$/i }).click();
-    await expect(page.getByText(/TOTAL MANAGED WEALTH & RETIREMENT/i).first()).toBeVisible({
+    await expect(page.getByRole('button', { name: /Managed Wealth \(AUM\)/i })).toBeVisible({
       timeout: 15_000,
     });
     expect(await page.getByText(/360° Manulife Wealth Balance Sheet/i).count()).toBe(0);
@@ -88,13 +88,14 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
     expect(await page.getByText(/Your financial resilience/i).count()).toBe(0);
     expect(await page.getByRole('button', { name: /Ask a question/i }).count()).toBe(0);
 
-    // Click ILP pillar button on Home -> must switch cleanly to Plan (not no-op!)
-    await page.getByRole('button', { name: /Explore Investment-Linked Details/i }).click();
+    // Home wealth breakdown (open by default) -> ILP explore lands on Plan Retirement & Models
+    await page.getByRole('button', { name: /Policy-wrapped/i }).click();
     await expect(page.getByText(/Portfolio Builder/i).first()).toBeVisible({ timeout: 10_000 });
 
-    // Switch to Activity -> Documents Vault (C14) must be visible
+    // Switch to Activity -> Documents & Tax toggle reveals Documents Vault
     await page.getByRole('button', { name: /^Activity$/i }).first().click();
-    await expect(page.getByText(/Documents Vault \(C14\)/i)).toBeVisible({ timeout: 10_000 });
+    await page.getByRole('tab', { name: /Documents\s*&\s*Tax/i }).click();
+    await expect(page.getByText(/Documents Vault/i)).toBeVisible({ timeout: 10_000 });
   });
 
   test('3. F2F Co-Browse removes duplicate legacy balance sheet and keeps competitor masking intact', async ({

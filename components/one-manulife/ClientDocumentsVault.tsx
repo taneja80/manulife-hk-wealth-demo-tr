@@ -93,7 +93,7 @@ export function ClientDocumentsVault({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">Documents Vault (C14)</h3>
+            <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">Documents Vault</h3>
             <EpistemicBadge kind="FACT" />
           </div>
           <p className="text-xs text-[#5B6172] mt-0.5">

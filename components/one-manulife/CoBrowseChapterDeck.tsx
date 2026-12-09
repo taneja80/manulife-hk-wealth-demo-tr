@@ -82,7 +82,7 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
 
       {/* 4-Chapter Guided Presentation Stepper */}
       <nav
-        aria-label="Co-Browse Presentation Chapters"
+        aria-label="Presentation Mode Chapters"
         className="bg-white border border-[#E2E6EA] p-2 grid grid-cols-2 lg:grid-cols-4 gap-2"
       >
         {COBROWSE_CHAPTERS.map((ch, idx) => {

@@ -51,7 +51,7 @@ export function SupportCentreModal({ open, onClose }: SupportCentreModalProps) {
               <div className="font-bold text-[#282B3E]">HK PDPO &amp; Principle 9 (Health Privacy)</div>
               <p className="text-[#5B6172]">
                 Medical claims, diagnoses, and receipts live exclusively in the client&apos;s Private Health Vault and
-                are physically stripped from Advisor 360, Co-Browse, and Vertex AI prompts.
+                are physically stripped from Advisor 360, Presentation Mode, and Vertex AI prompts.
               </p>
             </div>
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3.5 space-y-1">

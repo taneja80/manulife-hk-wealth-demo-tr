@@ -281,7 +281,7 @@ export function AdvisorNotesMemoryPanel({
           </h3>
           <p className="text-xs text-[#5B6172] mt-0.5">
             Type one messy sentence after a call — tags are auto-detected, Medical/Health PHI is auto-blocked, and
-            private notes never appear on Client Portal or Co-Browse.
+            private notes never appear on Client Portal or Presentation Mode.
           </p>
         </div>
       </div>

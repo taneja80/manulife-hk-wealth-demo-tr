@@ -48,6 +48,12 @@ test.describe('PR 14: Plain-Language Copy & Visual Polish Verification', () => {
     const text = await page.locator('body').innerText();
     expect(text).toContain('Presentation Mode');
     expect(text).not.toContain('Alex Chan');
+    expect(text).toContain(
+      'One workspace for case review, diagnostics, proposal tracking, and external policy compare.'
+    );
+    expect(text).not.toContain('Action-first cockpit');
+    expect(text).not.toContain('case spine');
+    expect(text).not.toContain('proposal rails');
 
     // Open Proposals & Tracking -> Submission & Tracking -> verify horizontal visual stepper
     await page.getByRole('button', { name: /Proposals & Rails|Proposals & Tracking/i }).click();

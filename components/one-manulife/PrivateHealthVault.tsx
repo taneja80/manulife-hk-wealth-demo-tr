@@ -68,7 +68,7 @@ export function PrivateHealthVault({
         <div className="font-bold text-[#282B3E]">Private Health Area Restricted</div>
         <p className="mt-1 text-xs">
           Medical eCard details, diagnoses, receipts, and health claims are strictly private to the client and
-          are never rendered in Advisor Workbench or Co-Browse sessions.
+          are never rendered in Advisor Workbench or Presentation Mode sessions.
         </p>
       </div>
     );

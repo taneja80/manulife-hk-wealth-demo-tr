@@ -100,7 +100,7 @@ test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 
     await unlockIfNeeded(page, '/advisor/clients/kelvin-wong/co-browse');
     await page.waitForLoadState('networkidle');
 
-    const nav = page.getByLabel('Co-Browse Presentation Chapters');
+    const nav = page.getByLabel(/Presentation Mode Chapters|Co-Browse Presentation Chapters/i);
     await expect(nav).toBeVisible();
 
     await nav.getByRole('button', { name: /Chapter 2/i }).click();

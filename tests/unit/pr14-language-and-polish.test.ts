@@ -58,6 +58,20 @@ describe('PR 14: Plain-Language Formatters & Human Display Copy', () => {
       'HK PDPO Privacy Rules · Privacy Boundary'
     );
   });
+
+  it('strips residual cockpit/spine/rails engineering phrasing from display copy', () => {
+    expect(
+      humanizeDisplayCopy(
+        'Action-first cockpit: shared case spine, diagnostics, proposal rails, and external policy compare.'
+      )
+    ).toBe('shared case, diagnostics, proposal tracking, and external policy compare.');
+    expect(humanizeDisplayCopy('Open Client-Safe Co-Browse')).toBe(
+      'Open Client-Safe Presentation Mode'
+    );
+    expect(humanizeDisplayCopy('HK IA GL27 Guardrails Active')).toBe(
+      'HK IA GL27 Suitability Rules Active'
+    );
+  });
 });
 
 describe('PR 14: Trilingual Dictionary Cleanliness (Zero Jargon, Zero Alex Chan, Zero Banking)', () => {

@@ -382,8 +382,10 @@ export function ClientWorkspace({
           <div className="work-panel-heading">
             <div>
               <div className="eyebrow"><span/> ADVISOR REVIEW CANVAS</div>
-              <h2>Overview, diagnostics, proposals &amp; policy X-Ray</h2>
-              <p>Action-first cockpit: shared case spine, diagnostics, proposal rails, and external policy compare.</p>
+              <h2>Overview, diagnostics, proposals &amp; Policy X-Ray</h2>
+              <p>
+                One workspace for case review, diagnostics, proposal tracking, and external policy compare.
+              </p>
             </div>
           </div>
           <div className="tabs workspace-tabs mb-4 overflow-x-auto">

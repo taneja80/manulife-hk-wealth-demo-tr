@@ -119,12 +119,12 @@ export function PolicyXRayWorkbench({
               <EpistemicBadge kind="FACT" />
             </div>
             <h2 className="text-lg sm:text-xl font-bold mt-1">
-              Policy X-Ray Workbench (HK IA GL27 Guardrails Active)
+              Policy X-Ray Workbench (HK IA GL27 Suitability Rules Active)
             </h2>
             <p className="text-xs text-[#D7DCE6] mt-1 max-w-3xl">
               Upload or simulate external competitor schedules across your 20-client book, surface sub-limit &amp;
               multi-stage coverage gaps, and close cleanly via GL27-safe additive layering. Competitor names and
-              battlecards are automatically masked on Co-Browse &amp; Client Portal.
+              battlecards are automatically masked on Presentation Mode &amp; Client Portal.
             </p>
           </div>
 
@@ -134,7 +134,7 @@ export function PolicyXRayWorkbench({
               onClick={() => onLaunchCoBrowse(activeClient.id)}
               className="min-h-[40px] px-3.5 py-2 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold shrink-0 cursor-pointer"
             >
-              Open Client-Safe Co-Browse ↗
+              Open Client-Safe Presentation Mode ↗
             </button>
           ) : null}
         </div>

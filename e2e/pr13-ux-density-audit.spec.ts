@@ -4,13 +4,25 @@ const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
 
 async function unlockIfNeeded(page: Page, targetPath: string) {
   await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (page.url().includes('/login')) {
-    const pinInput = page.locator('input#pin, input[type="password"]').first();
-    await pinInput.waitFor({ state: 'visible' });
-    await pinInput.fill(DEMO_PIN);
-    await page.getByRole('button', { name: /Enter Executive Demo/i }).click();
-    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-  }
+  if (!page.url().includes('/login')) return;
+
+  const pinInput = page.locator('input#pin');
+  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
+  await pinInput.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input#pin') as HTMLInputElement | null;
+    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
+  });
+  await pinInput.fill('');
+  await pinInput.type(DEMO_PIN, { delay: 20 });
+  await expect(pinInput).toHaveValue(DEMO_PIN);
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
+      timeout: 20_000,
+    }),
+    submit.click(),
+  ]);
+  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
 }
 
 test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 60+ Mobile Readiness', () => {
@@ -48,7 +60,9 @@ test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 
 
     const dock = page.getByRole('dialog', { name: /Advisor Call Pitch and Discussion Notes Dock/i });
     await expect(dock).toBeVisible();
-    await expect(dock.getByText(/Natural Spoken Conversation Guide/i)).toBeVisible({ timeout: 15_000 });
+    await expect(
+      dock.getByText(/Natural Spoken Conversation Guide|Guided Conversation Pitch/i),
+    ).toBeVisible({ timeout: 15_000 });
 
     // Switch to Discussion Notes -> verify 1-box default with collapsed Auto-tag & options
     await dock.getByRole('button', { name: /Discussion Notes & AI Memory/i }).click();

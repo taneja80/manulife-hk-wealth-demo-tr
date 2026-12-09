@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, ChevronDown, CircleHelp, Clock3, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, ScanSearch, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { Activity, BarChart3, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, ScanSearch, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
@@ -177,7 +177,7 @@ export function AppShell({
         <div className="demo-label"><span className="demo-dot" /> EXECUTIVE DEMO</div>
         <div className="surface-switcher" aria-label="Surface navigation">
           <Link className={!coBrowse && !clientPortal ? 'selected' : ''} href="/advisor">Advisor Workbench</Link>
-          <Link className={coBrowse ? 'selected' : ''} href={`/advisor/clients/${navId}/co-browse`}>F2F Co-Browse</Link>
+          <Link className={coBrowse ? 'selected' : ''} href={`/advisor/clients/${navId}/co-browse`}>Presentation Mode</Link>
           <Link className={clientPortal ? 'selected' : ''} href={`/client?clientId=${navId}`}>Client 360° Portal</Link>
           <Link href="/demo-stage" className="inline-flex items-center gap-1">
             <MonitorPlay size={12} /> Split-Screen Stage
@@ -197,9 +197,6 @@ export function AppShell({
               })}
             </select><ChevronDown size={13} /></label>
           <button onClick={() => { setNotice(''); setModal(true) }} className="demo-add"><Plus size={14} /> New Client</button>
-          <button type="button" className={`mode-pill${demo.fallbackMode ? '' : ' live'}`} aria-pressed={demo.fallbackMode} onClick={() => setFallbackMode(!demo.fallbackMode)}>
-            <span /> {demo.fallbackMode ? 'Fail-Safe Mode' : 'Live Vertex AI'}
-          </button>
           {!clientPortal && (
             <button type="button" className="demo-add" onClick={() => setImpactOpen(true)}>
               Scene 12: Impact
@@ -272,7 +269,6 @@ export function AppShell({
             <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : 'Client workspace'}</strong></div>
             <div className="header-right">
               {!embedStage && <LanguageAndA11yControls />}
-              {!embedStage && <span className="header-date"><Clock3 size={14}/> Illustrative demo snapshot</span>}
               {showAdvisorCopilot && <button type="button" className="primary-button" onClick={() => setCopilotOpen(true)}><Sparkles size={15}/> {copy.navAdvisor.copilot}</button>}
               {!clientPortal && (
                 <AdvisorNotificationsPopover

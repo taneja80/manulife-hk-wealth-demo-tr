@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { EpistemicBadge } from './EpistemicPrimitives';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { formatPlanStageLabel, humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 interface ClientDocumentsVaultProps {
   clientName: string;
@@ -40,9 +41,10 @@ export function ClientDocumentsVault({
     }> = [];
 
     for (const pr of proposals) {
+      const stage = formatPlanStageLabel(pr.plan_version || 1, pr.rail_status);
       items.push({
         id: `prop-${pr.id}`,
-        title: `Plan v${pr.plan_version || 1} — ${pr.title}`,
+        title: `${stage.label} · ${stage.auditTag} — ${humanizeDisplayCopy(pr.title)}`,
         category: 'Proposal Pack',
         source: 'One Manulife Suitability Pack',
         pdfUrl: `/api/proposals/${pr.id}/pdf`,
@@ -87,13 +89,13 @@ export function ClientDocumentsVault({
 
   return (
     <section
-      aria-label="Client Documents Vault"
+      aria-label="Documents & Tax Receipts"
       className="bg-white border border-[#E2E6EA] p-4 sm:p-5 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">Documents Vault</h3>
+            <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">Documents &amp; Tax Receipts</h3>
             <EpistemicBadge kind="FACT" />
           </div>
           <p className="text-xs text-[#5B6172] mt-0.5">

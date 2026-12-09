@@ -54,12 +54,22 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
     await expect(page.getByText(/Book-Wide Protection Review/i)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/Interactive Protection Needs/i)).toBeVisible();
 
-    // 3) Cases left-sidebar hub (Supervisor A15 + Ops)
-    await page.locator('aside.sidebar').getByRole('link', { name: /^Cases$/i }).click();
-    await expect(page.getByText(/Supervisor Approval Queue/i)).toBeVisible({ timeout: 10_000 });
+    // 3) Cases left-sidebar hub (Supervisor Suitability + Ops)
+    await page
+      .locator('aside.sidebar')
+      .getByRole('link', { name: /^Cases$|Submissions & Cases/i })
+      .click();
+    await expect(
+      page.getByText(/Supervisor Approval Queue|Supervisor Suitability Queue/i).first(),
+    ).toBeVisible({
+      timeout: 10_000,
+    });
 
     // 4) Knowledge left-sidebar catalog
-    await page.locator('aside.sidebar').getByRole('link', { name: /^Knowledge$/i }).click();
+    await page
+      .locator('aside.sidebar')
+      .getByRole('link', { name: /^Knowledge$|Fund & Rule Shelf/i })
+      .click();
     await expect(page.getByText(/Manulife MPF|HK Fund/i).first()).toBeVisible({ timeout: 10_000 });
 
     // 5) Support Centre button in sidebar footer
@@ -89,13 +99,19 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
     expect(await page.getByRole('button', { name: /Ask a question/i }).count()).toBe(0);
 
     // Home wealth breakdown (open by default) -> ILP explore lands on Plan Retirement & Models
-    await page.getByRole('button', { name: /Policy-wrapped/i }).click();
-    await expect(page.getByText(/Portfolio Builder/i).first()).toBeVisible({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: /Policy-wrapped|Investment-Linked \(ILP\)|Policy-linked/i })
+      .click();
+    await expect(
+      page.getByText(/Portfolio Builder|Portfolio Proposal|No Change/i).first(),
+    ).toBeVisible({ timeout: 10_000 });
 
     // Switch to Activity -> Documents & Tax toggle reveals Documents Vault
     await page.getByRole('button', { name: /^Activity$/i }).first().click();
     await page.getByRole('tab', { name: /Documents\s*&\s*Tax/i }).click();
-    await expect(page.getByText(/Documents Vault/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Documents Vault|Documents & Tax Receipts/i)).toBeVisible({
+      timeout: 10_000,
+    });
   });
 
   test('3. F2F Co-Browse removes duplicate legacy balance sheet and keeps competitor masking intact', async ({

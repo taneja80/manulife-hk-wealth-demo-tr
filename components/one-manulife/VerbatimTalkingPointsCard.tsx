@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import type { VerbatimTalkingPointsPayload } from '@/lib/ai/talkingPointsBuilder';
 import { useHkLocale } from './LanguageAndA11yProvider';
+import { LoadingSkeletonCard } from './UiPolishPrimitives';
 
 interface VerbatimTalkingPointsCardProps {
   clientId: string;
@@ -11,7 +12,11 @@ interface VerbatimTalkingPointsCardProps {
   surface: DemoSurface;
   failSafeMode?: boolean;
   notesRefreshKey?: number;
-  onCustomizeAndSend?: (prefill: { coverNote: string; whatsappDraft: string; emailBody: string }) => void;
+  onCustomizeAndSend?: (prefill: {
+    coverNote: string;
+    whatsappDraft: string;
+    emailBody: string;
+  }) => void;
 }
 
 export function VerbatimTalkingPointsCard({
@@ -24,7 +29,6 @@ export function VerbatimTalkingPointsCard({
 }: VerbatimTalkingPointsCardProps) {
   const { locale } = useHkLocale();
   const [script, setScript] = useState<VerbatimTalkingPointsPayload | null>(null);
-  const [mode, setMode] = useState<string>('');
   const [memoryNotesUsedCount, setMemoryNotesUsedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeObjectionIdx, setActiveObjectionIdx] = useState(0);
@@ -42,24 +46,20 @@ export function VerbatimTalkingPointsCard({
       if (!res.ok) throw new Error('Failed to load talking points');
       const data = await res.json();
       setScript(data.script || null);
-      setMode(data.mode || '');
-      setMemoryNotesUsedCount(
-        typeof data.memoryNotesUsedCount === 'number' ? data.memoryNotesUsedCount : 0,
-      );
+      setMemoryNotesUsedCount(Number(data.memoryNotesUsedCount || 0));
       setActiveObjectionIdx(0);
     } catch {
       setScript(null);
-      setMemoryNotesUsedCount(0);
     } finally {
       setLoading(false);
     }
-  }, [clientId, locale, failSafeMode, surface]);
+  }, [clientId, locale, failSafeMode, surface, notesRefreshKey]);
 
   useEffect(() => {
     loadScript();
-  }, [loadScript, notesRefreshKey]);
+  }, [loadScript]);
 
-  // STRICT Defense-in-Depth: Read-aloud sales scripts NEVER appear on Client or Co-Browse screens
+  // Strict Advisor-Only Boundary
   if (surface !== 'advisor') return null;
 
   function copyText(text: string, label: string) {
@@ -68,49 +68,29 @@ export function VerbatimTalkingPointsCard({
     setTimeout(() => setCopiedBanner(null), 3000);
   }
 
-  function formatScriptModeLabel(rawMode: string): string {
-    const normalized = rawMode.toLowerCase();
-    if (
-      normalized.includes('fallback') ||
-      normalized.includes('fail_safe') ||
-      normalized.includes('deterministic')
-    ) {
-      return 'Deterministic Script';
-    }
-    if (normalized.includes('vertex') || normalized.includes('live')) {
-      return 'Vertex AI';
-    }
-    return rawMode;
-  }
-
   return (
     <section
-      aria-label="Verbatim Read-Aloud Advisor Call Script"
-      className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] p-5 space-y-4"
+      aria-label="Advisor AI Call Pitch and Objection Guide"
+      className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] rounded-md p-5 space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-[#282B3E] text-[#06C7BA]">
-              VERBATIM READ-ALOUD CALL SCRIPT · ADVISOR ONLY
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF0F5] text-[#282B3E]">
+              AI Call Pitch · Private to Advisor
             </span>
-            {mode ? (
-              <span className="text-[10px] font-mono px-2 py-0.5 bg-[#F5F7F8] border border-[#E2E6EA] text-[#5B6172]">
-                {formatScriptModeLabel(mode)} · {locale.toUpperCase()}
-              </span>
-            ) : null}
             {memoryNotesUsedCount > 0 ? (
-              <span className="text-[10px] font-semibold px-2 py-0.5 bg-[#E9F7F0] border border-[#BFE8D3] text-[#007A40]">
-                AI Memory Active ({memoryNotesUsedCount} notes)
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F7F4] text-[#007A40] border border-[#CFE8DA]">
+                Personalized with {memoryNotesUsedCount} advisor note{memoryNotesUsedCount > 1 ? 's' : ''}
               </span>
             ) : null}
           </div>
-          <h3 className="text-base font-bold text-[#282B3E] mt-1">
-            Natural Spoken Conversation Guide — {clientName}
+          <h3 className="text-base font-bold text-[#282B3E] mt-1.5">
+            Guided Conversation Pitch — {clientName}
           </h3>
           <p className="text-xs text-[#5B6172]">
-            Designed to be read aloud verbatim on a 3-minute phone or F2F close. Health claims &amp; unconsented pillars
-            are automatically excluded.
+            Ready-to-use phone or meeting guide ({locale.toUpperCase()}). Medical claims and unshared accounts are
+            automatically excluded.
           </p>
         </div>
 
@@ -118,43 +98,38 @@ export function VerbatimTalkingPointsCard({
           type="button"
           onClick={loadScript}
           disabled={loading}
-          className="min-h-[38px] px-3 py-1.5 text-xs font-semibold border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
+          className="min-h-[36px] px-3 py-1.5 rounded text-xs font-semibold border border-[#D4DAE2] bg-[#F8F9FB] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
         >
-          {loading ? 'Refreshing...' : 'Regenerate Script'}
+          {loading ? 'Refreshing...' : 'Refresh Pitch'}
         </button>
       </div>
 
       {loading && !script ? (
-        <div className="p-4 bg-[#F5F7F8] border border-[#E2E6EA] text-xs text-[#5B6172]">
-          Drafting natural spoken talking points in {locale.toUpperCase()}...
-        </div>
+        <LoadingSkeletonCard lines={4} label="Drafting personalized call pitch" />
       ) : script ? (
         <div className="space-y-4">
-          {/* 1. 15-Second Opener & 2. Value Contrast */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            <div className="bg-[#FAFBFD] border border-[#E2E6EA] p-4 space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#007A40]">
-                1. 15-Second Personal Opener (Read Aloud)
-              </div>
-              <p className="text-xs sm:text-sm text-[#1E202B] leading-relaxed font-medium">
+          <div className="grid grid-cols-1 gap-3">
+            <div className="bg-[#F8F9FB] border border-[#E8ECF0] rounded-md p-4 space-y-1.5">
+              <div className="text-[11px] font-bold text-[#007A40]">1. Opening Hook (15 Seconds)</div>
+              <p className="text-[13px] text-[#1E202B] leading-relaxed font-medium">
                 {script.openerSpoken}
               </p>
             </div>
 
-            <div className="bg-[#FAFBFD] border border-[#E2E6EA] p-4 space-y-1.5">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#282B3E]">
+            <div className="bg-[#F8F9FB] border border-[#E8ECF0] rounded-md p-4 space-y-1.5">
+              <div className="text-[11px] font-bold text-[#282B3E]">
                 2. Plain-Language &ldquo;No Change&rdquo; Contrast
               </div>
-              <p className="text-xs sm:text-sm text-[#1E202B] leading-relaxed">
+              <p className="text-[13px] text-[#1E202B] leading-relaxed">
                 {script.valueContrastSpoken}
               </p>
             </div>
           </div>
 
-          {/* 3. Interactive 1-Click HK Objection Handlers */}
-          <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-4 space-y-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#282B3E]">
-              3. 1-Click Hong Kong Objection Counters
+          {/* 1-Click HK Objection Handlers */}
+          <div className="bg-[#F8F9FB] border border-[#E8ECF0] rounded-md p-4 space-y-3">
+            <div className="text-[11px] font-bold text-[#282B3E]">
+              3. Common Client Questions &amp; Responses
             </div>
             <div className="flex flex-wrap gap-1.5">
               {script.objections.map((obj, idx) => (
@@ -162,7 +137,7 @@ export function VerbatimTalkingPointsCard({
                   key={obj.id || idx}
                   type="button"
                   onClick={() => setActiveObjectionIdx(idx)}
-                  className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                  className={`min-h-[34px] px-3 py-1 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                     activeObjectionIdx === idx
                       ? 'bg-[#282B3E] text-white border-[#282B3E]'
                       : 'bg-white text-[#282B3E] border-[#D4DAE2] hover:border-[#00A758]'
@@ -173,18 +148,16 @@ export function VerbatimTalkingPointsCard({
               ))}
             </div>
             {script.objections[activeObjectionIdx] ? (
-              <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#06C7BA] p-3 text-xs text-[#1E202B] leading-relaxed">
+              <div className="bg-white border border-[#E8ECF0] border-l-4 border-l-[#06C7BA] rounded-md p-3 text-[13px] text-[#1E202B] leading-relaxed">
                 {script.objections[activeObjectionIdx].counterSpoken}
               </div>
             ) : null}
           </div>
 
-          {/* 4. Compliant Soft Close + Multi-Channel Action Strip */}
-          <div className="bg-[#E9F7F0]/60 border border-[#BFE8D3] p-4 space-y-3">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#007A40]">
-              4. Compliant Soft Close (Shortest Path to Mobile E-Sign)
-            </div>
-            <p className="text-xs sm:text-sm font-medium text-[#1E202B] leading-relaxed">
+          {/* Next Step & Message Copy Strip */}
+          <div className="bg-[#F2F7F4] border border-[#CFE8DA] rounded-md p-4 space-y-3">
+            <div className="text-[11px] font-bold text-[#007A40]">4. Suggested Close</div>
+            <p className="text-[13px] font-medium text-[#1E202B] leading-relaxed">
               {script.softCloseSpoken}
             </p>
 
@@ -205,18 +178,18 @@ export function VerbatimTalkingPointsCard({
                       emailBody: script.emailBody,
                     })
                   }
-                  className="min-h-[42px] px-4 py-2 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-semibold cursor-pointer"
+                  className="min-h-[40px] px-4 py-2 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
                 >
-                  Customize &amp; Send Tailored Proposal →
+                  Use in Proposal Cover Note →
                 </button>
               ) : null}
 
               <button
                 type="button"
                 onClick={() => copyText(script.whatsappDraft, 'WhatsApp message')}
-                className="min-h-[42px] px-3.5 py-2 bg-white border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded bg-white border border-[#D4DAE2] text-[#282B3E] hover:border-[#282B3E] text-xs font-semibold cursor-pointer"
               >
-                Copy WhatsApp Message
+                Copy WhatsApp
               </button>
 
               <button
@@ -224,15 +197,15 @@ export function VerbatimTalkingPointsCard({
                 onClick={() =>
                   copyText(`Subject: ${script.emailSubject}\n\n${script.emailBody}`, 'Email draft')
                 }
-                className="min-h-[42px] px-3.5 py-2 bg-white border border-[#D4DAE2] text-[#282B3E] hover:border-[#282B3E] text-xs font-semibold cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded bg-white border border-[#D4DAE2] text-[#282B3E] hover:border-[#282B3E] text-xs font-semibold cursor-pointer"
               >
-                Copy Email Draft
+                Copy Email
               </button>
             </div>
           </div>
         </div>
       ) : (
-        <p className="text-xs text-[#5B6172]">Unable to load call script right now.</p>
+        <p className="text-xs text-[#5B6172]">Unable to load call pitch right now.</p>
       )}
     </section>
   );

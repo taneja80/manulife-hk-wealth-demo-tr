@@ -107,7 +107,7 @@ export default function ExecutiveDemoStagePage() {
       if (clientFrameRef.current)
         clientFrameRef.current.src = `/client?embed=mobile&clientId=${KELVIN_WONG_ID}&t=${Date.now()}`;
       setStageNotice(
-        'Demo database reset cleanly to Kelvin Wong (Plan v1, Expired Risk Profile) + 19 HK personas.'
+        'Demo database reset cleanly to Kelvin Wong (Current Annual Review, Expired Risk Profile) + 19 HK personas.'
       );
     } catch {
       setStageNotice('Reset failed — please check /api/clients/reset logs.');
@@ -287,7 +287,7 @@ export default function ExecutiveDemoStagePage() {
               <span className="font-bold">
                 ADVISOR COCKPIT — Kelvin Wong (CASE-2026-HK-0045)
               </span>
-              <span className="text-[#9BF2C7] font-mono">surface: advisor</span>
+              <span className="text-[#9BF2C7] font-mono">Advisor View</span>
             </div>
             <iframe
               ref={advisorFrameRef}
@@ -316,7 +316,7 @@ export default function ExecutiveDemoStagePage() {
               <div className="px-4 py-1 flex items-center justify-between text-[10px] text-[#D7DCE6]">
                 <span className="font-bold">9:41 HKT</span>
                 <span className="px-3 py-0.5 bg-black rounded-full text-[9px] text-[#06C7BA] font-semibold">
-                  CLIENT MOBILE TWIN
+                  CLIENT APP
                 </span>
                 <span>5G · 100%</span>
               </div>

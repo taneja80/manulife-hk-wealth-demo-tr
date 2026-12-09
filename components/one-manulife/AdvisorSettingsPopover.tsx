@@ -71,14 +71,21 @@ export function AdvisorSettingsPopover({
 
           <label className="flex items-center justify-between gap-2 cursor-pointer">
             <div>
-              <div className="font-semibold text-[#282B3E]">AI Fail-Safe Cache Mode</div>
-              <div className="text-[11px] text-[#5B6172]">Instant deterministic answers (0ms)</div>
+              <div className="font-semibold text-[#282B3E]">
+                {failSafeMode ? 'Fail-Safe Mode' : 'Live Vertex AI'}
+              </div>
+              <div className="text-[11px] text-[#5B6172]">
+                {failSafeMode
+                  ? 'Cached advisory answers when Vertex is unavailable'
+                  : 'Live Vertex AI · gemini-3.8-flash'}
+              </div>
             </div>
             <input
               type="checkbox"
               checked={failSafeMode}
               onChange={(e) => onToggleFailSafeMode(e.target.checked)}
               className="w-4 h-4 accent-[#00A758]"
+              aria-label="Toggle Fail-Safe Mode"
             />
           </label>
 

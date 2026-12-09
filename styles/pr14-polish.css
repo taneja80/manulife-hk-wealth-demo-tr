@@ -1,0 +1,70 @@
+/* One Manulife Hong Kong - PR 14 Visual Polish Layer
+ * Softens nested sharp borders, trims top demo chrome to 36px, and elevates executive typography.
+ */
+
+/* Slimmer Executive Demo Bar (36px) */
+.demo-bar {
+  min-height: 36px !important;
+  padding-top: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+/* Soften card geometry across panels & metric cards */
+.panel,
+.metric-card,
+.modal,
+.proposal-card,
+.path-card {
+  border-radius: 6px !important;
+  border-color: #e4e8ed !important;
+  box-shadow: 0 1px 2px rgba(40, 43, 62, 0.035);
+}
+
+/* Calmer primary & outline button geometry */
+.primary-button,
+.outline-button,
+.demo-add,
+.reset-button,
+.mode-pill {
+  border-radius: 5px !important;
+}
+
+/* Rounded soft status pills */
+.intent-badge,
+.live-badge,
+.internal-badge {
+  border-radius: 999px !important;
+}
+
+/* Improved sidebar breathing room & refined hover */
+.rail-nav a,
+.rail-nav button {
+  border-radius: 0 4px 4px 0;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+/* Comfortable readable body floor on client mobile */
+.portal-content p,
+.portal-content li {
+  line-height: 1.5;
+}
+
+/* Keep polished chrome from expanding the document width on phones */
+.app-header,
+.demo-bar,
+.app-frame {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+@media (max-width: 650px) {
+  .surface-switcher a {
+    padding: 0 8px;
+    font-size: 10px;
+  }
+  .header-right {
+    gap: 10px;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

@@ -127,14 +127,18 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     // BEAT 2 (Scene 6 -> Scene 9): Publish Plan v2 -> E-Sign -> Supervisor -> Callback Confirmed
     // -------------------------------------------------------------------------
     await page.getByRole('button', { name: /#6/i }).click();
-    const publishBtn = advisorFrame.getByRole('button', { name: /Publish Plan v2 to Client App/i });
+    const publishBtn = advisorFrame.getByRole('button', {
+      name: /Publish Plan v2 to Client App|Send Proposal to Client/i,
+    });
     await expect(publishBtn).toBeEnabled({ timeout: 15_000 });
     await publishBtn.click();
-    await expect(advisorFrame.getByText(/Published Plan v2/i)).toBeVisible();
+    await expect(advisorFrame.getByText(/Published Plan v2|Proposal sent to/i)).toBeVisible();
 
     // Scene 8: Client E-Signs on phone
     await page.getByRole('button', { name: /#8/i }).click();
-    const esignBtn = clientFrame.getByRole('button', { name: /E-Sign & Approve This Version/i }).first();
+    const esignBtn = clientFrame
+      .getByRole('button', { name: /E-Sign & Approve This Version|E-Sign & Approve Proposal/i })
+      .first();
     await expect(esignBtn).toBeVisible({ timeout: 15_000 });
     await esignBtn.scrollIntoViewIfNeeded();
     await Promise.all([
@@ -146,8 +150,10 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     ]);
     await expect(esignBtn).toBeHidden({ timeout: 15_000 });
 
-    // Advisor runs Supervisor Sign-Off (A15) & submits to LifeCo ILAS
-    const supBtn = advisorFrame.getByRole('button', { name: /Supervisor Sign-Off \(A15\)/i }).first();
+    // Advisor runs Supervisor Suitability Sign-Off & submits to Manulife ILP
+    const supBtn = advisorFrame
+      .getByRole('button', { name: /Supervisor Sign-Off \(A15\)|Supervisor Suitability Sign-Off/i })
+      .first();
     await expect(supBtn).toBeVisible({ timeout: 20_000 });
     await supBtn.scrollIntoViewIfNeeded();
     await Promise.all([
@@ -159,7 +165,9 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     ]);
     await expect(supBtn).toBeHidden({ timeout: 15_000 });
 
-    const submitRailBtn = advisorFrame.getByRole('button', { name: /Submit to LifeCo ILAS/i }).first();
+    const submitRailBtn = advisorFrame
+      .getByRole('button', { name: /Submit to LifeCo ILAS|Submit to Manulife ILP/i })
+      .first();
     await expect(submitRailBtn).toBeVisible({ timeout: 15_000 });
     await submitRailBtn.scrollIntoViewIfNeeded();
     await Promise.all([
@@ -170,24 +178,30 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
       submitRailBtn.click(),
     ]);
 
-    // Scene 9: Simulate Provider Callback -> Confirmed on both screens
+    // Scene 9: Record Processing Confirmation on both screens
     const confirmCbBtn = advisorFrame
-      .getByRole('button', { name: /Simulate Provider Callback: Confirmed/i })
+      .getByRole('button', {
+        name: /Simulate Provider Callback: Confirmed|Record Processing Confirmation/i,
+      })
       .first();
     await expect(confirmCbBtn).toBeVisible({ timeout: 20_000 });
     await confirmCbBtn.scrollIntoViewIfNeeded();
     await confirmCbBtn.click();
-    await expect(advisorFrame.getByText(/Provider callback received/i)).toBeVisible();
+    await expect(
+      advisorFrame.getByText(/Provider callback received|Confirmation received from/i),
+    ).toBeVisible();
 
     // -------------------------------------------------------------------------
     // BEAT 3 (Scene 10 -> Scene 11): Ask Manulife Refusal + MPF Consent Withdrawal Proof
     // -------------------------------------------------------------------------
     await page.getByRole('button', { name: /#10/i }).click();
     await clientFrame.getByRole('button', { name: /Should I switch funds|我應唔應該轉基金/i }).click();
-    const handoffBtn = clientFrame.getByRole('button', { name: /Talk to My Advisor|聯絡我嘅理財顧問/i });
+    const handoffBtn = clientFrame.getByRole('button', {
+      name: /Talk to My Advisor|Book a Call with Alex Cheung|聯絡我嘅理財顧問|預約同 Alex Cheung|預約與 Alex Cheung/i,
+    });
     await expect(handoffBtn).toBeVisible({ timeout: 15_000 });
     await handoffBtn.click();
-    await expect(clientFrame.getByText(/Sent to Advisor Queue/i)).toBeVisible();
+    await expect(clientFrame.getByText(/Sent to Advisor Queue|Chat Summary Attached|Callback Request/i)).toBeVisible();
 
     // Scene 11: Withdraw MPF sharing in Consent Centre -> locks Advisor Retirement card
     await page.getByRole('button', { name: /#11/i }).click();

@@ -25,6 +25,7 @@ import type { XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyX
 import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase } from '@/lib/active-case'
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry'
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage'
 
 type AdvisorView = 'workbench' | 'knowledge' | 'cases' | 'policy-xray' | 'protection-review'
 
@@ -155,6 +156,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         return (
           type === 'ai_warm_handoff_to_advisor'
           || title.includes('warm ai handoff')
+          || title.includes('client callback request')
+          || title.includes('client ai handoff')
           || title.includes('direct callback request')
         )
       })
@@ -220,13 +223,13 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const urgentOps = useMemo(() => {
     const items: Array<{ key: string; clientId: string; label: string; badge: string }> = []
     for (const event of handoffs) {
-      const title = String(event.title || '')
+      const title = humanizeDisplayCopy(String(event.title || ''))
       const isCallback = title.toLowerCase().includes('direct callback')
       items.push({
         key: `handoff-${event.id}`,
         clientId: event.client_id,
         label: title,
-        badge: isCallback ? 'Direct Callback' : 'Warm AI Handoff',
+        badge: isCallback ? 'Direct Callback' : 'Client Callback Request — Chat Summary Attached',
       })
     }
     for (const client of clients) {
@@ -235,7 +238,9 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           items.push({
             key: `approved-${proposal.id}`,
             clientId: client.id,
-            label: `${client.full_name}: ${proposal.title} — Client Approved (same-day follow-through)`,
+            label: humanizeDisplayCopy(
+              `${client.full_name}: ${proposal.title} — Client Approved (same-day follow-through)`,
+            ),
             badge: 'Client Approved',
           })
         }

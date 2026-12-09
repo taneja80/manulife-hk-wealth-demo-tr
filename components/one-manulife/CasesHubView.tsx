@@ -5,6 +5,7 @@ import type { EnrichedClient } from '@/lib/types';
 import { getActiveCase } from '@/lib/active-case';
 import { EpistemicBadge, emitCaseSync } from './EpistemicPrimitives';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { formatPlanStageLabel, formatProcessingChannelName, humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 interface CasesHubViewProps {
   clients: EnrichedClient[];
@@ -84,7 +85,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
         });
         setNotice(
           action === 'supervisor_approve'
-            ? 'Supervisor A15 suitability sign-off recorded.'
+            ? 'Supervisor suitability sign-off recorded.'
             : `Dispatched to ${railName} ("With Provider: Awaiting confirmation").`
         );
       }
@@ -99,21 +100,21 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
     <div className="space-y-5">
       <div className="bg-[#282B3E] text-white p-5 border-l-4 border-l-[#00A758]">
         <div className="text-[10px] font-bold uppercase tracking-widest text-[#06C7BA]">
-          SHARED CASE ORCHESTRATION · MODULES A11, A12 &amp; A15
+          SHARED CASE WORKFLOW · SUPERVISOR &amp; SERVICE FOLLOW-UP
         </div>
         <h2 className="text-lg sm:text-xl font-bold mt-1">
-          Cases, Supervisor Approval Queue (A15) &amp; Ops Exception Desk
+          Cases, Supervisor Suitability Queue &amp; Service Follow-Up Desk
         </h2>
         <p className="text-xs text-[#D7DCE6] mt-1 max-w-3xl">
-          One shared case ID across Client, Advisor, Supervisor, and Service &amp; Ops. Honest provider-rail statuses —
-          zero faked completions without authoritative callbacks and zero blind retries on Ops exceptions.
+          One shared case ID across Client, Advisor, Supervisor, and Service &amp; Ops. Honest processing statuses —
+          zero faked completions without authoritative confirmations and zero blind retries on service exceptions.
         </p>
 
         <div className="flex flex-wrap gap-2 mt-4">
           {(
             [
-              { id: 'supervisor', label: `Supervisor Queue (${supervisorQueue.length})` },
-              { id: 'ops', label: `Provider Rails & Ops (${opsQueue.length})` },
+              { id: 'supervisor', label: `Supervisor Suitability Queue (${supervisorQueue.length})` },
+              { id: 'ops', label: `Submissions & Service Follow-Up (${opsQueue.length})` },
               { id: 'all_cases', label: `All Shared Cases (${clients.length})` },
             ] as const
           ).map((t) => (
@@ -142,7 +143,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
       {tab === 'supervisor' ? (
         <div className="bg-white border border-[#E2E6EA] p-4 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#282B3E]">
-            Supervisor Suitability Review &amp; Pending Proposals (A15)
+            Supervisor Suitability Review &amp; Pending Proposals
           </h3>
           {supervisorQueue.length === 0 ? (
             <p className="text-xs text-[#5B6172]">No proposals awaiting supervisory review.</p>
@@ -150,6 +151,8 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
             <div className="divide-y divide-[#E2E6EA]">
               {supervisorQueue.map(({ client, activeCase, proposal, railState, totalAmountHkd }) => {
                 const railName = proposal.external_rail_name || 'LifeCo ILAS Policy Admin';
+                const channelLabel = formatProcessingChannelName(railName);
+                const stage = formatPlanStageLabel(proposal.plan_version || 1, railState);
                 return (
                   <div
                     key={proposal.id}
@@ -159,16 +162,16 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-[#282B3E]">{client.full_name}</span>
                         <span className="font-mono text-[11px] text-[#5B6172]">
-                          {activeCase?.case_number || 'CASE-HK'} · Plan v{proposal.plan_version || 1}
+                          {activeCase?.case_number || 'CASE-HK'} · {stage.label} · {stage.auditTag}
                         </span>
                         <EpistemicBadge
                           kind={railState === 'Client Approved' ? 'INSTRUCTION' : 'RECOMMENDATION'}
                         />
                       </div>
-                      <div className="font-semibold text-[#1E202B]">{proposal.title}</div>
+                      <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(proposal.title)}</div>
                       <div className="text-[11px] text-[#5B6172] tabular-nums">
-                        Status: <strong>{railState}</strong> · Value: {formatHkdCompact(totalAmountHkd)} · Rail:{' '}
-                        {railName}
+                        Status: <strong>{railState}</strong> · Value: {formatHkdCompact(totalAmountHkd)} · Channel:{' '}
+                        {channelLabel}
                       </div>
                     </div>
 
@@ -188,7 +191,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                           }
                           className="min-h-[38px] px-3 py-1.5 bg-[#00A758] hover:bg-[#008F4B] text-white font-semibold cursor-pointer"
                         >
-                          Approve Suitability (A15)
+                          Approve Suitability
                         </button>
                       ) : null}
                       <button
@@ -210,12 +213,12 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
       {tab === 'ops' ? (
         <div className="bg-white border border-[#E2E6EA] p-4 space-y-3">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#282B3E]">
-            In-Flight Provider Rails &amp; Service / Ops Exception Queue (A12)
+            Submissions &amp; Service Follow-Up Queue
           </h3>
           {opsQueue.length === 0 ? (
             <p className="text-xs text-[#5B6172]">
-              No instructions currently awaiting provider callbacks or Ops recovery. Submit an approved proposal from any
-              client workspace to see honest rail handoffs here.
+              No instructions currently awaiting processing confirmations or service recovery. Submit an approved proposal from any
+              client workspace to see honest submission handoffs here.
             </p>
           ) : (
             <div className="divide-y divide-[#E2E6EA]">
@@ -285,7 +288,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
               <tr className="border-b border-[#E2E6EA] text-left text-[10px] uppercase text-[#5B6172]">
                 <th className="py-2 pr-3 font-bold">Case ID</th>
                 <th className="py-2 px-3 font-bold">Client</th>
-                <th className="py-2 px-3 font-bold">Plan Version</th>
+                <th className="py-2 px-3 font-bold">Proposal Stage</th>
                 <th className="py-2 px-3 font-bold">Status</th>
                 <th className="py-2 pl-3 font-bold text-right">Action</th>
               </tr>
@@ -302,7 +305,10 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                       {c.full_name} ({c.age})
                     </td>
                     <td className="py-2.5 px-3 tabular-nums">
-                      Plan v{activeCase?.plan_version || 1}
+                      {(() => {
+                        const stage = formatPlanStageLabel(activeCase?.plan_version || 1);
+                        return `${stage.label} · ${stage.auditTag}`;
+                      })()}
                     </td>
                     <td className="py-2.5 px-3">{activeCase?.status || 'Review Due'}</td>
                     <td className="py-2.5 pl-3 text-right">

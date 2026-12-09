@@ -113,7 +113,7 @@ export function AskManulifePanel({
           pillar: 'ilp',
           actor_role: 'Client',
           event_type: 'ai_warm_handoff_to_advisor',
-          title: `Warm AI Handoff from ${clientName}: Requested licensed advice ("${lastUserQ.slice(0, 70)}") · Slot: ${selectedSlot}`,
+          title: `Client Callback Request from ${clientName}: Requested licensed advice ("${lastUserQ.slice(0, 70)}") · Slot: ${selectedSlot}`,
           status_badge: 'Awaiting confirmation',
           source_system: 'Ask Manulife (J8 Escalation)',
           next_actor: 'Advisor (Alex Cheung): Review context & confirm meeting slot',

@@ -3,19 +3,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AdvisorDashboard } from '@/components/advisor-dashboard'
-import { ClientWorkspace } from '@/components/client-workspace'
+import { ClientWorkspace, type ProposalsMode, type ReviewTab } from '@/components/client-workspace'
 import {
   useOneManulifeSync,
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { refreshClients, resetLocalDemo } from '@/lib/demo-state'
 
-export type AdvisorReviewSection =
-  | 'Health Check & Annual Review'
-  | 'Portfolio Builder'
-  | 'Orchestration & Timeline'
-  | 'Policy X-Ray & Compare'
-  | 'Specialized Tools'
+export type AdvisorReviewSection = ReviewTab
 
 interface AdvisorHostProps {
   embedStage?: boolean
@@ -25,7 +20,8 @@ interface AdvisorHostProps {
 export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) {
   const router = useRouter()
   const [view, setView] = useState<'today' | 'workspace'>(clientId ? 'workspace' : 'today')
-  const [reviewTab, setReviewTab] = useState<AdvisorReviewSection>('Health Check & Annual Review')
+  const [reviewTab, setReviewTab] = useState<AdvisorReviewSection>('Overview')
+  const [proposalsMode, setProposalsMode] = useState<ProposalsMode>('Build Proposal')
   const [workspaceClientId, setWorkspaceClientId] = useState(clientId || '')
   const [forceOpenXray, setForceOpenXray] = useState(false)
 
@@ -43,10 +39,19 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       setWorkspaceClientId(detail.clientId)
       setView('workspace')
       setForceOpenXray(detail.section === 'xray')
-      if (detail.section === 'builder') setReviewTab('Portfolio Builder')
-      else if (detail.section === 'rails') setReviewTab('Orchestration & Timeline')
-      else if (detail.section === 'xray') setReviewTab('Policy X-Ray & Compare')
-      else setReviewTab('Health Check & Annual Review') // includes protection
+      if (detail.section === 'builder') {
+        setReviewTab('Proposals & Rails')
+        setProposalsMode('Build Proposal')
+      } else if (detail.section === 'rails') {
+        setReviewTab('Proposals & Rails')
+        setProposalsMode('Track & Execute')
+      } else if (detail.section === 'xray') {
+        setReviewTab('Policy X-Ray')
+      } else if (detail.section === 'protection') {
+        setReviewTab('Diagnostics')
+      } else {
+        setReviewTab('Overview')
+      }
     }
     window.addEventListener('one-manulife:open-client-section', onOpen as EventListener)
     return () => window.removeEventListener('one-manulife:open-client-section', onOpen as EventListener)
@@ -90,17 +95,25 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
           return
         }
         if (tab === 'review') {
-          setReviewTab('Health Check & Annual Review')
+          setReviewTab('Overview')
           setView('workspace')
           return
         }
         if (tab === 'builder') {
-          setReviewTab('Portfolio Builder')
+          setReviewTab('Proposals & Rails')
+          setProposalsMode('Build Proposal')
           setView('workspace')
           return
         }
         if (tab === 'rails') {
-          setReviewTab('Orchestration & Timeline')
+          setReviewTab('Proposals & Rails')
+          setProposalsMode('Track & Execute')
+          setView('workspace')
+          return
+        }
+        if (tab === 'xray') {
+          setReviewTab('Policy X-Ray')
+          setForceOpenXray(true)
           setView('workspace')
         }
       }
@@ -113,10 +126,11 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
   if (view === 'workspace' && workspaceClientId) {
     return (
       <ClientWorkspace
-        key={`${workspaceClientId}:${reviewTab}:${forceOpenXray ? 'xray' : 'std'}`}
+        key={`${workspaceClientId}:${reviewTab}:${proposalsMode}:${forceOpenXray ? 'xray' : 'std'}`}
         id={workspaceClientId}
         embedStage={embedStage}
         forcedReviewTab={reviewTab}
+        forcedProposalsMode={proposalsMode}
         forceOpenXray={forceOpenXray}
         onReviewTabChange={setReviewTab}
       />

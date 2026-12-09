@@ -21,24 +21,31 @@ interface PriorityQueueTableProps {
   clients: PriorityTableClient[];
   selectedClientId?: string | null;
   onOpenClient: (clientId: string, section?: 'review' | 'builder' | 'xray') => void;
-  /** Controlled filter from Today's insights / external CTAs */
   activeFilter?: 'all' | PriorityFilterTag;
   onActiveFilterChange?: (filter: 'all' | PriorityFilterTag) => void;
-  /** Boardroom density — keeps top 5 clients above the fold at 1440×900 */
   dense?: boolean;
+  defaultFocusLimit?: number;
 }
 
-const FILTER_PILL_IDS: Array<'all' | PriorityFilterTag> = [
+const PRIMARY_FILTER_PILLS: Array<'all' | PriorityFilterTag> = [
   'all',
   'ready_to_close',
   'maturing_policy',
   'premium_step_up',
   'pre_retirement',
   'zero_protection',
+];
+
+const SECONDARY_FILTER_PILLS: Array<PriorityFilterTag> = [
   'underwater',
   'ilp_concentration',
   'risk_expired',
   'warm_handoff',
+];
+
+const ALL_FILTER_PILLS: Array<'all' | PriorityFilterTag> = [
+  ...PRIMARY_FILTER_PILLS,
+  ...SECONDARY_FILTER_PILLS,
 ];
 
 function compactReadinessLabel(status: ClosingPriorityAssessment['readinessStatus']): string {
@@ -54,11 +61,14 @@ export function PriorityQueueTable({
   activeFilter: controlledFilter,
   onActiveFilterChange,
   dense = false,
+  defaultFocusLimit = 8,
 }: PriorityQueueTableProps) {
   const { copy } = useHkLocale();
   const [internalFilter, setInternalFilter] = useState<'all' | PriorityFilterTag>('all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'score' | 'opportunity' | 'intent'>('score');
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [showAllRows, setShowAllRows] = useState(false);
 
   const activeFilter = controlledFilter ?? internalFilter;
   function setActiveFilter(next: 'all' | PriorityFilterTag) {
@@ -68,7 +78,7 @@ export function PriorityQueueTable({
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: clients.length };
-    for (const id of FILTER_PILL_IDS) {
+    for (const id of ALL_FILTER_PILLS) {
       if (id === 'all') continue;
       map[id] = clients.filter((c) => c.priority.filterTags.includes(id as PriorityFilterTag)).length;
     }
@@ -92,44 +102,46 @@ export function PriorityQueueTable({
       });
   }, [clients, activeFilter, search, sortBy]);
 
+  const shouldCap =
+    !showAllRows &&
+    activeFilter === 'all' &&
+    search.trim().length === 0 &&
+    filtered.length > defaultFocusLimit;
+  const visibleRows = shouldCap ? filtered.slice(0, defaultFocusLimit) : filtered;
+  const secondaryActive = SECONDARY_FILTER_PILLS.includes(activeFilter as PriorityFilterTag);
+  const visiblePills =
+    showMoreFilters || secondaryActive ? ALL_FILTER_PILLS : PRIMARY_FILTER_PILLS;
+
   return (
     <div
       className={`bg-white ${
-        dense ? 'border-0 p-0 space-y-2' : 'border border-[#E2E6EA] p-4 sm:p-5 space-y-4'
+        dense ? 'border-0 p-0 space-y-2.5' : 'border border-[#E2E6EA] p-4 sm:p-5 space-y-4'
       }`}
     >
-      <div
-        className={`flex flex-col xl:flex-row xl:items-center justify-between ${
-          dense ? 'gap-1.5' : 'gap-3'
-        }`}
-      >
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className={`font-bold text-[#282B3E] ${dense ? 'text-sm leading-tight' : 'text-base'}`}>
             {copy.advisorOverview.priorityQueueTitle}
           </h2>
-          <p className={dense ? 'text-[10px] text-[#5B6172] truncate' : 'text-xs text-[#5B6172]'}>
+          <p className="text-[11px] text-[#5B6172] truncate">
             {copy.advisorOverview.priorityQueueSub}
           </p>
         </div>
 
-        <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={copy.advisorOverview.searchPlaceholder}
             aria-label="Search prioritized clients"
-            className={`${
-              dense ? 'min-h-[30px] w-40' : 'min-h-[40px] w-full sm:w-56'
-            } border border-[#E2E6EA] px-2.5 py-1 text-xs focus:outline-none focus:border-[#00A758]`}
+            className="min-h-[34px] w-48 sm:w-56 border border-[#E2E6EA] px-2.5 py-1 text-xs focus:outline-none focus:border-[#00A758]"
           />
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'score' | 'opportunity' | 'intent')}
             aria-label="Sort client queue"
-            className={`${
-              dense ? 'min-h-[30px]' : 'min-h-[40px]'
-            } border border-[#E2E6EA] px-2 py-1 text-xs font-semibold text-[#282B3E] bg-white`}
+            className="min-h-[34px] border border-[#E2E6EA] px-2.5 py-1 text-xs font-semibold text-[#282B3E] bg-white"
           >
             <option value="score">{copy.advisorOverview.sortScore}</option>
             <option value="opportunity">{copy.advisorOverview.sortOpportunity}</option>
@@ -138,15 +150,9 @@ export function PriorityQueueTable({
         </div>
       </div>
 
-      {/* 1-Click Actionable Filter Pills */}
-      <div
-        className={`${
-          dense ? 'flex flex-nowrap gap-1 overflow-x-auto pb-0.5' : 'flex flex-wrap gap-1.5'
-        }`}
-        role="group"
-        aria-label="Filter clients by opportunity trigger"
-      >
-        {FILTER_PILL_IDS.map((pillId) => {
+      {/* Primary High-Signal Lenses + Progressive "More filters" Disclosure */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter clients by opportunity trigger">
+        {visiblePills.map((pillId) => {
           const count = counts[pillId] ?? 0;
           const active = activeFilter === pillId;
           return (
@@ -154,9 +160,7 @@ export function PriorityQueueTable({
               key={pillId}
               type="button"
               onClick={() => setActiveFilter(pillId)}
-              className={`shrink-0 ${
-                dense ? 'min-h-[28px] px-2 py-0.5 text-[10px]' : 'min-h-[34px] px-2.5 py-1 text-[11px]'
-              } font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 active
                   ? 'bg-[#282B3E] text-white border-[#282B3E]'
                   : 'bg-[#F5F7F8] text-[#282B3E] border-[#E2E6EA] hover:border-[#00A758]'
@@ -169,32 +173,30 @@ export function PriorityQueueTable({
             </button>
           );
         })}
+
+        <button
+          type="button"
+          onClick={() => setShowMoreFilters((v) => !v)}
+          className="min-h-[30px] px-2.5 py-0.5 text-[11px] font-semibold text-[#5B6172] hover:text-[#282B3E] border border-dashed border-[#D4DAE2] bg-white cursor-pointer"
+        >
+          {showMoreFilters || secondaryActive ? 'Fewer filters ▲' : 'More filters (+4) ▼'}
+        </button>
       </div>
 
-      {/* Prioritization Table — Compact Badges & Zero Right-Edge Clipping at 1440px */}
+      {/* Full-Width Prioritization Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse table-auto">
           <thead>
             <tr className="border-b border-[#E2E6EA] text-left text-[10px] uppercase tracking-wider text-[#5B6172]">
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pr-2 font-bold`}>
-                {copy.advisorOverview.colClient}
-              </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold whitespace-nowrap`}>
-                {copy.advisorOverview.colScore}
-              </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold`}>
-                {copy.advisorOverview.colTrigger}
-              </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold whitespace-nowrap`}>
-                {copy.advisorOverview.colReadiness}
-              </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pl-2 font-bold text-right whitespace-nowrap`}>
-                {copy.advisorOverview.colAction}
-              </th>
+              <th className="py-2 pr-3 font-bold">{copy.advisorOverview.colClient}</th>
+              <th className="py-2 px-3 font-bold whitespace-nowrap">{copy.advisorOverview.colScore}</th>
+              <th className="py-2 px-3 font-bold">{copy.advisorOverview.colTrigger}</th>
+              <th className="py-2 px-3 font-bold whitespace-nowrap">{copy.advisorOverview.colReadiness}</th>
+              <th className="py-2 pl-3 font-bold text-right whitespace-nowrap">{copy.advisorOverview.colAction}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F0F2F5]">
-            {filtered.map((c) => {
+            {visibleRows.map((c) => {
               const isSelected = c.id === selectedClientId;
               const scoreColor =
                 c.priority.score >= 82
@@ -202,7 +204,6 @@ export function PriorityQueueTable({
                   : c.priority.score >= 65
                   ? 'bg-[#282B3E] text-white'
                   : 'bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]';
-              const cellPy = dense ? 'py-1.5' : 'py-2.5';
 
               return (
                 <tr
@@ -211,7 +212,7 @@ export function PriorityQueueTable({
                     isSelected ? 'bg-[#E9F7F0]/40' : ''
                   }`}
                 >
-                  <td className={`${cellPy} pr-2 align-middle`}>
+                  <td className="py-2 pr-3 align-middle">
                     <button
                       type="button"
                       onClick={() => onOpenClient(c.id, 'review')}
@@ -219,38 +220,36 @@ export function PriorityQueueTable({
                     >
                       {c.full_name} <span className="font-normal text-[#5B6172]">({c.age})</span>
                     </button>
-                    {!dense ? (
-                      <div className="text-[11px] text-[#5B6172] truncate max-w-[175px]">
-                        {c.occupation || c.cohort}
-                      </div>
-                    ) : null}
+                    <div className="text-[10px] text-[#5B6172] truncate max-w-[220px]">
+                      {c.caseNumber ? (
+                        <span className="font-mono font-semibold text-[#007A40]">{c.caseNumber}</span>
+                      ) : null}
+                      {c.caseNumber && (c.occupation || c.cohort) ? ' · ' : null}
+                      {c.occupation || c.cohort}
+                    </div>
                   </td>
 
-                  <td className={`${cellPy} px-2 align-middle whitespace-nowrap`}>
-                    <div className="inline-flex items-center gap-1.5">
-                      <span className={`px-1.5 py-0.5 font-bold tabular-nums text-[11px] ${scoreColor}`}>
+                  <td className="py-2 px-3 align-middle whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2">
+                      <span className={`px-2 py-0.5 font-bold tabular-nums text-xs ${scoreColor}`}>
                         {c.priority.score}
                       </span>
-                      <span className="hidden 2xl:inline text-[10px] font-semibold text-[#5B6172]">
+                      <span className="text-[10px] font-semibold text-[#5B6172]">
                         {c.priority.tier}
                       </span>
                     </div>
                   </td>
 
-                  <td className={`${cellPy} px-2 align-middle`}>
-                    <div className="font-bold text-[#282B3E] leading-tight line-clamp-1">
+                  <td className="py-2 px-3 align-middle">
+                    <div className="font-bold text-[#282B3E] leading-tight">
                       {c.priority.primaryTrigger}
                     </div>
-                    <div
-                      className={`font-semibold text-[#007A40] tabular-nums ${
-                        dense ? 'text-[10px]' : 'text-[11px] mt-0.5'
-                      }`}
-                    >
+                    <div className="text-[11px] font-semibold text-[#007A40] tabular-nums mt-0.5">
                       {c.priority.opportunityLabel}: {formatHkdCompact(c.priority.opportunityValueHkd)}
                     </div>
                   </td>
 
-                  <td className={`${cellPy} px-2 align-middle whitespace-nowrap`}>
+                  <td className="py-2 px-3 align-middle whitespace-nowrap">
                     <span
                       title={c.priority.readinessStatus}
                       className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 border ${
@@ -263,15 +262,15 @@ export function PriorityQueueTable({
                     </span>
                   </td>
 
-                  <td className={`${cellPy} pl-2 align-middle text-right whitespace-nowrap`}>
-                    <div className="inline-flex items-center justify-end gap-1">
+                  <td className="py-2 pl-3 align-middle text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5">
                       {c.priority.filterTags.includes('zero_protection') ? (
                         <button
                           type="button"
                           onClick={() => onOpenClient(c.id, 'xray')}
-                          className="min-h-[28px] px-2 py-0.5 bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
+                          className="min-h-[30px] px-2.5 py-1 bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          X-Ray
+                          Policy X-Ray
                         </button>
                       ) : (
                         <button
@@ -279,17 +278,17 @@ export function PriorityQueueTable({
                           onClick={() =>
                             onOpenClient(c.id, c.priority.isReadyToClose ? 'builder' : 'review')
                           }
-                          className="min-h-[28px] px-2 py-0.5 bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
+                          className="min-h-[30px] px-2.5 py-1 bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          {c.priority.isReadyToClose ? 'Close' : 'Unblock'}
+                          {c.priority.isReadyToClose ? 'Fast-Track' : 'Unblock'}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => onOpenClient(c.id, 'review')}
-                        className="min-h-[28px] px-2 py-0.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
+                        className="min-h-[30px] px-2.5 py-1 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
                       >
-                        Open
+                        Open →
                       </button>
                     </div>
                   </td>
@@ -299,6 +298,24 @@ export function PriorityQueueTable({
           </tbody>
         </table>
       </div>
+
+      {/* Top-8 Focus Toggle Footer */}
+      {filtered.length > defaultFocusLimit && activeFilter === 'all' && search.trim().length === 0 ? (
+        <div className="flex items-center justify-between pt-2 border-t border-[#F0F2F5] text-xs">
+          <span className="text-[#5B6172] tabular-nums">
+            Showing {visibleRows.length} of {filtered.length} clients (sorted by closing priority)
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowAllRows((v) => !v)}
+            className="min-h-[32px] px-3 py-1 font-semibold border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
+          >
+            {showAllRows
+              ? `Show Top ${defaultFocusLimit} Focus`
+              : `Show all ${filtered.length} clients`}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

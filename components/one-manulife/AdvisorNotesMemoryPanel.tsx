@@ -5,6 +5,7 @@ import type { DemoSurface } from '@/lib/types/one-manulife';
 import { formatAsOf } from '@/lib/types/one-manulife';
 import {
   repairCurrencyArtifacts,
+  structureRawShorthandDeterministic,
   type AdvisorCrmNote,
   type AdvisorNoteCategory,
   type AdvisorNotePillarTag,
@@ -48,6 +49,8 @@ export function AdvisorNotesMemoryPanel({
   const [notes, setNotes] = useState<AdvisorCrmNote[]>([]);
   const [loading, setLoading] = useState(true);
   const [draftText, setDraftText] = useState('');
+  const [showAdvancedTags, setShowAdvancedTags] = useState(false);
+  const [manualTagsEdited, setManualTagsEdited] = useState(false);
   const [category, setCategory] = useState<AdvisorNoteCategory>('Meeting Summary');
   const [pillarTag, setPillarTag] = useState<AdvisorNotePillarTag>('all');
   const [channel, setChannel] = useState('F2F Meeting');
@@ -85,7 +88,9 @@ export function AdvisorNotesMemoryPanel({
   // Hard Defense-in-Depth: Private Advisor Notes NEVER mount on Client or Co-Browse screens
   if (surface !== 'advisor') return null;
 
-  const activeAiCount = notes.filter((n) => n.include_in_ai_memory !== false && !n.contains_health_redaction_flag).length;
+  const activeAiCount = notes.filter(
+    (n) => n.include_in_ai_memory !== false && !n.contains_health_redaction_flag
+  ).length;
   const firstName = clientName.split(' ')[0];
 
   const demoShorthandChips = [
@@ -98,7 +103,7 @@ export function AdvisorNotesMemoryPanel({
       text: `spoke with ${firstName.toLowerCase()}, wants capital preservation and steady monthly income payout, concerned about late-career equity drawdowns, requested concise 1-page PDF comparison`,
     },
     {
-      label: 'Test PHI Auto-Blocker (Compliance Proof)',
+      label: 'Test PHI Auto-Blocker',
       text: `client mentioned Gleneagles Hospital MRI scan follow-up and L4-L5 diagnosis with HK$4,850 medical claim receipt`,
     },
   ];
@@ -122,17 +127,26 @@ export function AdvisorNotesMemoryPanel({
       if (!res.ok) throw new Error(data.error || 'Structuring failed');
 
       if (data.structured) {
-        setDraftText(data.structured.cleanedSummary || draftText);
+        setDraftText(repairCurrencyArtifacts(data.structured.cleanedSummary || draftText));
         setCategory(data.structured.noteCategory || 'Meeting Summary');
         setPillarTag(data.structured.pillarTag || 'all');
-        setStructuredBullets(Array.isArray(data.structured.structuredBullets) ? data.structured.structuredBullets : []);
+        setManualTagsEdited(true);
+        setStructuredBullets(
+          Array.isArray(data.structured.structuredBullets)
+            ? data.structured.structuredBullets.map((b: string) => repairCurrencyArtifacts(b))
+            : []
+        );
       }
 
       if (data.healthScan?.hasHealthPhi) {
         setPhiWarning(data.healthScan.warningMessage);
         setIncludeInAiMemory(false);
       } else {
-        setStatusBanner(`Shorthand structured cleanly (${data.mode || 'ready'}) — review and click Save to AI Memory.`);
+        setStatusBanner(
+          `Shorthand structured (${data.structured?.noteCategory || 'Summary'} · ${
+            data.structured?.pillarTag || 'all'
+          }) — click Save Note.`
+        );
       }
     } catch {
       setStatusBanner('Could not structure shorthand right now.');
@@ -148,6 +162,13 @@ export function AdvisorNotesMemoryPanel({
     setPhiWarning(null);
     setStatusBanner(null);
     try {
+      // Zero-friction 1-box capture: auto-infer category & consent pillar tag if advisor didn't expand dropdowns
+      const inferred = structureRawShorthandDeterministic(draftText.trim());
+      const finalCategory = manualTagsEdited ? category : inferred.noteCategory;
+      const finalPillarTag = manualTagsEdited ? pillarTag : inferred.pillarTag;
+      const finalBullets =
+        structuredBullets.length > 0 ? structuredBullets : inferred.structuredBullets;
+
       const res = await fetch('/api/crm-notes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
@@ -155,11 +176,11 @@ export function AdvisorNotesMemoryPanel({
           action: 'create',
           client_id: clientId,
           channel,
-          summary: draftText.trim(),
-          note_category: category,
-          pillar_tag: pillarTag,
+          summary: repairCurrencyArtifacts(draftText.trim()),
+          note_category: finalCategory,
+          pillar_tag: finalPillarTag,
           include_in_ai_memory: includeInAiMemory,
-          structured_bullets: structuredBullets,
+          structured_bullets: finalBullets.map((b) => repairCurrencyArtifacts(b)),
         }),
       });
       const data = await res.json();
@@ -171,14 +192,19 @@ export function AdvisorNotesMemoryPanel({
       } else {
         setStatusBanner(
           data.aiMemoryEnabled
-            ? 'Saved to Persistent AI Memory! Copilot, Verbatim Call Scripts & Proposal Cover Notes will now incorporate this context.'
-            : 'Saved privately to CRM notes (AI Memory OFF).'
+            ? `Saved (${finalCategory} · ${finalPillarTag}) to AI Memory — Copilot, Call Pitch & Proposal Cover Notes updated.`
+            : `Saved privately (${finalCategory}, AI Memory OFF).`
         );
-        logDemoEvent('advisor_note_saved', { category, pillarTag, aiMemory: data.aiMemoryEnabled }, clientId);
+        logDemoEvent(
+          'advisor_note_saved',
+          { category: finalCategory, pillarTag: finalPillarTag, aiMemory: data.aiMemoryEnabled },
+          clientId
+        );
       }
 
       setDraftText('');
       setStructuredBullets([]);
+      setManualTagsEdited(false);
       setIncludeInAiMemory(true);
       await loadNotes();
       emitCaseSync(clientId, 'advisor_note_updated');
@@ -237,14 +263,14 @@ export function AdvisorNotesMemoryPanel({
   return (
     <section
       aria-label="Persistent Advisor Discussion Notes and AI Memory"
-      className="bg-white border border-[#E2E6EA] border-t-4 border-t-[#282B3E] p-5 space-y-4"
+      className="bg-white border border-[#E2E6EA] border-t-4 border-t-[#282B3E] p-4 sm:p-5 space-y-4"
     >
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-[#282B3E] text-[#06C7BA]">
-              PERSISTENT ADVISOR NOTES · PRIVATE AI MEMORY
+              PRIVATE ADVISOR MEMORY
             </span>
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3] tabular-nums">
               {activeAiCount} Active in AI Memory
@@ -254,16 +280,16 @@ export function AdvisorNotesMemoryPanel({
             Client Discussion Memory — {clientName}
           </h3>
           <p className="text-xs text-[#5B6172] mt-0.5">
-            Capture call notes or messy shorthand to make Copilot briefings, Verbatim Call Scripts, and Page-1 Proposal
-            Cover Notes smarter. Strictly hidden from Client Portal &amp; Co-Browse; Medical/Health PHI is auto-blocked.
+            Type one messy sentence after a call — tags are auto-detected, Medical/Health PHI is auto-blocked, and
+            private notes never appear on Client Portal or Co-Browse.
           </p>
         </div>
       </div>
 
-      {/* 1-Click Demo Shorthand Chips */}
+      {/* Quick Shorthand Chips */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[10px] font-bold uppercase tracking-wider text-[#5B6172] mr-1">
-          Quick Demo Shorthand:
+          Quick Demo:
         </span>
         {demoShorthandChips.map((chip) => (
           <button
@@ -272,28 +298,29 @@ export function AdvisorNotesMemoryPanel({
             onClick={() => {
               setDraftText(chip.text);
               setStructuredBullets([]);
+              setManualTagsEdited(false);
               setPhiWarning(null);
               setStatusBanner(null);
             }}
-            className="min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-[#F5F7F8] hover:bg-[#E9F7F0] border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
+            className="min-h-[30px] px-2.5 py-1 text-[11px] font-semibold bg-[#F5F7F8] hover:bg-[#E9F7F0] border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] cursor-pointer"
           >
             {chip.label}
           </button>
         ))}
       </div>
 
-      {/* Note Composer Form */}
-      <form onSubmit={handleSaveNote} className="bg-[#FAFBFD] border border-[#E2E6EA] p-4 space-y-3">
+      {/* Streamlined 1-Box Note Composer (Zero CRM Homework) */}
+      <form onSubmit={handleSaveNote} className="bg-[#FAFBFD] border border-[#E2E6EA] p-3.5 space-y-3">
         <div>
-          <label htmlFor="advisor-note-input" className="block text-xs font-bold text-[#282B3E] mb-1">
-            New Discussion Note or Raw Meeting Shorthand (EN / 繁體 / 粵語)
+          <label htmlFor="advisor-note-input" className="sr-only">
+            New Discussion Note or Raw Meeting Shorthand
           </label>
           <textarea
             id="advisor-note-input"
             rows={3}
             value={draftText}
             onChange={(e) => setDraftText(e.target.value)}
-            placeholder="e.g., Met Kelvin, son targeting Imperial London 2036, worried about China equity swings, open to HK$8k/mo RSP if zero lock-in, call Tue 3pm..."
+            placeholder="Jot a quick post-call note in EN / 繁體 / 粵語 (e.g., son aiming Imperial 2036, nervous on China swings, call Tue 3pm)..."
             className="w-full border border-[#E2E6EA] bg-white p-3 text-xs text-[#1E202B] leading-relaxed focus:outline-none focus:border-[#00A758]"
           />
         </div>
@@ -309,92 +336,115 @@ export function AdvisorNotesMemoryPanel({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          <div>
-            <label htmlFor="note-category" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
-              Note Category
-            </label>
-            <select
-              id="note-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as AdvisorNoteCategory)}
-              className="w-full min-h-[38px] border border-[#E2E6EA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#282B3E]"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="note-pillar" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
-              Consent Pillar Tag
-            </label>
-            <select
-              id="note-pillar"
-              value={pillarTag}
-              onChange={(e) => setPillarTag(e.target.value as AdvisorNotePillarTag)}
-              className="w-full min-h-[38px] border border-[#E2E6EA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#282B3E]"
-            >
-              {PILLAR_TAGS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="note-channel" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
-              Channel
-            </label>
-            <select
-              id="note-channel"
-              value={channel}
-              onChange={(e) => setChannel(e.target.value)}
-              className="w-full min-h-[38px] border border-[#E2E6EA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#282B3E]"
-            >
-              {CHANNELS.map((ch) => (
-                <option key={ch} value={ch}>
-                  {ch}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#282B3E] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={includeInAiMemory}
-              onChange={(e) => setIncludeInAiMemory(e.target.checked)}
-              className="w-4 h-4 accent-[#00A758]"
-            />
-            <span>Use in Advisor AI Memory (cited as Advisor Note — never shared with client)</span>
-          </label>
+        {/* Primary Single-Row Action Bar + Collapsible Auto-Tag Disclosure */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedTags((v) => !v)}
+            aria-expanded={showAdvancedTags}
+            className="text-[11px] font-semibold text-[#5B6172] hover:text-[#282B3E] cursor-pointer"
+          >
+            {showAdvancedTags
+              ? 'Hide tag options ▲'
+              : `Auto-tag & options (${manualTagsEdited ? `${category} · ${pillarTag}` : 'Auto-detect'} · AI ${includeInAiMemory ? 'ON' : 'OFF'}) ▼`}
+          </button>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={!draftText.trim() || structuring}
               onClick={handleStructureShorthand}
-              className="min-h-[40px] px-3.5 py-1.5 border border-[#282B3E] bg-white hover:bg-[#282B3E] hover:text-white disabled:opacity-50 text-[#282B3E] text-xs font-semibold transition-colors cursor-pointer"
+              className="min-h-[38px] px-3 py-1.5 border border-[#282B3E] bg-white hover:bg-[#282B3E] hover:text-white disabled:opacity-50 text-[#282B3E] text-xs font-semibold transition-colors cursor-pointer"
             >
-              {structuring ? 'Structuring...' : '✨ Clean & Structure Shorthand'}
+              {structuring ? 'Structuring...' : '✨ Structure'}
             </button>
 
             <button
               type="submit"
               disabled={!draftText.trim() || saving}
-              className="min-h-[40px] px-4 py-1.5 bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer"
+              className="min-h-[38px] px-4 py-1.5 bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-50 text-white text-xs font-bold transition-colors cursor-pointer"
             >
               {saving ? 'Saving...' : 'Save Note'}
             </button>
           </div>
         </div>
+
+        {/* Optional Metadata Override Drawer (Collapsed by Default) */}
+        {showAdvancedTags ? (
+          <div className="pt-3 border-t border-[#E2E6EA] space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label htmlFor="note-category" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
+                  Note Category
+                </label>
+                <select
+                  id="note-category"
+                  value={category}
+                  onChange={(e) => {
+                    setCategory(e.target.value as AdvisorNoteCategory);
+                    setManualTagsEdited(true);
+                  }}
+                  className="w-full min-h-[36px] border border-[#E2E6EA] bg-white px-2.5 py-1 text-xs font-semibold text-[#282B3E]"
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="note-pillar" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
+                  Consent Pillar Tag
+                </label>
+                <select
+                  id="note-pillar"
+                  value={pillarTag}
+                  onChange={(e) => {
+                    setPillarTag(e.target.value as AdvisorNotePillarTag);
+                    setManualTagsEdited(true);
+                  }}
+                  className="w-full min-h-[36px] border border-[#E2E6EA] bg-white px-2.5 py-1 text-xs font-semibold text-[#282B3E]"
+                >
+                  {PILLAR_TAGS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="note-channel" className="block text-[10px] uppercase font-bold text-[#5B6172] mb-1">
+                  Channel
+                </label>
+                <select
+                  id="note-channel"
+                  value={channel}
+                  onChange={(e) => setChannel(e.target.value)}
+                  className="w-full min-h-[36px] border border-[#E2E6EA] bg-white px-2.5 py-1 text-xs font-semibold text-[#282B3E]"
+                >
+                  {CHANNELS.map((ch) => (
+                    <option key={ch} value={ch}>
+                      {ch}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#282B3E] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeInAiMemory}
+                onChange={(e) => setIncludeInAiMemory(e.target.checked)}
+                className="w-4 h-4 accent-[#00A758]"
+              />
+              <span>Use in Advisor AI Memory (cited as Advisor Note — never shared with client)</span>
+            </label>
+          </div>
+        ) : null}
       </form>
 
       {/* Alerts */}
@@ -426,7 +476,7 @@ export function AdvisorNotesMemoryPanel({
           <p className="text-xs text-[#5B6172]">Loading advisor notes...</p>
         ) : notes.length === 0 ? (
           <p className="text-xs text-[#5B6172]">
-            No advisor notes saved yet for {clientName}. Add a note above to personalize AI Copilot &amp; Call Scripts.
+            No advisor notes saved yet for {clientName}. Jot a quick note above to personalize AI Copilot &amp; Call Pitch.
           </p>
         ) : (
           <div className="space-y-2.5">

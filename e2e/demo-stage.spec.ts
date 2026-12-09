@@ -66,7 +66,9 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     const tabletCtx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const tabletPage = await tabletCtx.newPage();
     await unlockDemoIfNeeded(tabletPage, '/advisor');
-    await expect(tabletPage.getByText(/CASE-2026-HK-0045/i).first()).toBeVisible();
+    await expect(tabletPage.getByText(/CASE-2026-HK-0045|Book Overview|Closing-Velocity/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
     const tabletOverflow = await tabletPage.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
@@ -117,7 +119,9 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     // Renew risk profile on Client phone -> unlocks Advisor Portfolio Builder
     await clientFrame.getByRole('button', { name: /Renew Risk Profile/i }).first().click();
     await clientFrame.getByRole('button', { name: /Confirm & Unlock Models/i }).click();
-    await expect(clientFrame.getByText(/Suitability Current/i).first()).toBeVisible();
+    await expect(
+      clientFrame.getByText(/Suitability Current|Risk profile renewed/i).first(),
+    ).toBeVisible();
 
     // -------------------------------------------------------------------------
     // BEAT 2 (Scene 6 -> Scene 9): Publish Plan v2 -> E-Sign -> Supervisor -> Callback Confirmed

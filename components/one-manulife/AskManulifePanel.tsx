@@ -133,7 +133,7 @@ export function AskManulifePanel({
     <div className="bg-white border border-[#E2E6EA] overflow-hidden">
       <div className="bg-[#282B3E] text-white p-5 border-l-4 border-l-[#00A758]">
         <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
-          C12 · Journey J8 · EN / 繁體中文 / 粵語
+          EN / 繁體中文 / 粵語
         </div>
         <h2 className="text-base sm:text-lg font-bold mt-1">{copy.askManulife.title}</h2>
         <p className="text-xs text-[#D7DCE6] mt-1">{copy.askManulife.subtitle}</p>

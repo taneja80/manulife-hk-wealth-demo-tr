@@ -3,19 +3,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
-import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
-import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 import { ConsentValueExchangeNudge } from '@/components/one-manulife/ConsentValueExchangeNudge'
 import { ConsentCentre } from '@/components/one-manulife/ConsentCentre'
 import { ConsentRequestToast } from '@/components/one-manulife/ConsentRequestToast'
 import { InlineConsentStrip } from '@/components/one-manulife/InlineConsentStrip'
+import { ClientHomeSummaryCard } from '@/components/one-manulife/ClientHomeSummaryCard'
 import { PrivateHealthVault } from '@/components/one-manulife/PrivateHealthVault'
-import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
 import { LifeEventSimulatorCard } from '@/components/one-manulife/LifeEventSimulatorCard'
-import { MpfFullPortabilityBanner } from '@/components/one-manulife/MpfFullPortabilityBanner'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
@@ -34,6 +31,9 @@ import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 type PortalTab = 'home' | 'plan' | 'approvals' | 'ask' | 'health' | 'consent'
+type PlanSegment = 'review_life' | 'protection' | 'retirement_models'
+type ActivityMode = 'approvals' | 'documents'
+type ProfileMode = 'consent' | 'health'
 
 function navTabToPortal(tab: ClientNavTab): PortalTab {
   if (tab === 'activity') return 'approvals'
@@ -57,10 +57,11 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       || demo.clients.find((client) => client.id === demo.selected)
       || demo.clients[0]
   const [portalTab, setPortalTab] = useState<PortalTab>('home')
-  const [scope, setScope] = useState('Individual')
   const [currency, setCurrency] = useState(person?.preferred_currency || 'HKD')
-  const [homeDetail, setHomeDetail] = useState<'retirement' | null>(null)
   const [pendingAskPrompt, setPendingAskPrompt] = useState<string | null>(null)
+  const [planSegment, setPlanSegment] = useState<PlanSegment>('review_life')
+  const [activityMode, setActivityMode] = useState<ActivityMode>('approvals')
+  const [profileMode, setProfileMode] = useState<ProfileMode>('consent')
 
   const onSync = useCallback((msg: OneManulifeSyncMessage) => {
     if (
@@ -74,7 +75,11 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     }
     if (msg.type === 'STAGE_SELECT_TAB' && msg.surface === 'client') {
       const tab = (msg.tab || 'home') as ClientNavTab
-      setPortalTab(navTabToPortal(tab))
+      const next = navTabToPortal(tab)
+      setPortalTab(next)
+      if (next === 'approvals') setActivityMode('approvals')
+      if (next === 'consent' || next === 'health') setProfileMode('consent')
+      if (next === 'plan') setPlanSegment('review_life')
     }
   }, [])
 
@@ -108,14 +113,40 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     { id: 'plan', label: copy.navClient.plan },
     { id: 'approvals', label: copy.navClient.activity },
     { id: 'ask', label: copy.navClient.ask },
-    { id: 'health', label: 'Health (Private)' },
-    { id: 'consent', label: 'Consent Centre' },
+    { id: 'consent', label: 'Profile' },
   ]
 
   const pendingApprovalsCount = person.proposals.filter(
     (proposal) => proposal.status !== 'Approved for Execution' && !demo.approved[proposal.id],
   ).length
   const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
+
+  function goPlan(segment: PlanSegment, scrollId?: string) {
+    setPlanSegment(segment)
+    setPortalTab('plan')
+    if (scrollId) {
+      window.setTimeout(() => {
+        document.getElementById(scrollId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 50)
+    }
+  }
+
+  function goProfile(mode: ProfileMode) {
+    setProfileMode(mode)
+    setPortalTab(mode === 'health' ? 'health' : 'consent')
+  }
+
+  function goActivity(mode: ActivityMode) {
+    setActivityMode(mode)
+    setPortalTab('approvals')
+  }
+
+  const segmentBtn = (active: boolean) =>
+    `min-h-[44px] flex-1 px-2 py-2 text-[11px] sm:text-xs font-bold transition-colors cursor-pointer ${
+      active
+        ? 'bg-[#00A758] text-white'
+        : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
+    }`
 
   return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-20 md:pb-8'}`}>
     <ConsentRequestToast
@@ -125,7 +156,21 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       onUpdated={refreshClient}
     />
     {!embedMobile && (
-      <div className="page-heading"><div><div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div><h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1><p>A clearer view of your finances. A more confident way forward.</p></div><div className="heading-actions"><div className="segmented">{['Individual', 'Household'].map((item) => <button className={scope === item ? 'active' : ''} onClick={() => setScope(item)} key={item}>{item}</button>)}</div><label className="currency-label"><span className="sr-only">Currency</span><select value={currency} onChange={(event) => setCurrency(event.target.value)}>{['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}</select></label></div></div>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
+          <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+          <p>A clearer view of your finances. A more confident way forward.</p>
+        </div>
+        <div className="heading-actions">
+          <label className="currency-label">
+            <span className="sr-only">Currency</span>
+            <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
+              {['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
     )}
     {embedMobile && (
       <div className="mb-4">
@@ -133,24 +178,6 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
       </div>
     )}
-
-    <div className="mb-4">
-      <SharedCaseBanner
-        caseRecord={caseRecord}
-        clientName={person.full_name}
-        riskProfile={person.risk_profile}
-        surface="client"
-      />
-    </div>
-
-    <div className="mb-5">
-      <InlineConsentStrip
-        clientId={person.id}
-        consents={consents}
-        onConsentMutated={refreshClient}
-        onOpenFullConsentCentre={() => setPortalTab('consent')}
-      />
-    </div>
 
     {!embedMobile && (
       <nav
@@ -161,9 +188,15 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <button
             key={tab.id}
             type="button"
-            onClick={() => setPortalTab(tab.id)}
+            onClick={() => {
+              if (tab.id === 'consent') goProfile('consent')
+              else if (tab.id === 'approvals') goActivity('approvals')
+              else if (tab.id === 'plan') goPlan('review_life')
+              else setPortalTab(tab.id)
+            }}
             className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-              portalTab === tab.id
+              (tab.id === 'consent' && (portalTab === 'consent' || portalTab === 'health'))
+              || (tab.id !== 'consent' && portalTab === tab.id)
                 ? 'bg-[#00A758] text-white'
                 : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
             }`}
@@ -174,95 +207,191 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       </nav>
     )}
 
-    {portalTab === 'plan' ? (
+    {portalTab === 'home' ? (
       <div className="space-y-4 mb-6">
-        <AnnualReviewAndFactFind
-          clientId={person.id}
-          clientName={person.full_name}
-          riskProfile={person.risk_profile}
-          annualIncomeHkd={person.annual_income_hkd}
-          householdSummary={person.household_summary || undefined}
-          caseRecord={caseRecord}
-          nudges={nudges}
-          surface="client"
-          onMutated={refreshClient}
-          onJumpToPillar={(pillar) => {
-            if (pillar === 'consent') {
-              setPortalTab('consent')
-              return
-            }
-            if (pillar === 'protection') {
-              setPortalTab('health')
-              return
-            }
-            setPortalTab('plan')
-            window.setTimeout(() => {
-              const targetId =
-                pillar === 'retirement'
-                  ? 'plan-retirement-readiness'
-                  : pillar === 'ilp'
-                    ? 'plan-portfolio-builder'
-                    : 'plan-portfolio-builder'
-              document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            }, 50)
-          }}
-        />
-        <LifeEventSimulatorCard
-          clientId={person.id}
-          caseId={caseRecord?.id}
-          annualIncomeHkd={person.annual_income_hkd}
-          householdSummary={person.household_summary}
-          policies={person.policies}
-          ilpAccountValueHkd={ilpAccountValueHkd}
-          onMilestoneApplied={refreshClient}
-        />
-        {protection360 ? <Protection360Wheel report={protection360} /> : null}
-        <div id="plan-retirement-readiness">
-          <RetirementReadinessCard
-            clientId={person.id}
-            caseId={caseRecord?.id}
-            age={person.age}
-            annualIncomeHkd={person.annual_income_hkd}
-            holdings={person.holdings}
-            mpfShared={mpfShared}
-            surface="client"
-            onOpenConsentCentre={() => setPortalTab('consent')}
-            onTimelineMutated={refreshClient}
-          />
-        </div>
-        <div id="plan-portfolio-builder">
-          <PortfolioBuilderAndComparator
+        {holistic ? (
+          <ClientHomeSummaryCard
             clientId={person.id}
             clientName={person.full_name}
-            riskProfile={person.risk_profile}
-            holdings={person.holdings}
+            summary={holistic}
             caseRecord={caseRecord}
-            surface="client"
-            onProposalPublished={refreshClient}
+            pendingProposalsCount={pendingApprovalsCount}
+            hasOpenHealthRequest={hasOpenHealthRequest}
+            advisorName="Alex Cheung"
+            onAdvisorReachLogged={refreshClient}
+            onActionRenewOrReview={() => goPlan('review_life')}
+            onActionViewApprovals={() => goActivity('approvals')}
+            onExplorePillar={(pillar) => {
+              if (pillar === 'protection') {
+                goPlan('protection')
+                return
+              }
+              if (pillar === 'retirement') {
+                goPlan('retirement_models', 'plan-retirement-readiness')
+                return
+              }
+              goPlan('retirement_models', 'plan-portfolio-builder')
+            }}
+            onOpenLifeMilestone={() => goPlan('review_life', 'plan-life-events')}
+            onOpenPolicyUpload={() => goPlan('protection')}
           />
+        ) : null}
+        <InlineConsentStrip
+          clientId={person.id}
+          consents={consents}
+          onConsentMutated={refreshClient}
+          onOpenFullConsentCentre={() => goProfile('consent')}
+        />
+        <ConsentValueExchangeNudge
+          clientId={person.id}
+          consents={consents}
+          advisorName="Alex Cheung"
+          onUpdated={() => { void refreshClients('client') }}
+          onOpenConsentCentre={() => goProfile('consent')}
+        />
+      </div>
+    ) : null}
+
+    {portalTab === 'plan' ? (
+      <div className="space-y-4 mb-6">
+        <div
+          className="grid grid-cols-3 gap-1.5"
+          role="tablist"
+          aria-label="Plan sections"
+        >
+          <button type="button" role="tab" aria-selected={planSegment === 'review_life'} className={segmentBtn(planSegment === 'review_life')} onClick={() => setPlanSegment('review_life')}>
+            Review &amp; Life
+          </button>
+          <button type="button" role="tab" aria-selected={planSegment === 'protection'} className={segmentBtn(planSegment === 'protection')} onClick={() => setPlanSegment('protection')}>
+            Protection
+          </button>
+          <button type="button" role="tab" aria-selected={planSegment === 'retirement_models'} className={segmentBtn(planSegment === 'retirement_models')} onClick={() => setPlanSegment('retirement_models')}>
+            Retirement &amp; Models
+          </button>
         </div>
+
+        {planSegment === 'review_life' ? (
+          <div className="space-y-4">
+            <AnnualReviewAndFactFind
+              clientId={person.id}
+              clientName={person.full_name}
+              riskProfile={person.risk_profile}
+              annualIncomeHkd={person.annual_income_hkd}
+              householdSummary={person.household_summary || undefined}
+              caseRecord={caseRecord}
+              nudges={nudges}
+              surface="client"
+              onMutated={refreshClient}
+              onJumpToPillar={(pillar) => {
+                if (pillar === 'consent') {
+                  goProfile('consent')
+                  return
+                }
+                if (pillar === 'protection') {
+                  setPlanSegment('protection')
+                  return
+                }
+                if (pillar === 'retirement') {
+                  setPlanSegment('retirement_models')
+                  window.setTimeout(() => {
+                    document.getElementById('plan-retirement-readiness')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }, 50)
+                  return
+                }
+                setPlanSegment('retirement_models')
+                window.setTimeout(() => {
+                  document.getElementById('plan-portfolio-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }, 50)
+              }}
+            />
+            <div id="plan-life-events">
+              <LifeEventSimulatorCard
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                annualIncomeHkd={person.annual_income_hkd}
+                householdSummary={person.household_summary}
+                policies={person.policies}
+                ilpAccountValueHkd={ilpAccountValueHkd}
+                onMilestoneApplied={refreshClient}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {planSegment === 'protection' ? (
+          <div className="space-y-4">
+            {protection360 ? <Protection360Wheel report={protection360} /> : null}
+            <ExternalPolicyXRayPanel
+              clientId={person.id}
+              clientName={person.full_name}
+              caseId={caseRecord?.id}
+              surface="client"
+              zeroManulifeProtection={person.policies.length === 0}
+            />
+          </div>
+        ) : null}
+
+        {planSegment === 'retirement_models' ? (
+          <div className="space-y-4">
+            <div id="plan-retirement-readiness">
+              <RetirementReadinessCard
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                age={person.age}
+                annualIncomeHkd={person.annual_income_hkd}
+                holdings={person.holdings}
+                mpfShared={mpfShared}
+                surface="client"
+                onOpenConsentCentre={() => goProfile('consent')}
+                onTimelineMutated={refreshClient}
+              />
+            </div>
+            <div id="plan-portfolio-builder">
+              <PortfolioBuilderAndComparator
+                clientId={person.id}
+                clientName={person.full_name}
+                riskProfile={person.risk_profile}
+                holdings={person.holdings}
+                caseRecord={caseRecord}
+                surface="client"
+                onProposalPublished={refreshClient}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     ) : null}
 
     {portalTab === 'approvals' ? (
       <div className="mb-6 space-y-4">
-        <ApprovalsAndRailsTimeline
-          clientId={person.id}
-          caseId={caseRecord?.id}
-          proposals={person.proposals}
-          surface="client"
-          hasChequePaymentMode={hasChequePaymentMode}
-          onMutated={refreshClient}
-        />
-        <ClientDocumentsVault
-          clientName={person.full_name}
-          policies={person.policies}
-          proposals={person.proposals}
-          onExplainInAskManulife={(prompt) => {
-            setPendingAskPrompt(prompt)
-            setPortalTab('ask')
-          }}
-        />
+        <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="Activity sections">
+          <button type="button" role="tab" aria-selected={activityMode === 'approvals'} className={segmentBtn(activityMode === 'approvals')} onClick={() => setActivityMode('approvals')}>
+            Approvals &amp; Status
+          </button>
+          <button type="button" role="tab" aria-selected={activityMode === 'documents'} className={segmentBtn(activityMode === 'documents')} onClick={() => setActivityMode('documents')}>
+            Documents &amp; Tax
+          </button>
+        </div>
+        {activityMode === 'approvals' ? (
+          <ApprovalsAndRailsTimeline
+            clientId={person.id}
+            caseId={caseRecord?.id}
+            proposals={person.proposals}
+            surface="client"
+            hasChequePaymentMode={hasChequePaymentMode}
+            onMutated={refreshClient}
+          />
+        ) : (
+          <ClientDocumentsVault
+            clientName={person.full_name}
+            policies={person.policies}
+            proposals={person.proposals}
+            onExplainInAskManulife={(prompt) => {
+              setPendingAskPrompt(prompt)
+              setPortalTab('ask')
+            }}
+          />
+        )}
       </div>
     ) : null}
 
@@ -280,104 +409,56 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       </div>
     ) : null}
 
-    {portalTab === 'health' ? (
-      <div className="space-y-4 mb-6">
-        <ExternalPolicyXRayPanel
-          clientId={person.id}
-          clientName={person.full_name}
-          caseId={caseRecord?.id}
-          surface="client"
-          zeroManulifeProtection={person.policies.length === 0}
-        />
-        <PrivateHealthVault
-          clientId={person.id}
-          clientName={person.full_name}
-          surface="client"
-          vhisPlanName={vhisPolicy?.plan_name || 'Manulife VHIS Flexi Plan (Family)'}
-          annualLimitHkd={vhisPolicy?.sum_assured_hkd || 6000000}
-        />
+    {(portalTab === 'consent' || portalTab === 'health') ? (
+      <div className="mb-6 space-y-4">
+        <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="Profile sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portalTab === 'consent' && profileMode === 'consent'}
+            className={segmentBtn(portalTab === 'consent' && profileMode === 'consent')}
+            onClick={() => goProfile('consent')}
+          >
+            Sharing &amp; Consent
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portalTab === 'health' || profileMode === 'health'}
+            className={segmentBtn(portalTab === 'health' || profileMode === 'health')}
+            onClick={() => goProfile('health')}
+          >
+            Private Health Vault 🔒
+          </button>
+        </div>
+        {portalTab === 'consent' ? (
+          <ConsentCentre
+            clientId={person.id}
+            clientName={person.full_name}
+            onConsentMutated={refreshClient}
+          />
+        ) : (
+          <PrivateHealthVault
+            clientId={person.id}
+            clientName={person.full_name}
+            surface="client"
+            vhisPlanName={vhisPolicy?.plan_name || 'Manulife VHIS Flexi Plan (Family)'}
+            annualLimitHkd={vhisPolicy?.sum_assured_hkd || 6000000}
+          />
+        )}
       </div>
-    ) : null}
-
-    {portalTab === 'consent' ? (
-      <ConsentCentre
-        clientId={person.id}
-        clientName={person.full_name}
-        onConsentMutated={refreshClient}
-      />
-    ) : null}
-
-    {portalTab === 'home' ? (
-      <>
-        {holistic ? (
-          <div className="space-y-4 mb-6">
-            <HolisticSummaryStrip
-              summary={holistic}
-              surface="client"
-              hasOpenHealthRequest={hasOpenHealthRequest}
-              onOpenConsentCentre={() => setPortalTab('consent')}
-            />
-            <ConsentValueExchangeNudge
-              clientId={person.id}
-              consents={consents}
-              advisorName="Alex Cheung"
-              onUpdated={() => { void refreshClients('client') }}
-              onOpenConsentCentre={() => setPortalTab('consent')}
-            />
-            <FourPillarGrid
-              clientId={person.id}
-              pillars={holistic.pillars}
-              consents={consents}
-              surface="client"
-              onSelectPillar={(pillar) => {
-                if (pillar === 'protection') {
-                  setPortalTab('health')
-                  return
-                }
-                if (pillar === 'ilp' || pillar === 'investment') {
-                  setPortalTab('plan')
-                  window.setTimeout(() => {
-                    document.getElementById('plan-portfolio-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }, 50)
-                  return
-                }
-                if (pillar === 'retirement') {
-                  setHomeDetail('retirement')
-                }
-              }}
-              onConsentMutated={() => { void refreshClients('client') }}
-            />
-            <LifeEventSimulatorCard
-              clientId={person.id}
-              caseId={caseRecord?.id}
-              annualIncomeHkd={person.annual_income_hkd}
-              householdSummary={person.household_summary}
-              policies={person.policies}
-              ilpAccountValueHkd={ilpAccountValueHkd}
-              onMilestoneApplied={refreshClient}
-            />
-            {homeDetail === 'retirement' ? (
-              <div className="space-y-3" aria-label="Retirement and MPF detail">
-                <MpfFullPortabilityBanner
-                  compact
-                  onLaunchEmpfHandoff={() => {
-                    setPortalTab('plan')
-                    window.setTimeout(() => {
-                      window.dispatchEvent(new Event('one-manulife:open-empf'))
-                    }, 50)
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </>
     ) : null}
 
     <div className="page-footnote"><ShieldCheck size={13}/> Currency conversion uses illustrative rates. Health and tax figures are calculated, not generated.</div>
     <ClientMobileBottomNav
       activeTab={portalToNavTab(portalTab)}
-      onSelectTab={(tab) => setPortalTab(navTabToPortal(tab))}
+      onSelectTab={(tab) => {
+        const next = navTabToPortal(tab)
+        if (next === 'approvals') goActivity('approvals')
+        else if (next === 'consent') goProfile('consent')
+        else if (next === 'plan') goPlan('review_life')
+        else setPortalTab(next)
+      }}
       forceShow={embedMobile}
       pendingApprovalsCount={pendingApprovalsCount}
       unsharedPillarsCount={unsharedPillarsCount}

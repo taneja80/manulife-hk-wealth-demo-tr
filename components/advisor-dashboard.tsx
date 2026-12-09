@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, CircleDollarSign, Clock3, FileText, Layers3, ShieldCheck, Sparkles, TrendingDown } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CircleDollarSign, FileText, Layers3, ShieldCheck, TrendingDown } from 'lucide-react'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { downloadBookOverviewCsv } from '@/lib/export/bookOverviewCsv'
 import { bookMillions } from '@/lib/format'
@@ -87,6 +87,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [customizeClientId, setCustomizeClientId] = useState<string | null>(null)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
   const [workbenchClientId, setWorkbenchClientId] = useState<string | null>(null)
+  const [kpiFocus, setKpiFocus] = useState<'aum' | 'protection' | 'underwater' | 'proposals' | null>(null)
   const clients = demo.clients
   const aum = clients.reduce((sum, client) => sum + client.health.totalAumHkd, 0)
   const protection = clients.reduce((sum, client) => sum + client.policies.reduce((inner, policy) => inner + policy.sum_assured_hkd, 0), 0)
@@ -96,11 +97,21 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const taxCount = clients.filter((client) => client.tax.remainingQdapTvcCapHkd > 0).length
   const mpfCount = clients.filter((client) => client.holdings.some((holding) => holding.category === 'MPF')).length
   const selected = demo.selected || clients[0]?.id || ''
-  const metrics = [
-    { label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length}`, icon: CircleDollarSign },
-    { label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: copy.advisorOverview.kpiProtectionInForceSub, note: '', icon: ShieldCheck },
-    { label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: copy.advisorOverview.kpiUnderwaterClientsSub, note: '', icon: TrendingDown, alert: underwater.length > 0 },
-    { label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length}`, icon: FileText },
+  const metrics: Array<{
+    id: 'aum' | 'protection' | 'underwater' | 'proposals'
+    label: string
+    value: string
+    change: string
+    note: string
+    icon: typeof CircleDollarSign
+    alert?: boolean
+    filter?: 'all' | PriorityFilterTag
+    hash?: string
+  }> = [
+    { id: 'aum', label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length}`, icon: CircleDollarSign, filter: 'all' },
+    { id: 'protection', label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: copy.advisorOverview.kpiProtectionInForceSub, note: '', icon: ShieldCheck, filter: 'zero_protection' },
+    { id: 'underwater', label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: copy.advisorOverview.kpiUnderwaterClientsSub, note: '', icon: TrendingDown, alert: underwater.length > 0, filter: 'underwater' },
+    { id: 'proposals', label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length}`, icon: FileText, hash: '#cases' },
   ]
 
   const priorityRows = useMemo(
@@ -138,11 +149,15 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       })
       if (!res.ok) return
       const data = await res.json()
-      const events = ((data.events || []) as WarmHandoff[]).filter(
-        (event) =>
-          String(event.event_type || '') === 'ai_warm_handoff_to_advisor'
-          || String(event.title || '').toLowerCase().includes('warm ai handoff'),
-      )
+      const events = ((data.events || []) as WarmHandoff[]).filter((event) => {
+        const type = String(event.event_type || '')
+        const title = String(event.title || '').toLowerCase()
+        return (
+          type === 'ai_warm_handoff_to_advisor'
+          || title.includes('warm ai handoff')
+          || title.includes('direct callback request')
+        )
+      })
       setHandoffs(events.slice(0, 8))
     } catch {
       // keep existing
@@ -200,6 +215,42 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         document.getElementById('prioritization-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       })
     }
+  }
+
+  const urgentOps = useMemo(() => {
+    const items: Array<{ key: string; clientId: string; label: string; badge: string }> = []
+    for (const event of handoffs) {
+      const title = String(event.title || '')
+      const isCallback = title.toLowerCase().includes('direct callback')
+      items.push({
+        key: `handoff-${event.id}`,
+        clientId: event.client_id,
+        label: title,
+        badge: isCallback ? 'Direct Callback' : 'Warm AI Handoff',
+      })
+    }
+    for (const client of clients) {
+      for (const proposal of client.proposals) {
+        if (proposal.status === 'Client Approved') {
+          items.push({
+            key: `approved-${proposal.id}`,
+            clientId: client.id,
+            label: `${client.full_name}: ${proposal.title} — Client Approved (same-day follow-through)`,
+            badge: 'Client Approved',
+          })
+        }
+      }
+    }
+    return items.slice(0, 6)
+  }, [handoffs, clients])
+
+  function handleKpiClick(metric: (typeof metrics)[number]) {
+    setKpiFocus(metric.id)
+    if (metric.hash === '#cases') {
+      if (typeof window !== 'undefined') window.location.hash = 'cases'
+      return
+    }
+    if (metric.filter) applyQueueFilter(metric.filter)
   }
 
   function sendBatchReviewNudge() {
@@ -395,33 +446,6 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
 
-    {handoffs.length > 0 && (
-      <div className="mb-2 space-y-1.5" aria-label="Client AI warm handoffs">
-        {handoffs.map((event) => {
-          const client = clients.find((row) => row.id === event.client_id)
-          return (
-            <Link
-              key={event.id}
-              href={`/advisor/clients/${event.client_id}`}
-              className="flex flex-wrap items-center justify-between gap-3 border border-[#F5D3A1] bg-[#FFF6EB] px-4 py-2"
-              onClick={() => queueClientSectionOpen(event.client_id, 'review')}
-            >
-              <div>
-                <div className="inline-flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E89B2D] text-white">
-                    Client AI Handoff — Context Attached
-                  </span>
-                  <span className="text-[11px] text-[#9A5B00] font-semibold">{client?.full_name || 'Client'}</span>
-                </div>
-                <p className="text-xs text-[#7A4500]">{event.title}</p>
-              </div>
-              <span className="text-xs font-semibold text-[#9A5B00] inline-flex items-center gap-1">Open case <ArrowRight size={14}/></span>
-            </Link>
-          )
-        })}
-      </div>
-    )}
-
     <div className="section-topline !mb-1.5 !items-center">
       <div>
         <h2 className="!text-[13px]">{copy.advisorOverview.bookOverviewTitle}</h2>
@@ -433,23 +457,32 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       </div>
     </div>
     <div className="metric-grid boardroom-kpi-grid !mb-2 !gap-2">
-      {metrics.map((metric) => (
-        <div className={`metric-card boardroom-kpi-card ${metric.alert ? 'alert-card' : ''}`} key={metric.label}>
-          <div className="metric-heading">
-            <span>{metric.label}</span>
-            <div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}>
-              <metric.icon size={15} />
+      {metrics.map((metric) => {
+        const active = kpiFocus === metric.id
+        return (
+          <button
+            type="button"
+            className={`metric-card boardroom-kpi-card text-left cursor-pointer transition-colors ${metric.alert ? 'alert-card' : ''} ${active ? 'ring-2 ring-[#00A758] border-[#00A758]' : ''}`}
+            key={metric.label}
+            onClick={() => handleKpiClick(metric)}
+            aria-pressed={active}
+          >
+            <div className="metric-heading">
+              <span>{metric.label}</span>
+              <div className={`metric-icon ${metric.alert ? 'alert-icon' : ''}`}>
+                <metric.icon size={15} />
+              </div>
             </div>
-          </div>
-          <div className="metric-value boardroom-kpi-value">{metric.value}</div>
-          <div className="metric-footer">
-            <span className={metric.alert ? 'alert-text' : 'positive'}>
-              {!metric.alert && <ArrowUpRight size={12} />} {metric.change}
-            </span>
-            {metric.note ? <span>{metric.note}</span> : null}
-          </div>
-        </div>
-      ))}
+            <div className="metric-value boardroom-kpi-value">{metric.value}</div>
+            <div className="metric-footer">
+              <span className={metric.alert ? 'alert-text' : 'positive'}>
+                {!metric.alert && <ArrowUpRight size={12} />} {metric.change}
+              </span>
+              {metric.note ? <span>{metric.note}</span> : null}
+            </div>
+          </button>
+        )
+      })}
     </div>
 
     <TodayActionQueueDrawer
@@ -459,21 +492,46 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
     />
 
-    <div className="workspace-grid !gap-2"><div className="primary-column min-w-0">
-      <section className="panel queue-panel boardroom-queue-panel" id="prioritization-queue">
-        <div className="tabs queue-tabs boardroom-queue-tabs overflow-x-auto">
-          <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
-          <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
+    <section className="panel queue-panel boardroom-queue-panel w-full min-w-0" id="prioritization-queue">
+      {urgentOps.length > 0 && tab === 'queue' ? (
+        <div
+          className="mx-3 mt-2 mb-1 flex flex-wrap items-center gap-2 border border-[#F5D3A1] bg-[#FFF6EB] px-3 py-1.5"
+          aria-label="Urgent Operations Bar"
+        >
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E89B2D] text-white shrink-0">
+            Urgent · Same-Day
+          </span>
+          {urgentOps.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="inline-flex items-center gap-1.5 min-h-[32px] px-2 py-1 text-[11px] font-semibold text-[#7A4500] hover:bg-white/70 cursor-pointer"
+              onClick={() => openClient(item.clientId, item.badge === 'Client Approved' ? 'rails' : 'review')}
+            >
+              <span className="text-[9px] font-bold uppercase tracking-wide text-[#9A5B00]">{item.badge}</span>
+              <span className="truncate max-w-[280px]">{item.label}</span>
+              <ArrowRight size={12} />
+            </button>
+          ))}
         </div>
-        {tab === 'queue' ? (
+      ) : null}
+      <div className="tabs queue-tabs boardroom-queue-tabs overflow-x-auto">
+        <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
+        <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
+      </div>
+      {tab === 'queue' ? (
           <div className="px-3 pb-2 pt-1.5">
             <PriorityQueueTable
               clients={priorityRows}
               selectedClientId={selected}
               activeFilter={queueFilter}
-              onActiveFilterChange={setQueueFilter}
+              onActiveFilterChange={(filter) => {
+                setQueueFilter(filter)
+                setKpiFocus(null)
+              }}
               onOpenClient={(clientId, section) => openClient(clientId, section || 'review')}
               dense
+              defaultFocusLimit={8}
             />
           </div>
         ) : (
@@ -530,19 +588,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             ))}
           </div>
         )}
-      </section>
-    </div><aside className="insights-column min-w-0" id="insights"><section className="panel insight-panel"><div className="side-title"><div className="title-with-icon"><span className="section-icon"><Sparkles size={16}/></span><h2>Today&apos;s insights</h2></div><span className="live-badge">BOOK</span></div><p className="side-description">Ranked from the deterministic closing-priority score.</p>
-      {handoffs[0] ? (
-        <div className="insight-card" style={{ borderLeftColor: '#E89B2D', background: '#FFF6EB' }}>
-          <span className="insight-label" style={{ color: '#9A5B00' }}><span /> CLIENT AI HANDOFF</span>
-          <h3>Context attached from Ask Manulife</h3>
-          <p>{handoffs[0].title}</p>
-          <Link href={`/advisor/clients/${handoffs[0].client_id}`} onClick={() => queueClientSectionOpen(handoffs[0].client_id, 'review')}>Open handoff <ArrowRight size={14}/></Link>
-        </div>
-      ) : null}
-      <div className="insight-card coral-insight"><span className="insight-label"><span /> NEEDS ATTENTION</span><h3>Drawdown conversations</h3><p>{underwater.length} clients are more than 10% below cost.</p><button type="button" onClick={() => applyQueueFilter('underwater')}>Review clients <ArrowRight size={14}/></button></div><div className="insight-card green-insight"><span className="insight-label"><span /> OPPORTUNITY</span><h3>Maturing policies &amp; ready closes</h3><p>{taxCount} clients still have QDAP, TVC or VHIS headroom — prioritize maturing policies and ready-to-close cases.</p><button type="button" onClick={() => applyQueueFilter('maturing_policy')}>View opportunities <ArrowRight size={14}/></button></div><div className="insight-card blue-insight"><span className="insight-label"><span /> CLIENT ACTIVITY</span><h3>High digital engagement</h3><p>{hot.length} clients are at or above a digital intent of 80.</p><button type="button" onClick={() => applyQueueFilter('ready_to_close')}>View activity <ArrowRight size={14}/></button></div></section>
-      <section className="panel activity-panel" id="activity"><div className="side-title"><h2>Recent activity</h2><Clock3 size={16}/></div>{clients.slice(0, 2).map((client) => <div className="activity-row" key={client.id}><span className="activity-icon"><FileText size={14}/></span><div><b>{client.proposals[0]?.title || 'Review queued'}</b><p>{client.full_name} · {client.crm_notes[0]?.summary || client.opportunity}</p><small>{client.last_activity}</small></div></div>)}<Link className="activity-link" href={`/advisor/clients/${selected}`}>View client workspace <ArrowRight size={14}/></Link></section>
-    </aside></div><div className="page-footnote"><ShieldCheck size={13}/> For advisor use only. Figures are calculated from the book, not by a model. <span>MANULIFE WEALTH ADVISORY</span></div>
+    </section>
+    <div className="page-footnote"><ShieldCheck size={13}/> For advisor use only. Figures are calculated from the book, not by a model. <span>MANULIFE WEALTH ADVISORY</span></div>
   </main>
 }
 

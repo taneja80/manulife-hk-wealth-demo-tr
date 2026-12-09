@@ -205,7 +205,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       },
     },
     lifeEvents: {
-      tag: 'JOURNEY J3 · LIFE MILESTONE SIMULATOR',
+      tag: 'LIFE MILESTONE SIMULATOR',
       title: 'Update a Life Milestone',
       subtitle: 'Tell us what changed — see the instant Protection 360° gap update and alert your advisor in one tap.',
       impactPreviewTitle: 'Instant Protection 360° Recalculation (Before vs. After)',
@@ -349,7 +349,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       },
     },
     lifeEvents: {
-      tag: '旅程 J3 · 人生里程碑模擬器',
+      tag: '人生里程碑模擬器',
       title: '更新人生里程碑',
       subtitle: '告知我們最新家庭或事業變化，即時重算「保障360°」缺口並一鍵通知您的理財顧問。',
       impactPreviewTitle: '即時「保障360°」缺口重算（更新前 vs 更新後）',
@@ -493,7 +493,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       },
     },
     lifeEvents: {
-      tag: '旅程 J3 · 人生大事模擬器',
+      tag: '人生大事模擬器',
       title: '匯報人生新階段',
       subtitle: '揀一項最新變化，即刻重計「保障360°」缺口，一撳同步俾你嘅理財顧問跟進。',
       impactPreviewTitle: '即時「保障360°」變化預覽（更新前 vs 更新後）',

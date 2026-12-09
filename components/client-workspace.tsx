@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Presentation, ShieldCheck, Sparkles } from 'lucide-react'
+import { ArrowLeft, ShieldCheck, Sparkles } from 'lucide-react'
 import { modeLabel, postAi } from '@/lib/api-client'
 import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
 import {
@@ -15,17 +15,17 @@ import type { EnrichedClient } from '@/lib/types'
 import { AdvisorBattlecards } from './advisor-battlecards'
 import { FinancialChart } from './financial-chart'
 import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
-import { HolisticSummaryStrip } from '@/components/one-manulife/HolisticSummaryStrip'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
-import { SharedCaseBanner } from '@/components/one-manulife/EpistemicPrimitives'
+import { isRiskProfileExpired } from '@/components/one-manulife/EpistemicPrimitives'
+import { ClientCommandHeader } from '@/components/one-manulife/ClientCommandHeader'
+import { AdvisorCoachAndNotesDock } from '@/components/one-manulife/AdvisorCoachAndNotesDock'
+import { AdvisorOverviewActionHooks } from '@/components/one-manulife/AdvisorOverviewActionHooks'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { ExternalPolicyXRayPanel, type XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyXRayPanel'
-import { VerbatimTalkingPointsCard } from '@/components/one-manulife/VerbatimTalkingPointsCard'
-import { AdvisorNotesMemoryPanel } from '@/components/one-manulife/AdvisorNotesMemoryPanel'
 import {
   CustomizeAndSendProposalModal,
   type CustomizableActionItem,
@@ -34,17 +34,25 @@ import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
 import { consumeClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
+import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore'
 
-const specializedTabs = ['Drawdown Workbench', 'Investment Translator', 'Meeting Debrief'] as const
-type SpecializedTab = (typeof specializedTabs)[number]
 const reviewTabs = [
-  'Health Check & Annual Review',
-  'Portfolio Builder',
-  'Orchestration & Timeline',
-  'Policy X-Ray & Compare',
-  'Specialized Tools',
+  'Overview',
+  'Diagnostics',
+  'Proposals & Rails',
+  'Policy X-Ray',
 ] as const
-type ReviewTab = (typeof reviewTabs)[number]
+export type ReviewTab = (typeof reviewTabs)[number]
+
+const diagnosticsSegments = [
+  'Protection 360°',
+  'Retirement & MPF',
+  'Drawdown & HK Tax',
+  'Translator & Debrief',
+] as const
+type DiagnosticsSegment = (typeof diagnosticsSegments)[number]
+
+export type ProposalsMode = 'Build Proposal' | 'Track & Execute'
 
 type CustomizeModalSeed = {
   title: string
@@ -78,18 +86,21 @@ export function ClientWorkspace({
   id,
   embedStage = false,
   forcedReviewTab,
+  forcedProposalsMode,
   forceOpenXray = false,
   onReviewTabChange,
 }: {
   id: string
   embedStage?: boolean
   forcedReviewTab?: ReviewTab
+  forcedProposalsMode?: ProposalsMode
   forceOpenXray?: boolean
   onReviewTabChange?: (tab: ReviewTab) => void
 }) {
   const demo = useDemoState()
   const person = findClient(demo.clients, id)
-  const [specializedTab, setSpecializedTab] = useState<SpecializedTab>('Drawdown Workbench')
+  const [diagnosticsSegment, setDiagnosticsSegment] = useState<DiagnosticsSegment>('Protection 360°')
+  const [proposalsMode, setProposalsMode] = useState<ProposalsMode>(forcedProposalsMode || 'Build Proposal')
   const [openedDrawdown, setOpenedDrawdown] = useState(false)
   const [drawdown, setDrawdown] = useState<{ mode: string; data: DrawdownCopy } | null>(null)
   const [translation, setTranslation] = useState<{ mode: string; data: Translation } | null>(null)
@@ -100,25 +111,40 @@ export function ClientWorkspace({
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [busy, setBusy] = useState(false)
   const [reviewTab, setReviewTab] = useState<ReviewTab>(
-    forceOpenXray ? 'Policy X-Ray & Compare' : forcedReviewTab || 'Health Check & Annual Review',
+    forceOpenXray ? 'Policy X-Ray' : forcedReviewTab || 'Overview',
   )
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
   const [forceProtectionXray, setForceProtectionXray] = useState(false)
   const [notesRefreshKey, setNotesRefreshKey] = useState(0)
+  const [activeNotesCount, setActiveNotesCount] = useState(0)
+  const [coachDockOpen, setCoachDockOpen] = useState(false)
+  const [coachDockTab, setCoachDockTab] = useState<'pitch' | 'notes'>('pitch')
 
   function sectionToReviewTab(section: AdvisorOpenSection | string): ReviewTab {
-    if (section === 'xray') return 'Policy X-Ray & Compare'
-    if (section === 'builder') return 'Portfolio Builder'
-    if (section === 'rails') return 'Orchestration & Timeline'
-    return 'Health Check & Annual Review'
+    if (section === 'xray') return 'Policy X-Ray'
+    if (section === 'builder' || section === 'rails') return 'Proposals & Rails'
+    if (section === 'protection') return 'Diagnostics'
+    return 'Overview'
   }
 
   function applyOpenSection(section: AdvisorOpenSection | string) {
-    if (section === 'protection') setForceProtectionXray(true)
+    if (section === 'protection') {
+      setForceProtectionXray(true)
+      setDiagnosticsSegment('Protection 360°')
+    } else {
+      setForceProtectionXray(false)
+    }
+    if (section === 'builder') setProposalsMode('Build Proposal')
+    if (section === 'rails') setProposalsMode('Track & Execute')
     const nextTab = sectionToReviewTab(section)
     setReviewTab(nextTab)
     onReviewTabChange?.(nextTab)
+  }
+
+  function openCoachDock(tab: 'pitch' | 'notes') {
+    setCoachDockTab(tab)
+    setCoachDockOpen(true)
   }
 
   useEffect(() => {
@@ -126,11 +152,22 @@ export function ClientWorkspace({
   }, [forcedReviewTab])
 
   useEffect(() => {
+    if (forcedProposalsMode) setProposalsMode(forcedProposalsMode)
+  }, [forcedProposalsMode])
+
+  useEffect(() => {
     if (forceOpenXray) {
-      setReviewTab('Policy X-Ray & Compare')
-      onReviewTabChange?.('Policy X-Ray & Compare')
+      setReviewTab('Policy X-Ray')
+      onReviewTabChange?.('Policy X-Ray')
     }
   }, [forceOpenXray, onReviewTabChange])
+
+  useEffect(() => {
+    if (!forceProtectionXray) return
+    setDiagnosticsSegment('Protection 360°')
+    setReviewTab('Diagnostics')
+    onReviewTabChange?.('Diagnostics')
+  }, [forceProtectionXray, onReviewTabChange])
 
   useEffect(() => {
     const targetId = person?.id || id
@@ -183,22 +220,22 @@ export function ClientWorkspace({
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   useEffect(() => {
     if (person?.health.isUnderwaterAlert && !openedDrawdown) {
-      setReviewTab('Specialized Tools')
-      setSpecializedTab('Drawdown Workbench')
+      setReviewTab('Diagnostics')
+      setDiagnosticsSegment('Drawdown & HK Tax')
       setOpenedDrawdown(true)
-      onReviewTabChange?.('Specialized Tools')
+      onReviewTabChange?.('Diagnostics')
     }
   }, [person?.health.isUnderwaterAlert, openedDrawdown, onReviewTabChange])
   useEffect(() => {
-    if (!person || reviewTab !== 'Specialized Tools') return
+    if (!person || reviewTab !== 'Diagnostics') return
     let cancel = false
-    const run = specializedTab === 'Drawdown Workbench'
+    const run = diagnosticsSegment === 'Drawdown & HK Tax'
       ? postAi<DrawdownCopy>('drawdown', { clientId: person.id }).then((result) => { if (!cancel) setDrawdown(result) })
-      : specializedTab === 'Investment Translator' && section === 'Explainer'
+      : diagnosticsSegment === 'Translator & Debrief' && section === 'Explainer'
         ? postAi<Translation>('translate', { clientId: person.id }).then((result) => { if (!cancel) setTranslation(result) })
         : Promise.resolve()
     return () => { cancel = true; void run }
-  }, [person?.id, reviewTab, specializedTab, section, demo.fallbackMode])
+  }, [person?.id, reviewTab, diagnosticsSegment, section, demo.fallbackMode])
 
   if (!demo.loaded) return <main className="content"><p className="empty-state">Loading the client file…</p></main>
   if (!person) return <main className="content"><p className="empty-state">{demo.error || 'This client is not on the book.'}</p></main>
@@ -227,10 +264,7 @@ export function ClientWorkspace({
   const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
   const refreshAdvisor = () => { void refreshClients('advisor') }
   const zeroManulifeProtection = person.policies.length === 0
-  const showInlineXRay =
-    forceProtectionXray
-    || zeroManulifeProtection
-    || Boolean(person.priority?.filterTags?.includes('premium_step_up'))
+  const riskProfileExpired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at)
 
   function selectReviewTab(next: ReviewTab) {
     setReviewTab(next)
@@ -274,61 +308,82 @@ export function ClientWorkspace({
     ]
   }
 
+  function openDefaultCustomizeProposal() {
+    openCustomizeModal({
+      title: `${clientFullName.split(' ')[0]} Personalized Suitability Proposal`,
+      coverNote: '',
+      actions: defaultRecommendedActions(),
+      gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
+      noChangeBaseline: {
+        currentAsiaConcentrationPct: 70,
+        currentWeightedTerPct: 2.02,
+        proposedAsiaConcentrationPct: 10,
+        proposedTerPct: 1.38,
+      },
+    })
+  }
+
   return <main className={`content workspace-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
     {!embedStage && <Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>}
-    <div className={`page-heading client-heading${embedStage ? ' embed-compact-heading' : ''}`}><div><div className="eyebrow"><span/> CLIENT WORKSPACE <span className="eyebrow-divider">/</span> 360° VIEW</div><div className="profile-heading"><span className={`avatar profile-avatar ${person.color}`}>{person.initials}</span><div><h1 className={embedStage ? 'text-xl' : undefined}>{person.full_name}</h1><p>{person.cohort_label} <span>•</span> Age {person.age_label} <span>•</span> Hong Kong</p></div><span className={`intent-badge ${person.lapse_risk_flag ? '' : 'high'}`}>{person.lapse_risk_flag ? 'Grace period' : 'Active client'}</span></div></div>{!embedStage && <Link className="outline-button" href={`/advisor/clients/${person.id}/co-browse`}><Presentation size={15}/> Start co-browse <ArrowUpRight size={14}/></Link>}</div>
     {holistic ? (
       <div className="space-y-4 mb-6">
-        <SharedCaseBanner
-          caseRecord={caseRecord}
-          clientName={person.full_name}
-          riskProfile={person.risk_profile}
-          surface="advisor"
-        />
-        <HolisticSummaryStrip
-          summary={holistic}
-          surface="advisor"
-          hasOpenHealthRequest={hasOpenHealthRequest}
-        />
-        <FourPillarGrid
+        <ClientCommandHeader
           clientId={person.id}
-          pillars={holistic.pillars}
-          consents={consents}
-          surface="advisor"
-          onConsentMutated={refreshAdvisor}
-          onSelectPillar={(pillar) => {
-            if (pillar === 'protection') {
-              selectReviewTab('Health Check & Annual Review')
-              return
-            }
-            if (pillar === 'ilp' || pillar === 'investment') {
-              selectReviewTab('Portfolio Builder')
-              return
-            }
-            if (pillar === 'retirement') {
-              selectReviewTab('Health Check & Annual Review')
-              window.setTimeout(() => {
-                document.getElementById('retirement-readiness')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }, 50)
-            }
+          clientName={person.full_name}
+          ageLabel={person.age_label}
+          cohortLabel={person.cohort_label}
+          riskProfile={person.risk_profile}
+          lapseRiskFlag={person.lapse_risk_flag}
+          caseRecord={caseRecord}
+          summary={holistic}
+          hasOpenHealthRequest={hasOpenHealthRequest}
+          activeNotesCount={activeNotesCount}
+          embedStage={embedStage}
+          onOpenCoachDock={openCoachDock}
+          onOpenCustomizeProposal={openDefaultCustomizeProposal}
+          onJumpToSuitability={() => {
+            selectReviewTab('Overview')
+            window.setTimeout(() => {
+              document.getElementById('annual-review-and-fact-find')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }, 50)
           }}
         />
-        {showInlineXRay && reviewTab !== 'Policy X-Ray & Compare' ? (
-          <ExternalPolicyXRayPanel
-            clientId={person.id}
-            clientName={person.full_name}
-            caseId={caseRecord?.id}
-            surface="advisor"
-            zeroManulifeProtection={zeroManulifeProtection}
-            onFastTrackProposal={openCustomizeFromXRay}
-          />
-        ) : null}
+        <AdvisorCoachAndNotesDock
+          open={coachDockOpen}
+          initialTab={coachDockTab}
+          onClose={() => setCoachDockOpen(false)}
+          clientId={person.id}
+          clientName={person.full_name}
+          surface="advisor"
+          failSafeMode={demo.fallbackMode}
+          notesRefreshKey={notesRefreshKey}
+          onNotesMutated={(count) => {
+            setNotesRefreshKey((key) => key + 1)
+            if (typeof count === 'number') setActiveNotesCount(count)
+          }}
+          onCustomizeAndSend={(prefill) =>
+            openCustomizeModal({
+              title: `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`,
+              coverNote: prefill.coverNote,
+              actions: defaultRecommendedActions(),
+              whatsappDraft: prefill.whatsappDraft,
+              emailBody: prefill.emailBody,
+              gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
+              noChangeBaseline: {
+                currentAsiaConcentrationPct: 70,
+                currentWeightedTerPct: 2.02,
+                proposedAsiaConcentrationPct: 10,
+                proposedTerPct: 1.38,
+              },
+            })
+          }
+        />
         <section className="panel work-panel">
           <div className="work-panel-heading">
             <div>
               <div className="eyebrow"><span/> ADVISOR REVIEW CANVAS</div>
-              <h2>J2 annual review, Protection 360°, readiness &amp; rails</h2>
-              <p>Shared case spine under the federated pillar cards. Private health claims stay in the client vault only.</p>
+              <h2>Overview, diagnostics, proposals &amp; policy X-Ray</h2>
+              <p>Action-first cockpit: shared case spine, diagnostics, proposal rails, and external policy compare.</p>
             </div>
           </div>
           <div className="tabs workspace-tabs mb-4 overflow-x-auto">
@@ -343,107 +398,300 @@ export function ClientWorkspace({
               </button>
             ))}
           </div>
-          {reviewTab === 'Health Check & Annual Review' ? (
+
+          {reviewTab === 'Overview' ? (
             <div className="space-y-4">
-              <AnnualReviewAndFactFind
-                clientId={person.id}
+              <AdvisorOverviewActionHooks
                 clientName={person.full_name}
-                riskProfile={person.risk_profile}
-                annualIncomeHkd={person.annual_income_hkd}
-                householdSummary={person.household_summary || undefined}
-                caseRecord={caseRecord}
-                nudges={nudges}
-                surface="advisor"
-                onMutated={refreshAdvisor}
-                onJumpToPillar={(pillar) => {
-                  if (pillar === 'consent' || pillar === 'protection' || pillar === 'retirement') {
-                    selectReviewTab('Health Check & Annual Review')
-                    if (pillar === 'retirement') {
-                      window.setTimeout(() => {
-                        document.getElementById('retirement-readiness')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                      }, 50)
-                    }
-                    return
-                  }
-                  if (pillar === 'ilp' || pillar === 'investment') selectReviewTab('Portfolio Builder')
-                }}
+                priority={person.computed?.closingPriority ?? (person.priority as ClosingPriorityAssessment)}
+                unrealizedPnlPct={person.health.unrealizedPnlPct}
+                riskProfileExpired={riskProfileExpired}
+                zeroManulifeProtection={zeroManulifeProtection}
+                externalPolicyScansCount={(person.external_policy_scans || []).length}
+                onOpenCallPitch={() => openCoachDock('pitch')}
+                onOpenQuickNote={() => openCoachDock('notes')}
+                onOpenPolicyXRay={() => selectReviewTab('Policy X-Ray')}
               />
-              {protection360 ? <Protection360Wheel report={protection360} /> : null}
-              <div id="retirement-readiness">
-                <RetirementReadinessCard
+              <div id="annual-review-and-fact-find">
+                <AnnualReviewAndFactFind
                   clientId={person.id}
-                  caseId={caseRecord?.id}
-                  age={person.age}
+                  clientName={person.full_name}
+                  riskProfile={person.risk_profile}
                   annualIncomeHkd={person.annual_income_hkd}
-                  holdings={person.holdings}
-                  mpfShared={mpfShared}
+                  householdSummary={person.household_summary || undefined}
+                  caseRecord={caseRecord}
+                  nudges={nudges}
                   surface="advisor"
-                  onTimelineMutated={refreshAdvisor}
+                  onMutated={refreshAdvisor}
+                  onJumpToPillar={(pillar) => {
+                    if (pillar === 'protection') {
+                      setDiagnosticsSegment('Protection 360°')
+                      selectReviewTab('Diagnostics')
+                      return
+                    }
+                    if (pillar === 'retirement' || pillar === 'consent') {
+                      setDiagnosticsSegment('Retirement & MPF')
+                      selectReviewTab('Diagnostics')
+                      return
+                    }
+                    if (pillar === 'ilp' || pillar === 'investment') {
+                      setProposalsMode('Build Proposal')
+                      selectReviewTab('Proposals & Rails')
+                    }
+                  }}
                 />
               </div>
-              <AdvisorNotesMemoryPanel
+              <FourPillarGrid
                 clientId={person.id}
-                clientName={person.full_name}
+                pillars={holistic.pillars}
+                consents={consents}
                 surface="advisor"
-                failSafeMode={demo.fallbackMode}
-                onNotesMutated={() => setNotesRefreshKey((key) => key + 1)}
-              />
-              <VerbatimTalkingPointsCard
-                clientId={person.id}
-                clientName={person.full_name}
-                surface="advisor"
-                failSafeMode={demo.fallbackMode}
-                notesRefreshKey={notesRefreshKey}
-                onCustomizeAndSend={(prefill) =>
-                  openCustomizeModal({
-                    title: `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`,
-                    coverNote: prefill.coverNote,
-                    actions: defaultRecommendedActions(),
-                    whatsappDraft: prefill.whatsappDraft,
-                    emailBody: prefill.emailBody,
-                    gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
-                    noChangeBaseline: {
-                      currentAsiaConcentrationPct: 70,
-                      currentWeightedTerPct: 2.02,
-                      proposedAsiaConcentrationPct: 10,
-                      proposedTerPct: 1.38,
-                    },
-                  })
-                }
+                onConsentMutated={refreshAdvisor}
+                onSelectPillar={(pillar) => {
+                  if (pillar === 'protection') {
+                    setDiagnosticsSegment('Protection 360°')
+                    selectReviewTab('Diagnostics')
+                    return
+                  }
+                  if (pillar === 'ilp' || pillar === 'investment') {
+                    setProposalsMode('Build Proposal')
+                    selectReviewTab('Proposals & Rails')
+                    return
+                  }
+                  if (pillar === 'retirement') {
+                    setDiagnosticsSegment('Retirement & MPF')
+                    selectReviewTab('Diagnostics')
+                  }
+                }}
               />
             </div>
           ) : null}
-          {reviewTab === 'Portfolio Builder' ? (
-            <PortfolioBuilderAndComparator
-              clientId={person.id}
-              clientName={person.full_name}
-              riskProfile={person.risk_profile}
-              holdings={person.holdings}
-              caseRecord={caseRecord}
-              surface="advisor"
-              onProposalPublished={refreshAdvisor}
-              onCustomizeAndSend={(seed) =>
-                openCustomizeModal({
-                  title: seed.title,
-                  coverNote: seed.coverNote,
-                  actions: seed.actions,
-                  noChangeBaseline: seed.noChangeBaseline,
-                  gl27Mode: 'none',
-                })
-              }
-            />
+
+          {reviewTab === 'Diagnostics' ? (
+            <div className="space-y-4">
+              <div className="tabs workspace-tabs mb-2 overflow-x-auto">
+                {diagnosticsSegments.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={diagnosticsSegment === item ? 'active' : ''}
+                    onClick={() => setDiagnosticsSegment(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+
+              {diagnosticsSegment === 'Protection 360°' ? (
+                protection360 ? <Protection360Wheel report={protection360} /> : (
+                  <p className="empty-state">Protection 360° report is not available for this client yet.</p>
+                )
+              ) : null}
+
+              {diagnosticsSegment === 'Retirement & MPF' ? (
+                <div id="retirement-readiness">
+                  <RetirementReadinessCard
+                    clientId={person.id}
+                    caseId={caseRecord?.id}
+                    age={person.age}
+                    annualIncomeHkd={person.annual_income_hkd}
+                    holdings={person.holdings}
+                    mpfShared={mpfShared}
+                    surface="advisor"
+                    onTimelineMutated={refreshAdvisor}
+                  />
+                </div>
+              ) : null}
+
+              {diagnosticsSegment === 'Drawdown & HK Tax' ? (
+                <div className="space-y-4">
+                  <section className="panel work-panel !border-0 !shadow-none !p-0">
+                    <div className="work-panel-heading">
+                      <div>
+                        <div className="eyebrow"><span/> ADVISOR GUIDANCE</div>
+                        <h2>Navigate the drawdown together</h2>
+                        <p>{person.priority.urgencyTag}. Volatility reduction illustrated at {person.drawdown.volatilityReductionPct}%.</p>
+                      </div>
+                      <span className="internal-badge">INTERNAL ONLY</span>
+                    </div>
+                    <div className="brief-highlight">
+                      <Sparkles size={19}/>
+                      <div>
+                        <b>Empathy-first opening</b>
+                        <p>{drawdown?.data.empathyOpener || 'Preparing the conversation…'}</p>
+                      </div>
+                    </div>
+                    <div className="explanation">
+                      <h3>Behavioral Anchor</h3>
+                      <p>{drawdown?.data.behavioralAnchor}</p>
+                      <p>{drawdown?.data.pathComparisonNarrative}</p>
+                    </div>
+                    <h3 className="chart-title">Three forward paths</h3>
+                    <p className="side-description">Values are HKD millions from the deterministic paths. Not a forecast.</p>
+                    <FinancialChart series={series}/>
+                    <Paths person={person}/>
+                    <span className="live-badge">{modeLabel(drawdown?.mode)}</span>
+                  </section>
+                  <div className="explanation tax-box">
+                    <h3>HK Tax Optimizer</h3>
+                    <p>Household QDAP/TVC headroom {hkd(person.tax.remainingQdapTvcCapHkd)} · VHIS headroom {hkd(person.tax.remainingVhisCapHkd)} · marginal band {person.tax.marginalTaxRatePct}%.</p>
+                    <label>Additional QDAP / TVC <b>{hkd(taxWhatIf)}</b>
+                      <input type="range" min="0" max={person.tax.remainingQdapTvcCapHkd} step="1000" value={taxWhatIf} onChange={(event) => setTaxWhatIf(Number(event.target.value))}/>
+                    </label>
+                    <label>Additional VHIS <b>{hkd(vhisWhatIf)}</b>
+                      <input type="range" min="0" max={person.tax.remainingVhisCapHkd} step="500" value={vhisWhatIf} onChange={(event) => setVhisWhatIf(Number(event.target.value))}/>
+                    </label>
+                    <strong>Illustrative tax saving if this headroom qualifies: {hkd(taxPreview.totalPotentialTaxSavingHkd)}</strong>
+                    <p className="small-disclaimer">QDAP and TVC share a HK$60,000 cap per taxpayer. VHIS is generally capped at HK$8,000 per insured person.</p>
+                  </div>
+                </div>
+              ) : null}
+
+              {diagnosticsSegment === 'Translator & Debrief' ? (
+                <div className="space-y-4">
+                  <section className="panel work-panel !border-0 !shadow-none !p-0">
+                    <div className="work-panel-heading">
+                      <div>
+                        <h2>Investment translator</h2>
+                        <p>Make the complex feel a little more familiar.</p>
+                      </div>
+                      <span className="live-badge">{modeLabel(translation?.mode)}</span>
+                    </div>
+                    <div className="mini-tabs">
+                      {['Explainer', 'Competitive Battlecards'].map((item) => (
+                        <button key={item} type="button" className={section === item ? 'active' : ''} onClick={() => setSection(item)}>
+                          {item}{item === 'Competitive Battlecards' && <small> INTERNAL ONLY</small>}
+                        </button>
+                      ))}
+                    </div>
+                    {section === 'Explainer' ? (
+                      <div className="paths-grid">
+                        {[['Return engine', translation?.data.oneSentenceEngine || 'Preparing…'], ['Realistic downside', translation?.data.realisticDownside || ''], ['Everyday analogy', translation?.data.everydayAnalogy || '']].map(([title, copy], index) => (
+                          <div className="path-card" key={title}>
+                            <span>0{index + 1} / PLAIN ENGLISH</span>
+                            <h3>{title}</h3>
+                            <p>{copy}</p>
+                          </div>
+                        ))}
+                        {translation?.data.top3Objections?.map((item) => (
+                          <div className="explanation" key={item.objection}>
+                            <h3>{item.objection}</h3>
+                            <p>{item.compliantResponse}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    {section === 'Competitive Battlecards' ? <AdvisorBattlecards clientId={person.id} /> : null}
+                  </section>
+                  <section className="panel work-panel !border-0 !shadow-none !p-0">
+                    <div className="work-panel-heading">
+                      <div>
+                        <h2>Meeting debrief</h2>
+                        <p>Turn a sample conversation into a suitability note.</p>
+                      </div>
+                      <span className="live-badge">{modeLabel(debrief?.mode)}</span>
+                    </div>
+                    <label className="field-label" htmlFor="preset">Choose a preset transcript</label>
+                    <select
+                      id="preset"
+                      className="demo-field"
+                      value={transcriptId}
+                      onChange={(event) => { setTranscriptId(event.target.value); setDebrief(null) }}
+                    >
+                      <option value="">Select a conversation</option>
+                      {SAMPLE_TRANSCRIPTS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                    </select>
+                    {transcriptId ? (
+                      <div className="explanation">
+                        <b>{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.channel}</b>
+                        <p className="preserve-lines">{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.text}</p>
+                      </div>
+                    ) : null}
+                    <button
+                      className="primary-button"
+                      disabled={!transcriptId || busy}
+                      onClick={async () => {
+                        setBusy(true)
+                        const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId })
+                        setDebrief(result)
+                        setBusy(false)
+                        await refreshClients()
+                      }}
+                    >
+                      <Sparkles size={15}/> Generate debrief
+                    </button>
+                    {debrief ? (
+                      <div className="debrief-results">
+                        <div className="explanation">
+                          <h3>Structured CRM notes</h3>
+                          <p>{debrief.data.crmSummary}</p>
+                          <h3>Suitability audit trail</h3>
+                          <p><b>Objective:</b> {debrief.data.suitabilityAuditTrail?.clientObjective}</p>
+                          <p><b>Risk:</b> {debrief.data.suitabilityAuditTrail?.riskAlignment}</p>
+                          <p><b>Alternatives:</b> {debrief.data.suitabilityAuditTrail?.alternativesConsidered}</p>
+                          <p>{debrief.data.suitabilityAuditTrail?.advisorAccountabilityNote}</p>
+                        </div>
+                        <div className="explanation">
+                          <h3>Follow-up email · English</h3>
+                          <p className="preserve-lines">{debrief.data.clientFollowUpEmailEn}</p>
+                          <h3>跟進電郵 · 繁體中文</h3>
+                          <p className="preserve-lines">{debrief.data.clientFollowUpSummaryZhHK}</p>
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
+                </div>
+              ) : null}
+            </div>
           ) : null}
-          {reviewTab === 'Orchestration & Timeline' ? (
-            <ApprovalsAndRailsTimeline
-              clientId={person.id}
-              caseId={caseRecord?.id}
-              proposals={person.proposals}
-              surface="advisor"
-              hasChequePaymentMode={hasChequePaymentMode}
-              onMutated={refreshAdvisor}
-            />
+
+          {reviewTab === 'Proposals & Rails' ? (
+            <div className="space-y-4">
+              <div className="tabs workspace-tabs mb-2 overflow-x-auto">
+                {(['Build Proposal', 'Track & Execute'] as const).map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={proposalsMode === item ? 'active' : ''}
+                    onClick={() => setProposalsMode(item)}
+                  >
+                    {item}
+                  </button>
+                ))}
+              </div>
+              {proposalsMode === 'Build Proposal' ? (
+                <PortfolioBuilderAndComparator
+                  clientId={person.id}
+                  clientName={person.full_name}
+                  riskProfile={person.risk_profile}
+                  holdings={person.holdings}
+                  caseRecord={caseRecord}
+                  surface="advisor"
+                  onProposalPublished={refreshAdvisor}
+                  onCustomizeAndSend={(seed) =>
+                    openCustomizeModal({
+                      title: seed.title,
+                      coverNote: seed.coverNote,
+                      actions: seed.actions,
+                      noChangeBaseline: seed.noChangeBaseline,
+                      gl27Mode: 'none',
+                    })
+                  }
+                />
+              ) : (
+                <ApprovalsAndRailsTimeline
+                  clientId={person.id}
+                  caseId={caseRecord?.id}
+                  proposals={person.proposals}
+                  surface="advisor"
+                  hasChequePaymentMode={hasChequePaymentMode}
+                  onMutated={refreshAdvisor}
+                />
+              )}
+            </div>
           ) : null}
-          {reviewTab === 'Policy X-Ray & Compare' ? (
+
+          {reviewTab === 'Policy X-Ray' ? (
             <ExternalPolicyXRayPanel
               clientId={person.id}
               clientName={person.full_name}
@@ -452,174 +700,6 @@ export function ClientWorkspace({
               zeroManulifeProtection={zeroManulifeProtection}
               onFastTrackProposal={openCustomizeFromXRay}
             />
-          ) : null}
-          {reviewTab === 'Specialized Tools' ? (
-            <div className="space-y-4">
-              <div className="tabs workspace-tabs mb-2 overflow-x-auto">
-                {specializedTabs.map((item) => (
-                  <button
-                    key={item}
-                    type="button"
-                    className={specializedTab === item ? 'active' : ''}
-                    onClick={() => setSpecializedTab(item)}
-                  >
-                    {item}
-                  </button>
-                ))}
-              </div>
-              {specializedTab === 'Drawdown Workbench' ? (
-                <section className="panel work-panel !border-0 !shadow-none !p-0">
-                  <div className="work-panel-heading">
-                    <div>
-                      <div className="eyebrow"><span/> ADVISOR GUIDANCE</div>
-                      <h2>Navigate the drawdown together</h2>
-                      <p>{person.priority.urgencyTag}. Volatility reduction illustrated at {person.drawdown.volatilityReductionPct}%.</p>
-                    </div>
-                    <span className="internal-badge">INTERNAL ONLY</span>
-                  </div>
-                  <div className="brief-highlight">
-                    <Sparkles size={19}/>
-                    <div>
-                      <b>Empathy-first opening</b>
-                      <p>{drawdown?.data.empathyOpener || 'Preparing the conversation…'}</p>
-                    </div>
-                  </div>
-                  <div className="explanation">
-                    <h3>Behavioral Anchor</h3>
-                    <p>{drawdown?.data.behavioralAnchor}</p>
-                    <p>{drawdown?.data.pathComparisonNarrative}</p>
-                  </div>
-                  <h3 className="chart-title">Three forward paths</h3>
-                  <p className="side-description">Values are HKD millions from the deterministic paths. Not a forecast.</p>
-                  <FinancialChart series={series}/>
-                  <Paths person={person}/>
-                  <span className="live-badge">{modeLabel(drawdown?.mode)}</span>
-                </section>
-              ) : null}
-              {specializedTab === 'Investment Translator' ? (
-                <section className="panel work-panel !border-0 !shadow-none !p-0">
-                  <div className="work-panel-heading">
-                    <div>
-                      <h2>Investment translator</h2>
-                      <p>Make the complex feel a little more familiar.</p>
-                    </div>
-                    <span className="live-badge">{modeLabel(translation?.mode)}</span>
-                  </div>
-                  <div className="mini-tabs">
-                    {['Explainer', 'HK tax & MPF/dividends', 'Competitive Battlecards'].map((item) => (
-                      <button key={item} type="button" className={section === item ? 'active' : ''} onClick={() => setSection(item)}>
-                        {item}{item === 'Competitive Battlecards' && <small> INTERNAL ONLY</small>}
-                      </button>
-                    ))}
-                  </div>
-                  {section === 'Explainer' ? (
-                    <div className="paths-grid">
-                      {[['Return engine', translation?.data.oneSentenceEngine || 'Preparing…'], ['Realistic downside', translation?.data.realisticDownside || ''], ['Everyday analogy', translation?.data.everydayAnalogy || '']].map(([title, copy], index) => (
-                        <div className="path-card" key={title}>
-                          <span>0{index + 1} / PLAIN ENGLISH</span>
-                          <h3>{title}</h3>
-                          <p>{copy}</p>
-                        </div>
-                      ))}
-                      {translation?.data.top3Objections?.map((item) => (
-                        <div className="explanation" key={item.objection}>
-                          <h3>{item.objection}</h3>
-                          <p>{item.compliantResponse}</p>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  {section === 'HK tax & MPF/dividends' ? (
-                    <>
-                      <div className="proposal-grid">
-                        <div className="proposal-card">
-                          <h3>MPF Conservative (SHK125)</h3>
-                          <p>Capital-preservation MPF sleeve with a known fee. Often over-allocated relative to age-based glidepaths.</p>
-                          <b>Manulife-observable reserve, not a bank product.</b>
-                        </div>
-                        <div className="proposal-card">
-                          <h3>Multi-Asset Income</h3>
-                          <p>{translation?.data.vsTimeDepositComparison}</p>
-                          <b>Illustrative income {hkd(person.drawdown.pathBMonthlyIncomeHkd)} / mo</b>
-                        </div>
-                      </div>
-                      <div className="explanation tax-box">
-                        <h3>HK Tax Optimizer</h3>
-                        <p>Household QDAP/TVC headroom {hkd(person.tax.remainingQdapTvcCapHkd)} · VHIS headroom {hkd(person.tax.remainingVhisCapHkd)} · marginal band {person.tax.marginalTaxRatePct}%.</p>
-                        <label>Additional QDAP / TVC <b>{hkd(taxWhatIf)}</b>
-                          <input type="range" min="0" max={person.tax.remainingQdapTvcCapHkd} step="1000" value={taxWhatIf} onChange={(event) => setTaxWhatIf(Number(event.target.value))}/>
-                        </label>
-                        <label>Additional VHIS <b>{hkd(vhisWhatIf)}</b>
-                          <input type="range" min="0" max={person.tax.remainingVhisCapHkd} step="500" value={vhisWhatIf} onChange={(event) => setVhisWhatIf(Number(event.target.value))}/>
-                        </label>
-                        <strong>Illustrative tax saving if this headroom qualifies: {hkd(taxPreview.totalPotentialTaxSavingHkd)}</strong>
-                        <p className="small-disclaimer">QDAP and TVC share a HK$60,000 cap per taxpayer. VHIS is generally capped at HK$8,000 per insured person.</p>
-                      </div>
-                    </>
-                  ) : null}
-                  {section === 'Competitive Battlecards' ? <AdvisorBattlecards clientId={person.id} /> : null}
-                </section>
-              ) : null}
-              {specializedTab === 'Meeting Debrief' ? (
-                <section className="panel work-panel !border-0 !shadow-none !p-0">
-                  <div className="work-panel-heading">
-                    <div>
-                      <h2>Meeting debrief</h2>
-                      <p>Turn a sample conversation into a suitability note.</p>
-                    </div>
-                    <span className="live-badge">{modeLabel(debrief?.mode)}</span>
-                  </div>
-                  <label className="field-label" htmlFor="preset">Choose a preset transcript</label>
-                  <select
-                    id="preset"
-                    className="demo-field"
-                    value={transcriptId}
-                    onChange={(event) => { setTranscriptId(event.target.value); setDebrief(null) }}
-                  >
-                    <option value="">Select a conversation</option>
-                    {SAMPLE_TRANSCRIPTS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-                  </select>
-                  {transcriptId ? (
-                    <div className="explanation">
-                      <b>{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.channel}</b>
-                      <p className="preserve-lines">{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.text}</p>
-                    </div>
-                  ) : null}
-                  <button
-                    className="primary-button"
-                    disabled={!transcriptId || busy}
-                    onClick={async () => {
-                      setBusy(true)
-                      const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId })
-                      setDebrief(result)
-                      setBusy(false)
-                      await refreshClients()
-                    }}
-                  >
-                    <Sparkles size={15}/> Generate debrief
-                  </button>
-                  {debrief ? (
-                    <div className="debrief-results">
-                      <div className="explanation">
-                        <h3>Structured CRM notes</h3>
-                        <p>{debrief.data.crmSummary}</p>
-                        <h3>Suitability audit trail</h3>
-                        <p><b>Objective:</b> {debrief.data.suitabilityAuditTrail?.clientObjective}</p>
-                        <p><b>Risk:</b> {debrief.data.suitabilityAuditTrail?.riskAlignment}</p>
-                        <p><b>Alternatives:</b> {debrief.data.suitabilityAuditTrail?.alternativesConsidered}</p>
-                        <p>{debrief.data.suitabilityAuditTrail?.advisorAccountabilityNote}</p>
-                      </div>
-                      <div className="explanation">
-                        <h3>Follow-up email · English</h3>
-                        <p className="preserve-lines">{debrief.data.clientFollowUpEmailEn}</p>
-                        <h3>跟進電郵 · 繁體中文</h3>
-                        <p className="preserve-lines">{debrief.data.clientFollowUpSummaryZhHK}</p>
-                      </div>
-                    </div>
-                  ) : null}
-                </section>
-              ) : null}
-            </div>
           ) : null}
         </section>
       </div>
@@ -641,7 +721,8 @@ export function ClientWorkspace({
       noChangeBaseline={customizeSeed?.noChangeBaseline}
       onPublished={async () => {
         await refreshClients('advisor')
-        selectReviewTab('Orchestration & Timeline')
+        setProposalsMode('Track & Execute')
+        selectReviewTab('Proposals & Rails')
       }}
     />
   </main>

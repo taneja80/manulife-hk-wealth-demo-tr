@@ -4,13 +4,26 @@ const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
 
 async function unlockIfNeeded(page: Page, targetPath: string) {
   await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (page.url().includes('/login')) {
-    const pinInput = page.locator('input#pin, input[type="password"]').first();
-    await pinInput.waitFor({ state: 'visible' });
-    await pinInput.fill(DEMO_PIN);
-    await page.getByRole('button', { name: /Enter Executive Demo/i }).click();
-    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-  }
+  if (!page.url().includes('/login')) return;
+
+  const pinInput = page.locator('input#pin');
+  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
+  await pinInput.waitFor({ state: 'visible' });
+  // Wait for hydration so the controlled React form (not native GET) handles submit.
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input#pin') as HTMLInputElement | null;
+    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
+  });
+  await pinInput.fill('');
+  await pinInput.type(DEMO_PIN, { delay: 20 });
+  await expect(pinInput).toHaveValue(DEMO_PIN);
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
+      timeout: 20_000,
+    }),
+    submit.click(),
+  ]);
+  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
 }
 
 test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate Audit', () => {

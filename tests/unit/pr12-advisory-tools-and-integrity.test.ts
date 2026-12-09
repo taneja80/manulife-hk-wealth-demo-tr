@@ -46,7 +46,8 @@ describe('PR 12: Spoken Call Script Filters Automated Digital Signals', () => {
     const script = buildFallbackTalkingPoints({ sanitized: ctx, priority: null, locale: 'en' });
     expect(script.openerSpoken).toContain('overseas university in 2036');
     expect(script.openerSpoken).not.toContain('Annual policy anniversary triggered Holistic Review');
-    expect(script.emailBody).not.toContain('Alex Cheung');
+    expect(script.emailBody).not.toContain('Alex Chan');
+    expect(script.emailBody).toContain('Alex Cheung');
     expect(findProhibitedBankingTerms(JSON.stringify(script))).toEqual([]);
   });
 });

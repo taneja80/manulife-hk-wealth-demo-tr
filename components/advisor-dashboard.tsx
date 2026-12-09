@@ -332,7 +332,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         <CasesHubView
           clients={clients}
           onOpenClientCase={(clientId, section) => openClient(clientId, section)}
-          onMutated={() => refreshClients('advisor')}
+          onMutated={async () => { await refreshClients('advisor') }}
         />
         {sharedDrawers}
       </main>

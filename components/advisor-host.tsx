@@ -109,6 +109,12 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
           setReviewTab('Proposals & Rails')
           setProposalsMode('Track & Execute')
           setView('workspace')
+          return
+        }
+        if (tab === 'xray') {
+          setReviewTab('Policy X-Ray')
+          setForceOpenXray(true)
+          setView('workspace')
         }
       }
     },

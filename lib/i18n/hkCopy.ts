@@ -251,7 +251,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       placeholder: 'Ask about your ILP holdings, fees, TVC tax relief, or MPF...',
       send: 'Ask',
       talkToAdvisor: 'Talk to My Advisor (Share Context & Book Slot)',
-      handoffSuccess: 'Conversation summary sent to your advisor (Alex Chan) and logged on your shared case timeline so you will not have to repeat yourself.',
+      handoffSuccess: 'Conversation summary sent to your advisor (Alex Cheung) and logged on your shared case timeline so you will not have to repeat yourself.',
       guardrailNote: 'Grounded in your statements & approved HK content only · Personal advice is handed off to a licensed advisor.',
       quickPrompts: [
         { label: 'Why did my ILP value drop?', prompt: 'Why did my ILP value drop and what is driving my current fee drag?' },
@@ -395,7 +395,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       placeholder: '查詢您的投連險表現、費用、可扣稅自願性供款 (TVC) 或強積金…',
       send: '發送',
       talkToAdvisor: '聯絡我的理財顧問（同步對話並預約）',
-      handoffSuccess: '對話摘要已傳送予您的理財顧問（Alex Chan）並記錄於共享個案時間軸，無須重複說明。',
+      handoffSuccess: '對話摘要已傳送予您的理財顧問（Alex Cheung）並記錄於共享個案時間軸，無須重複說明。',
       guardrailNote: '僅引用您的帳戶資料及獲批宏利資訊 · 個人投資建議將轉介持牌顧問跟進。',
       quickPrompts: [
         { label: '投連險 (ILP) 為何下跌？', prompt: '為何我的投資相連壽險 (ILP) 價值下跌？目前的地區集中度及費用如何？' },
@@ -539,7 +539,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       placeholder: '可以問：點解我份投連險跌咗？TVC 可以慳幾多稅？',
       send: '問佢',
       talkToAdvisor: '搵我嘅理財顧問傾（帶埋對話摘要預約）',
-      handoffSuccess: '我已經將呢段對話摘要放上你同顧問（Alex Chan）嘅共享個案時間軸，你唔使再由頭講過。',
+      handoffSuccess: '我已經將呢段對話摘要放上你同顧問（Alex Cheung）嘅共享個案時間軸，你唔使再由頭講過。',
       guardrailNote: '只係根據你嘅帳單同宏利核准資料作答 · 涉及揀基金或個人建議會即刻轉介持牌顧問。',
       quickPrompts: [
         { label: '點解我份投連險 (ILP) 價值跌咗？', prompt: '點解我份投連險 (ILP) 價值跌咗？而家係咪太集中喺亞洲股？' },

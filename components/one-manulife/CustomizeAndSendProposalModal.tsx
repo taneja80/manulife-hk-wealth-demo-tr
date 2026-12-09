@@ -83,7 +83,7 @@ export function CustomizeAndSendProposalModal({
     `Hi ${firstName}, I've just sent your customized Manulife proposal (Plan v${nextVersion}: ${title}) to your One Manulife app with a clear Current / Proposed / No Change comparison. You can review and e-sign in 1 tap whenever ready!`;
   const emailText =
     initialEmailBody ||
-    `Subject: Customized Manulife Proposal (Plan v${nextVersion}) — ${title}\n\nHi ${firstName},\n\n${coverNote}\n\nYou can view the branded PDF comparison and e-sign directly inside your One Manulife app.\n\nWarm regards,\nAlex Chan`;
+    `Subject: Customized Manulife Proposal (Plan v${nextVersion}) — ${title}\n\nHi ${firstName},\n\n${coverNote}\n\nYou can view the branded PDF comparison and e-sign directly inside your One Manulife app.\n\nWarm regards,\nAlex Cheung`;
 
   function toggleIndex(idx: number) {
     setSelectedIndexes((prev) =>

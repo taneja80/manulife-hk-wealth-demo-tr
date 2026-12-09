@@ -15,6 +15,7 @@ export type AdvisorReviewSection =
   | 'Portfolio Builder'
   | 'Orchestration & Timeline'
   | 'Policy X-Ray & Compare'
+  | 'Specialized Tools'
 
 interface AdvisorHostProps {
   embedStage?: boolean

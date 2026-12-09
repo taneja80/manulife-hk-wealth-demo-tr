@@ -15,7 +15,7 @@ interface ConsentValueExchangeNudgeProps {
 export function ConsentValueExchangeNudge({
   clientId,
   consents,
-  advisorName = 'Alex Chan',
+  advisorName = 'Alex Cheung',
   onUpdated,
   onOpenConsentCentre,
 }: ConsentValueExchangeNudgeProps) {

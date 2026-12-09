@@ -10,11 +10,30 @@ import { bookMillions } from '@/lib/format'
 import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore'
 import { AdvisorCompactHeader } from '@/components/one-manulife/AdvisorCompactHeader'
+import { CasesHubView } from '@/components/one-manulife/CasesHubView'
+import {
+  CustomizeAndSendProposalModal,
+  type CustomizableActionItem,
+} from '@/components/one-manulife/CustomizeAndSendProposalModal'
 import { HkFundCatalogPanel } from '@/components/one-manulife/HkFundCatalogPanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
+import { PolicyXRayWorkbench } from '@/components/one-manulife/PolicyXRayWorkbench'
 import { PriorityQueueTable } from '@/components/one-manulife/PriorityQueueTable'
+import { ProtectionReviewWorkbench } from '@/components/one-manulife/ProtectionReviewWorkbench'
 import { TodayActionQueueDrawer } from '@/components/one-manulife/TodayActionQueueDrawer'
+import type { XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyXRayPanel'
+import type { Gl27Mode } from '@/data/sample-external-policies'
+import { getActiveCase } from '@/lib/active-case'
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry'
+
+type AdvisorView = 'workbench' | 'knowledge' | 'cases' | 'policy-xray' | 'protection-review'
+
+type CustomizeModalSeed = {
+  title: string
+  coverNote: string
+  actions: CustomizableActionItem[]
+  gl27Mode?: Gl27Mode
+}
 
 type WarmHandoff = {
   id: string
@@ -57,13 +76,17 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const router = useRouter()
   const { copy } = useHkLocale()
   const [tab, setTab] = useState<'queue' | 'autopilot'>('queue')
-  const [view, setView] = useState<'workbench' | 'knowledge'>('workbench')
+  const [view, setView] = useState<AdvisorView>('workbench')
   const [handoffs, setHandoffs] = useState<WarmHandoff[]>([])
   const [queueOpen, setQueueOpen] = useState(false)
   const [queueFilter, setQueueFilter] = useState<'all' | PriorityFilterTag>('all')
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [nudgeNotice, setNudgeNotice] = useState<string | null>(null)
+  const [customizeOpen, setCustomizeOpen] = useState(false)
+  const [customizeClientId, setCustomizeClientId] = useState<string | null>(null)
+  const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
+  const [workbenchClientId, setWorkbenchClientId] = useState<string | null>(null)
   const clients = demo.clients
   const aum = clients.reduce((sum, client) => sum + client.health.totalAumHkd, 0)
   const protection = clients.reduce((sum, client) => sum + client.policies.reduce((inner, policy) => inner + policy.sum_assured_hkd, 0), 0)
@@ -188,7 +211,12 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   useEffect(() => {
     if (typeof window === 'undefined') return
     const sync = () => {
-      setView(window.location.hash === '#knowledge' ? 'knowledge' : 'workbench')
+      const hash = window.location.hash
+      if (hash === '#knowledge') setView('knowledge')
+      else if (hash === '#cases' || hash === '#activity') setView('cases')
+      else if (hash === '#policy-xray') setView('policy-xray')
+      else if (hash === '#protection-review') setView('protection-review')
+      else setView('workbench')
     }
     sync()
     window.addEventListener('hashchange', sync)
@@ -207,10 +235,37 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     router.push(`/advisor/clients/${clientId}`)
   }
 
+  function openCustomizeFromWorkbench(clientId: string, seed: XRayProposalSeed) {
+    selectPersona(clientId)
+    setWorkbenchClientId(clientId)
+    setCustomizeClientId(clientId)
+    setCustomizeSeed({
+      title: seed.title,
+      coverNote: seed.coverNote,
+      actions: seed.actions,
+      gl27Mode: seed.gl27Mode,
+    })
+    setCustomizeOpen(true)
+  }
+
+  const customizeClient = clients.find((client) => client.id === customizeClientId) || null
+  const customizeCase = customizeClient ? getActiveCase(customizeClient) : null
+
+  const activeNavLabel =
+    view === 'knowledge'
+      ? copy.navAdvisor.knowledge
+      : view === 'cases'
+        ? copy.navAdvisor.cases
+        : view === 'policy-xray'
+          ? copy.navAdvisor.policyXray
+          : view === 'protection-review'
+            ? copy.navAdvisor.protectionReview
+            : copy.navAdvisor.today
+
   const compactHeader = (
     <AdvisorCompactHeader
       advisorName="Alex"
-      activeNavLabel={view === 'knowledge' ? copy.navAdvisor.knowledge : copy.navAdvisor.today}
+      activeNavLabel={activeNavLabel}
       clients={clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
       lastRefreshedLabel={lastRefreshedAt}
       refreshing={refreshing}
@@ -227,6 +282,37 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     />
   )
 
+  const sharedDrawers = (
+    <>
+      <TodayActionQueueDrawer
+        open={queueOpen}
+        onClose={() => setQueueOpen(false)}
+        clients={priorityRows}
+        onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
+      />
+      {customizeClient ? (
+        <CustomizeAndSendProposalModal
+          open={customizeOpen}
+          onClose={() => setCustomizeOpen(false)}
+          clientId={customizeClient.id}
+          clientName={customizeClient.full_name}
+          riskProfile={customizeClient.risk_profile}
+          caseRecord={customizeCase}
+          initialTitle={customizeSeed?.title || `${customizeClient.full_name.split(' ')[0]} Personalized Suitability Proposal`}
+          initialCoverNote={customizeSeed?.coverNote || ''}
+          initialActions={customizeSeed?.actions || []}
+          initialGl27Mode={customizeSeed?.gl27Mode || 'none'}
+          onPublished={async () => {
+            await refreshClients('advisor')
+            selectPersona(customizeClient.id)
+            queueClientSectionOpen(customizeClient.id, 'rails')
+            router.push(`/advisor/clients/${customizeClient.id}`)
+          }}
+        />
+      ) : null}
+    </>
+  )
+
   if (view === 'knowledge') {
     return (
       <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
@@ -234,12 +320,72 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         <section className="panel queue-panel" id="knowledge">
           <HkFundCatalogPanel />
         </section>
-        <TodayActionQueueDrawer
-          open={queueOpen}
-          onClose={() => setQueueOpen(false)}
-          clients={priorityRows}
-          onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
+        {sharedDrawers}
+      </main>
+    )
+  }
+
+  if (view === 'cases') {
+    return (
+      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <div className="-mx-7 mb-3">{compactHeader}</div>
+        <CasesHubView
+          clients={clients}
+          onOpenClientCase={(clientId, section) => openClient(clientId, section)}
+          onMutated={() => refreshClients('advisor')}
         />
+        {sharedDrawers}
+      </main>
+    )
+  }
+
+  if (view === 'policy-xray') {
+    return (
+      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <div className="-mx-7 mb-3">{compactHeader}</div>
+        <PolicyXRayWorkbench
+          clients={clients}
+          initialClientId={workbenchClientId || selected || null}
+          onSelectClient={(clientId) => {
+            selectPersona(clientId)
+            setWorkbenchClientId(clientId)
+          }}
+          onFastTrackProposal={openCustomizeFromWorkbench}
+          onLaunchCoBrowse={(clientId) => {
+            selectPersona(clientId)
+            router.push(`/advisor/clients/${clientId}/co-browse`)
+          }}
+        />
+        {sharedDrawers}
+      </main>
+    )
+  }
+
+  if (view === 'protection-review') {
+    return (
+      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <div className="-mx-7 mb-3">{compactHeader}</div>
+        <ProtectionReviewWorkbench
+          clients={clients}
+          initialClientId={workbenchClientId || selected || null}
+          onSelectClient={(clientId) => {
+            selectPersona(clientId)
+            setWorkbenchClientId(clientId)
+          }}
+          onCustomizeProtectionProposal={openCustomizeFromWorkbench}
+          onOpenPolicyXRay={(clientId) => {
+            selectPersona(clientId)
+            setWorkbenchClientId(clientId)
+            if (typeof window !== 'undefined') {
+              window.location.hash = 'policy-xray'
+            }
+          }}
+          onLaunchCoBrowse={(clientId) => {
+            selectPersona(clientId)
+            router.push(`/advisor/clients/${clientId}/co-browse`)
+          }}
+        />
+        {sharedDrawers}
       </main>
     )
   }

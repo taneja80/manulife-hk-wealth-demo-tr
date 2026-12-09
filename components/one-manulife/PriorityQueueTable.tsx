@@ -41,6 +41,12 @@ const FILTER_PILL_IDS: Array<'all' | PriorityFilterTag> = [
   'warm_handoff',
 ];
 
+function compactReadinessLabel(status: ClosingPriorityAssessment['readinessStatus']): string {
+  if (status === 'Ready to Close Today') return 'Ready';
+  if (status.includes('Risk Renewal')) return 'Risk Expired';
+  return 'Consent';
+}
+
 export function PriorityQueueTable({
   clients,
   selectedClientId,
@@ -51,13 +57,14 @@ export function PriorityQueueTable({
 }: PriorityQueueTableProps) {
   const { copy } = useHkLocale();
   const [internalFilter, setInternalFilter] = useState<'all' | PriorityFilterTag>('all');
-  const activeFilter = controlledFilter ?? internalFilter;
-  const setActiveFilter = (next: 'all' | PriorityFilterTag) => {
-    setInternalFilter(next);
-    onActiveFilterChange?.(next);
-  };
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'score' | 'opportunity' | 'intent'>('score');
+
+  const activeFilter = controlledFilter ?? internalFilter;
+  function setActiveFilter(next: 'all' | PriorityFilterTag) {
+    setInternalFilter(next);
+    onActiveFilterChange?.(next);
+  }
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: clients.length };
@@ -87,7 +94,9 @@ export function PriorityQueueTable({
 
   return (
     <div
-      className={`bg-white ${dense ? 'border-0 p-0 space-y-2' : 'border border-[#E2E6EA] p-4 sm:p-5 space-y-4'}`}
+      className={`bg-white ${
+        dense ? 'border-0 p-0 space-y-2' : 'border border-[#E2E6EA] p-4 sm:p-5 space-y-4'
+      }`}
     >
       <div
         className={`flex flex-col xl:flex-row xl:items-center justify-between ${
@@ -98,11 +107,9 @@ export function PriorityQueueTable({
           <h2 className={`font-bold text-[#282B3E] ${dense ? 'text-sm leading-tight' : 'text-base'}`}>
             {copy.advisorOverview.priorityQueueTitle}
           </h2>
-          {!dense ? (
-            <p className="text-xs text-[#5B6172]">{copy.advisorOverview.priorityQueueSub}</p>
-          ) : (
-            <p className="text-[10px] text-[#5B6172] truncate">{copy.advisorOverview.priorityQueueSub}</p>
-          )}
+          <p className={dense ? 'text-[10px] text-[#5B6172] truncate' : 'text-xs text-[#5B6172]'}>
+            {copy.advisorOverview.priorityQueueSub}
+          </p>
         </div>
 
         <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
@@ -113,7 +120,7 @@ export function PriorityQueueTable({
             placeholder={copy.advisorOverview.searchPlaceholder}
             aria-label="Search prioritized clients"
             className={`${
-              dense ? 'min-h-[30px] w-44' : 'min-h-[40px] w-full sm:w-56'
+              dense ? 'min-h-[30px] w-40' : 'min-h-[40px] w-full sm:w-56'
             } border border-[#E2E6EA] px-2.5 py-1 text-xs focus:outline-none focus:border-[#00A758]`}
           />
           <select
@@ -131,7 +138,7 @@ export function PriorityQueueTable({
         </div>
       </div>
 
-      {/* 1-Click Actionable Filter Pills — single scroll row in dense mode */}
+      {/* 1-Click Actionable Filter Pills */}
       <div
         className={`${
           dense ? 'flex flex-nowrap gap-1 overflow-x-auto pb-0.5' : 'flex flex-wrap gap-1.5'
@@ -164,24 +171,24 @@ export function PriorityQueueTable({
         })}
       </div>
 
-      {/* Prioritization Table */}
+      {/* Prioritization Table — Compact Badges & Zero Right-Edge Clipping at 1440px */}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse">
+        <table className="w-full text-xs border-collapse table-auto">
           <thead>
             <tr className="border-b border-[#E2E6EA] text-left text-[10px] uppercase tracking-wider text-[#5B6172]">
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pr-3 font-bold`}>
+              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pr-2 font-bold`}>
                 {copy.advisorOverview.colClient}
               </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-3 font-bold`}>
+              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold whitespace-nowrap`}>
                 {copy.advisorOverview.colScore}
               </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-3 font-bold`}>
+              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold`}>
                 {copy.advisorOverview.colTrigger}
               </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-3 font-bold`}>
+              <th className={`${dense ? 'py-1.5' : 'py-2.5'} px-2 font-bold whitespace-nowrap`}>
                 {copy.advisorOverview.colReadiness}
               </th>
-              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pl-3 font-bold text-right`}>
+              <th className={`${dense ? 'py-1.5' : 'py-2.5'} pl-2 font-bold text-right whitespace-nowrap`}>
                 {copy.advisorOverview.colAction}
               </th>
             </tr>
@@ -195,7 +202,7 @@ export function PriorityQueueTable({
                   : c.priority.score >= 65
                   ? 'bg-[#282B3E] text-white'
                   : 'bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]';
-              const cellPy = dense ? 'py-1.5' : 'py-3';
+              const cellPy = dense ? 'py-1.5' : 'py-2.5';
 
               return (
                 <tr
@@ -204,39 +211,36 @@ export function PriorityQueueTable({
                     isSelected ? 'bg-[#E9F7F0]/40' : ''
                   }`}
                 >
-                  <td className={`${cellPy} pr-3 align-middle`}>
-                    <div className="font-bold text-[#282B3E] leading-tight">
+                  <td className={`${cellPy} pr-2 align-middle`}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenClient(c.id, 'review')}
+                      className="text-left font-bold text-[#282B3E] hover:text-[#007A40] leading-tight cursor-pointer"
+                    >
                       {c.full_name} <span className="font-normal text-[#5B6172]">({c.age})</span>
-                    </div>
+                    </button>
                     {!dense ? (
-                      <div className="text-[11px] text-[#5B6172] truncate max-w-[200px]">
+                      <div className="text-[11px] text-[#5B6172] truncate max-w-[175px]">
                         {c.occupation || c.cohort}
                       </div>
                     ) : null}
                   </td>
 
-                  <td className={`${cellPy} px-3 align-middle`}>
-                    <div className="flex items-center gap-2">
-                      <span className={`px-2 py-0.5 font-bold tabular-nums text-xs ${scoreColor}`}>
+                  <td className={`${cellPy} px-2 align-middle whitespace-nowrap`}>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className={`px-1.5 py-0.5 font-bold tabular-nums text-[11px] ${scoreColor}`}>
                         {c.priority.score}
                       </span>
-                      <span className="text-[10px] font-semibold text-[#5B6172]">{c.priority.tier}</span>
+                      <span className="hidden 2xl:inline text-[10px] font-semibold text-[#5B6172]">
+                        {c.priority.tier}
+                      </span>
                     </div>
-                    {!dense ? (
-                      <div className="w-20 h-1.5 bg-[#EBEEF2] mt-1.5 overflow-hidden">
-                        <div
-                          className="h-full bg-[#00A758]"
-                          style={{ width: `${c.priority.score}%` }}
-                        />
-                      </div>
-                    ) : null}
                   </td>
 
-                  <td className={`${cellPy} px-3 align-middle`}>
-                    <div className="font-bold text-[#282B3E] leading-tight">{c.priority.primaryTrigger}</div>
-                    {!dense ? (
-                      <div className="text-[11px] text-[#5B6172] mt-0.5">{c.priority.secondaryReason}</div>
-                    ) : null}
+                  <td className={`${cellPy} px-2 align-middle`}>
+                    <div className="font-bold text-[#282B3E] leading-tight line-clamp-1">
+                      {c.priority.primaryTrigger}
+                    </div>
                     <div
                       className={`font-semibold text-[#007A40] tabular-nums ${
                         dense ? 'text-[10px]' : 'text-[11px] mt-0.5'
@@ -246,50 +250,47 @@ export function PriorityQueueTable({
                     </div>
                   </td>
 
-                  <td className={`${cellPy} px-3 align-middle`}>
+                  <td className={`${cellPy} px-2 align-middle whitespace-nowrap`}>
                     <span
+                      title={c.priority.readinessStatus}
                       className={`inline-block text-[10px] font-bold uppercase px-2 py-0.5 border ${
                         c.priority.isReadyToClose
                           ? 'bg-[#E9F7F0] text-[#007A40] border-[#BFE8D3]'
                           : 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]'
                       }`}
                     >
-                      {c.priority.readinessStatus}
+                      {compactReadinessLabel(c.priority.readinessStatus)}
                     </span>
                   </td>
 
-                  <td className={`${cellPy} pl-3 align-middle text-right`}>
-                    <div className="inline-flex flex-nowrap justify-end gap-1">
+                  <td className={`${cellPy} pl-2 align-middle text-right whitespace-nowrap`}>
+                    <div className="inline-flex items-center justify-end gap-1">
                       {c.priority.filterTags.includes('zero_protection') ? (
                         <button
                           type="button"
                           onClick={() => onOpenClient(c.id, 'xray')}
-                          className={`${
-                            dense ? 'min-h-[28px] px-2 py-0.5' : 'min-h-[34px] px-2.5 py-1'
-                          } bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap`}
+                          className="min-h-[28px] px-2 py-0.5 bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          Policy X-Ray
+                          X-Ray
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => onOpenClient(c.id, c.priority.isReadyToClose ? 'builder' : 'review')}
-                          className={`${
-                            dense ? 'min-h-[28px] px-2 py-0.5' : 'min-h-[34px] px-2.5 py-1'
-                          } bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap`}
+                          onClick={() =>
+                            onOpenClient(c.id, c.priority.isReadyToClose ? 'builder' : 'review')
+                          }
+                          className="min-h-[28px] px-2 py-0.5 bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          {c.priority.isReadyToClose ? 'Fast-Track' : 'Unblock'}
+                          {c.priority.isReadyToClose ? 'Close' : 'Unblock'}
                         </button>
                       )}
-                      {!dense ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenClient(c.id, 'review')}
-                          className="min-h-[34px] px-2.5 py-1 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
-                        >
-                          Open →
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => onOpenClient(c.id, 'review')}
+                        className="min-h-[28px] px-2 py-0.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
+                      >
+                        Open
+                      </button>
                     </div>
                   </td>
                 </tr>

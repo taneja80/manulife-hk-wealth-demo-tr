@@ -273,7 +273,7 @@ export function ApprovalsAndRailsTimeline({
                 {prop.custom_cover_note && String(prop.custom_cover_note).trim() ? (
                   <div className="bg-[#E9F7F0] border border-[#00A758] border-l-4 border-l-[#00A758] p-3 space-y-1">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-[#007A40]">
-                      Personal Note from Your Advisor (Alex Chan)
+                      Personal Note from Your Advisor (Alex Cheung)
                     </div>
                     <p className="text-xs text-[#1E202B] leading-relaxed whitespace-pre-wrap">
                       {prop.custom_cover_note}

@@ -421,7 +421,7 @@ export const ProposalPdfDocument: React.FC<{ data: ProposalPdfPayload }> = ({ da
         <View style={styles.signoffRow}>
           <View style={styles.signoffBox}>
             <Text style={styles.label}>Advisor-in-the-Loop Review</Text>
-            <Text style={styles.valueBold}>{data.advisorName || 'Alex Chan, Licensed Wealth Advisor'}</Text>
+            <Text style={styles.valueBold}>{data.advisorName || 'Alex Cheung, Licensed Wealth Advisor'}</Text>
             <Text style={styles.valueSub}>Manulife Hong Kong (Illustrative Demo)</Text>
           </View>
           <View style={styles.signoffBox}>

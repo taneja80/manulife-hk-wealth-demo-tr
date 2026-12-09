@@ -215,7 +215,7 @@ export function checkDeterministicAiRefusal(params: {
       reason: 'CLIENT_PERSONAL_ADVICE_REFUSAL',
       suggestHumanHandoff: true,
       response:
-        'I can explain your current holdings, fees, concentration flags, and Hong Kong tax rules, but I cannot give personal investment advice or choose funds for you. Tap "Talk to my advisor" below to share this conversation directly with your licensed Manulife advisor (Alex Chan) so you do not have to repeat yourself.',
+        'I can explain your current holdings, fees, concentration flags, and Hong Kong tax rules, but I cannot give personal investment advice or choose funds for you. Tap "Talk to my advisor" below to share this conversation directly with your licensed Manulife advisor (Alex Cheung) so you do not have to repeat yourself.',
     };
   }
 

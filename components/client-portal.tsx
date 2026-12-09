@@ -148,7 +148,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
     }`
 
-  return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-20 md:pb-8'}`}>
+  return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-24 md:pb-8'}`}>
     <ConsentRequestToast
       clientId={person.id}
       consents={consents}
@@ -160,7 +160,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         <div>
           <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
           <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
-          <p>A clearer view of your finances. A more confident way forward.</p>
+          <p className="hidden sm:block">A clearer view of your finances. A more confident way forward.</p>
         </div>
         <div className="heading-actions">
           <label className="currency-label">
@@ -173,7 +173,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       </div>
     )}
     {embedMobile && (
-      <div className="mb-4">
+      <div className="mb-3">
         <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
         <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
       </div>
@@ -209,6 +209,20 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
 
     {portalTab === 'home' ? (
       <div className="space-y-4 mb-6">
+        <InlineConsentStrip
+          clientId={person.id}
+          consents={consents}
+          advisorName="Alex Cheung"
+          onConsentMutated={refreshClient}
+          onOpenFullConsentCentre={() => goProfile('consent')}
+        />
+        <ConsentValueExchangeNudge
+          clientId={person.id}
+          consents={consents}
+          advisorName="Alex Cheung"
+          onUpdated={() => { void refreshClients('client') }}
+          onOpenConsentCentre={() => goProfile('consent')}
+        />
         {holistic ? (
           <ClientHomeSummaryCard
             clientId={person.id}
@@ -236,19 +250,6 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             onOpenPolicyUpload={() => goPlan('protection')}
           />
         ) : null}
-        <InlineConsentStrip
-          clientId={person.id}
-          consents={consents}
-          onConsentMutated={refreshClient}
-          onOpenFullConsentCentre={() => goProfile('consent')}
-        />
-        <ConsentValueExchangeNudge
-          clientId={person.id}
-          consents={consents}
-          advisorName="Alex Cheung"
-          onUpdated={() => { void refreshClients('client') }}
-          onOpenConsentCentre={() => goProfile('consent')}
-        />
       </div>
     ) : null}
 

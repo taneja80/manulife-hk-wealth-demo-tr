@@ -25,6 +25,7 @@ interface ClientCommandHeaderProps {
   onOpenCoachDock: (tab: 'pitch' | 'notes') => void;
   onOpenCustomizeProposal: () => void;
   onJumpToSuitability?: () => void;
+  onJumpToMpfConsent?: () => void;
 }
 
 export function ClientCommandHeader({
@@ -42,6 +43,7 @@ export function ClientCommandHeader({
   onOpenCoachDock,
   onOpenCustomizeProposal,
   onJumpToSuitability,
+  onJumpToMpfConsent,
 }: ClientCommandHeaderProps) {
   const [expandedDetail, setExpandedDetail] = useState<'none' | 'aum' | 'protection'>('none');
 
@@ -49,11 +51,12 @@ export function ClientCommandHeader({
   const stage = formatPlanStageLabel(caseRecord?.plan_version, caseRecord?.status);
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
   const totalProtectionHeadline = prot.lifeSumAssuredHkd + prot.criticalIllnessSumAssuredHkd;
+  const mpfUnshared = aum.excludedPillars.includes('mpf');
 
   return (
     <div className="sticky top-0 z-20 bg-white border border-[#E2E6EA] border-t-4 border-t-[#00A758] rounded-md shadow-sm">
       <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Client Identity, Case Reference & Suitability Status */}
+        {/* Left: Client Identity, Case Reference, Suitability & MPF Consent Status */}
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base sm:text-lg font-bold text-[#282B3E] leading-tight truncate">
@@ -69,7 +72,7 @@ export function ClientCommandHeader({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="font-mono font-semibold text-[#007A40] text-[11px]">
               {caseRecord?.case_number || 'CASE-ACTIVE'}
             </span>
@@ -90,6 +93,21 @@ export function ClientCommandHeader({
             ) : (
               <span className="px-2.5 py-0.5 rounded-full bg-[#F2F7F4] border border-[#CFE8DA] text-[#007A40] text-[11px] font-semibold">
                 Suitability Current
+              </span>
+            )}
+
+            {/* Persistent MPF Cross-Entity Consent Status Pill */}
+            {mpfUnshared ? (
+              <button
+                type="button"
+                onClick={onJumpToMpfConsent || onJumpToSuitability}
+                className="px-2.5 py-0.5 rounded-full bg-[#FFF8EE] border border-[#E89B2D] text-[#9A5B00] text-[11px] font-bold hover:bg-[#FDEBD2] cursor-pointer"
+              >
+                MPF Separate · Request Access
+              </button>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#EDF9F8] border border-[#BBEAE5] text-[#006E67] text-[11px] font-semibold">
+                MPF Shared ✓
               </span>
             )}
           </div>
@@ -113,6 +131,9 @@ export function ClientCommandHeader({
             </div>
             <div className="text-base font-bold text-[#282B3E] tabular-nums">
               {formatHkdCompact(aum.totalConsentedAumHkd)}
+              {mpfUnshared ? (
+                <span className="text-[10px] font-semibold text-[#9A5B00] ml-1.5">(Excl. MPF)</span>
+              ) : null}
             </div>
           </button>
 
@@ -195,11 +216,17 @@ export function ClientCommandHeader({
           <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
             <div className="text-[11px] font-semibold text-[#006E67]">Retirement (MPF &amp; TVC)</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
-              {aum.excludedPillars.includes('mpf')
-                ? 'Private (not shared by client)'
-                : formatHkdCompact(aum.preservedRetirementMpfHkd)}
+              {mpfUnshared ? (
+                <span className="text-[#9A5B00]">Not shared (PDPO)</span>
+              ) : (
+                formatHkdCompact(aum.preservedRetirementMpfHkd)
+              )}
             </div>
-            <div className="text-[11px] text-[#5B6172]">Preserved to age 65 · executes via eMPF</div>
+            <div className="text-[11px] text-[#5B6172]">
+              {mpfUnshared
+                ? 'Request 1-tap client sharing from Overview'
+                : 'Preserved to age 65 · executes via eMPF'}
+            </div>
           </div>
         </div>
       ) : null}

@@ -3,6 +3,7 @@ import { inferHoldingPillar } from './holisticSummary';
 
 export type PriorityFilterTag =
   | 'ready_to_close'
+  | 'mpf_consent_needed'
   | 'maturing_policy'
   | 'premium_step_up'
   | 'pre_retirement'
@@ -87,6 +88,7 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   const riskExpired = Boolean(
     client.riskProfileExpiresAt && new Date(client.riskProfileExpiresAt).getTime() < Date.now()
   );
+  const hasMpfUnshared = consents.some((c) => c.pillar === 'mpf' && !c.shared_with_advisor);
   const hasUnsharedWealth = consents.some(
     (c) => !c.shared_with_advisor && (c.pillar === 'mpf' || c.pillar === 'ilp' || c.pillar === 'investment')
   );
@@ -99,6 +101,7 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   if (isUnderwater) filterTags.push('underwater');
   if (hasIlpConcentration) filterTags.push('ilp_concentration');
   if (riskExpired) filterTags.push('risk_expired');
+  if (hasMpfUnshared) filterTags.push('mpf_consent_needed');
   if (client.hasWarmHandoff) filterTags.push('warm_handoff');
 
   const isReadyToClose = !riskExpired && !hasUnsharedWealth;
@@ -106,11 +109,17 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
 
   // 1. Event Urgency / Money-in-Motion (0 - 35 pts)
   let eventUrgency = 12;
-  let primaryTrigger = 'Annual Holistic Review Due';
-  let secondaryReason = 'Cross-pillar check & HK$60k TVC/VHIS tax headroom';
+  let primaryTrigger = hasMpfUnshared
+    ? 'Annual Review · MPF Sharing Needed for Full Retirement Check'
+    : 'Annual Holistic Review Due';
+  let secondaryReason = hasMpfUnshared
+    ? 'Request 1-tap HK PDPO / MPFA sharing to include MPF fees & HK$60k TVC tax check'
+    : 'Cross-account review & HK$60k TVC/VHIS tax headroom';
   let opportunityValueHkd = Math.max(totalAum, Math.round(Number(client.annual_income_hkd || 0) * 2));
   let opportunityLabel = 'Reviewable Portfolio';
-  let recommendedFastTrackAction = 'Launch Annual Review & Proposal';
+  let recommendedFastTrackAction = hasMpfUnshared
+    ? 'Request MPF Access & Open Review'
+    : 'Launch Annual Review & Proposal';
   let recommendedModelCode: string | undefined = 'MNL-BB-05';
 
   if (hasMaturingPolicy) {
@@ -118,7 +127,7 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
     opportunityValueHkd = maturingValue || 1850000;
     opportunityLabel = 'Maturing Payout (28d)';
     primaryTrigger = `Policy Matures in 28d (HK$${(opportunityValueHkd / 1_000_000).toFixed(2)}M Payout)`;
-    secondaryReason = 'SHK125 / policy-dividend over-allocation — redeploy into safe monthly income model'
+    secondaryReason = 'SHK125 / policy-dividend over-allocation — redeploy into steady monthly income model';
     recommendedFastTrackAction = 'Fast-Track MNL-CI-01 Maturity Reinvestment';
     recommendedModelCode = 'MNL-CI-01';
   } else if (hasPremiumStepUp) {
@@ -133,10 +142,17 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   } else if (isPreRetirement) {
     eventUrgency = 32;
     opportunityValueHkd = mpfEquity + ilpTotal;
-    opportunityLabel = 'Pre-Retirement Equity at Risk';
-    primaryTrigger = `Pre-Retirement De-Risking (${mpfEquityPct}% MPF Equities)`;
-    secondaryReason = 'Protect sequence-of-returns via ILP MNL-CI-01 + eMPF DIS149/MGRI glidepath';
-    recommendedFastTrackAction = 'Fast-Track Pre-Retirement Glidepath Proposal';
+    opportunityLabel = hasMpfUnshared ? 'Shared Pre-Retirement ILP at Risk' : 'Pre-Retirement Equity at Risk';
+    // Privacy wall: never reveal unshared MPF equity % when MPF consent is not granted
+    primaryTrigger = hasMpfUnshared
+      ? `Pre-Retirement De-Risking (ILP ${ilpAsiaPct}% Asia · MPF Consent Needed)`
+      : `Pre-Retirement De-Risking (${mpfEquityPct}% MPF Equities)`;
+    secondaryReason = hasMpfUnshared
+      ? 'Request 1-tap MPF sharing for full retirement glidepath; review ILP MNL-CI-01 de-risking now'
+      : 'Protect sequence-of-returns via ILP MNL-CI-01 + eMPF DIS149/MGRI glidepath';
+    recommendedFastTrackAction = hasMpfUnshared
+      ? 'Request MPF Access & De-Risk ILP'
+      : 'Fast-Track Pre-Retirement Glidepath Proposal';
     recommendedModelCode = 'MNL-CI-01';
   } else if (hasZeroManulifeProtection) {
     eventUrgency = 30;
@@ -151,10 +167,10 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   } else if (client.hasWarmHandoff) {
     eventUrgency = 31;
     opportunityValueHkd = ilpTotal || totalAum;
-    opportunityLabel = 'Inbound Client Callback';
-    primaryTrigger = 'Client Callback Request — Chat Summary Attached';
+    opportunityLabel = 'Client Callback Request';
+    primaryTrigger = 'Client Requested Advice — Callback Slot Attached';
     secondaryReason = 'Client asked Ask Manulife for switching advice and requested advisor call';
-    recommendedFastTrackAction = 'Open Handoff Context & Close Proposal';
+    recommendedFastTrackAction = 'Open Request Context & Follow Up';
   } else if (isUnderwater) {
     eventUrgency = 27;
     opportunityValueHkd = ilpTotal || totalAum;
@@ -167,7 +183,9 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
     eventUrgency = 26;
     opportunityValueHkd = ilpTotal;
     opportunityLabel = 'Concentrated ILP';
-    primaryTrigger = `ILP ${ilpAsiaPct}% Asia Concentrated + 2 MPF Accounts`;
+    primaryTrigger = hasMpfUnshared
+      ? `ILP ${ilpAsiaPct}% Asia Concentrated · MPF Consent Needed`
+      : `ILP ${ilpAsiaPct}% Asia Concentrated + 2 MPF Accounts`;
     secondaryReason = 'Dual ILP review (existing + future premiums) & 2036 university RSP';
     recommendedFastTrackAction = 'Fast-Track Dual ILP & RSP Plan';
     recommendedModelCode = 'MNL-BB-05';

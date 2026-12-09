@@ -18,6 +18,7 @@ import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
 import { isRiskProfileExpired } from '@/components/one-manulife/EpistemicPrimitives'
 import { ClientCommandHeader } from '@/components/one-manulife/ClientCommandHeader'
+import { AdvisorMpfConsentBanner } from '@/components/one-manulife/AdvisorMpfConsentBanner'
 import { AdvisorCoachAndNotesDock } from '@/components/one-manulife/AdvisorCoachAndNotesDock'
 import { AdvisorOverviewActionHooks } from '@/components/one-manulife/AdvisorOverviewActionHooks'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
@@ -347,6 +348,7 @@ export function ClientWorkspace({
               document.getElementById('annual-review-and-fact-find')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }, 50)
           }}
+          onJumpToMpfConsent={() => selectReviewTab('Overview')}
         />
         <AdvisorCoachAndNotesDock
           open={coachDockOpen}
@@ -403,6 +405,12 @@ export function ClientWorkspace({
 
           {reviewTab === 'Overview' ? (
             <div className="space-y-4">
+              <AdvisorMpfConsentBanner
+                clientId={person.id}
+                clientName={person.full_name}
+                consents={consents}
+                onRequested={refreshAdvisor}
+              />
               <AdvisorOverviewActionHooks
                 clientName={person.full_name}
                 priority={person.computed?.closingPriority ?? (person.priority as ClosingPriorityAssessment)}

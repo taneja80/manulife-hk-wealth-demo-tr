@@ -53,6 +53,13 @@ export function formatMemorySnippet(
  * Operates strictly on SanitizedAiClientContext (zero health claims, zero unconsented pillars,
  * zero retail-banking terms, and advisor-only memory notes).
  */
+export function selectHumanDiscussionNoteForSpeech(
+  notes?: SanitizedAiClientContext['advisorDiscussionNotes']
+) {
+  if (!Array.isArray(notes) || notes.length === 0) return null;
+  return notes.find((n) => !/digital\s*signal|system/i.test(n.channel || '')) || null;
+}
+
 export function buildFallbackTalkingPoints(params: {
   sanitized: SanitizedAiClientContext;
   priority?: ClosingPriorityAssessment | null;
@@ -64,7 +71,7 @@ export function buildFallbackTalkingPoints(params: {
   const oppVal = formatHkdCompact(priority?.opportunityValueHkd || 1000000);
   const riskExpired = sanitized.client.risk_profile_expired;
 
-  const latestMemoryNote = sanitized.advisorDiscussionNotes?.[0] || null;
+  const latestMemoryNote = selectHumanDiscussionNoteForSpeech(sanitized.advisorDiscussionNotes);
   const memorySnippet = formatMemorySnippet(latestMemoryNote);
   const memoryCitationUsed = latestMemoryNote ? latestMemoryNote.citationLabel : null;
 
@@ -130,7 +137,7 @@ export function buildFallbackTalkingPoints(params: {
       softCloseSpoken,
       whatsappDraft: `${firstName} 你好，剛才按我哋傾過嘅重點幫你整理好一頁宏利方案摘要（${trigger}），入面有「現有 vs 建議 vs 不作改動」清楚對比。你可以隨時喺 One Manulife App 檢視！`,
       emailSubject: `宏利個人化理財及保障方案摘要 — ${trigger}`,
-      emailBody: `${firstName} 您好，\n\n${personalizedCoverNote}\n\n請隨時於手機程式內查閱或預約簡短通話。\n\n祝 安康\nAlex Chan\n宏利香港理財顧問`,
+      emailBody: `${firstName} 您好，\n\n${personalizedCoverNote}\n\n請隨時於手機程式內查閱或預約簡短通話。\n\n祝 安康\nAlex Cheung\n宏利香港理財顧問`,
       personalizedCoverNote,
       memoryCitationUsed,
     };
@@ -173,7 +180,7 @@ export function buildFallbackTalkingPoints(params: {
         : `「方案已同步至您的 One Manulife 程式。我們只需 60 秒快速核對三欄比較，如符合您的目標，即可於手機直接完成電子簽署。」`,
       whatsappDraft: `${firstName} 您好，已為您準備好個人化宏利方案（${trigger}），包含「現有／建議／不作改動」三欄對比。歡迎隨時於 One Manulife 程式檢視。`,
       emailSubject: `宏利個人化方案摘要：${trigger}`,
-      emailBody: `${firstName} 您好，\n\n${personalizedCoverNote}\n\n此致\nAlex Chan\n宏利香港理財顧問`,
+      emailBody: `${firstName} 您好，\n\n${personalizedCoverNote}\n\n此致\nAlex Cheung\n宏利香港理財顧問`,
       personalizedCoverNote,
       memoryCitationUsed,
     };
@@ -236,7 +243,7 @@ export function buildFallbackTalkingPoints(params: {
     softCloseSpoken,
     whatsappDraft: `Hi ${firstName}, I've prepared a tailored 1-page Manulife comparison for you (${trigger}) showing Current vs. Proposed vs. No Change side by side. It's ready in your One Manulife app whenever you have 60 seconds—happy to walk through it on a quick call!`,
     emailSubject: `Your Tailored Manulife Comparison — ${trigger}`,
-    emailBody: `Hi ${firstName},\n\n${personalizedCoverNote}\n\nNo re-keying is required—you can review the branded PDF summary and e-sign directly in the app, or book a quick call if you have any questions.\n\nWarm regards,\nAlex Chan\nManulife Hong Kong Wealth & Protection Advisor`,
+    emailBody: `Hi ${firstName},\n\n${personalizedCoverNote}\n\nNo re-keying is required—you can review the branded PDF summary and e-sign directly in the app, or book a quick call if you have any questions.\n\nWarm regards,\nAlex Cheung\nManulife Hong Kong Wealth & Protection Advisor`,
     personalizedCoverNote,
     memoryCitationUsed,
   };

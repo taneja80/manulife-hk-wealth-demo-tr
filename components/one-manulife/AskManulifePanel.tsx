@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
@@ -10,6 +10,8 @@ interface AskManulifePanelProps {
   clientName: string;
   caseId?: string | null;
   failSafeMode?: boolean;
+  initialPrompt?: string | null;
+  onInitialPromptConsumed?: () => void;
   onHandoffLogged?: () => Promise<void> | void;
 }
 
@@ -27,6 +29,8 @@ export function AskManulifePanel({
   clientName,
   caseId,
   failSafeMode = false,
+  initialPrompt,
+  onInitialPromptConsumed,
   onHandoffLogged,
 }: AskManulifePanelProps) {
   const { locale, copy } = useHkLocale();
@@ -36,52 +40,70 @@ export function AskManulifePanel({
   const [selectedSlot, setSelectedSlot] = useState('Tomorrow 11:00 AM HKT (Video / In-Person)');
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [handoffDone, setHandoffDone] = useState(false);
+  const lastConsumedPromptRef = useRef<string | null>(null);
 
-  async function sendPrompt(promptText: string) {
-    const trimmed = promptText.trim();
-    if (!trimmed || loading) return;
-    setMessages((prev) => [...prev, { id: `c-${Date.now()}`, role: 'client', text: trimmed }]);
-    setInput('');
-    setLoading(true);
-    setHandoffDone(false);
+  const sendPrompt = useCallback(
+    async (promptText: string) => {
+      const trimmed = promptText.trim();
+      if (!trimmed || loading) return;
+      setMessages((prev) => [...prev, { id: `c-${Date.now()}`, role: 'client', text: trimmed }]);
+      setInput('');
+      setLoading(true);
+      setHandoffDone(false);
 
-    try {
-      const res = await fetch('/api/ai/ask-manulife', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'client' },
-        body: JSON.stringify({
-          question: trimmed,
-          clientId,
-          locale,
-          failSafeMode,
-        }),
-      });
-      const data = await res.json();
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `b-${Date.now()}`,
-          role: 'assistant',
-          text: data.answer || data.error || 'Unable to respond right now.',
-          citations: Array.isArray(data.citations) ? data.citations : [],
-          suggestHumanHandoff: Boolean(data.suggestHumanHandoff),
-          mode: data.mode,
-        },
-      ]);
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { id: `err-${Date.now()}`, role: 'assistant', text: 'Unable to reach Ask Manulife right now.' },
-      ]);
-    } finally {
-      setLoading(false);
+      try {
+        const res = await fetch('/api/ai/ask-manulife', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'client' },
+          body: JSON.stringify({
+            question: trimmed,
+            clientId,
+            locale,
+            failSafeMode,
+          }),
+        });
+        const data = await res.json();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `b-${Date.now()}`,
+            role: 'assistant',
+            text: data.answer || data.error || 'Unable to respond right now.',
+            citations: Array.isArray(data.citations) ? data.citations : [],
+            suggestHumanHandoff: Boolean(data.suggestHumanHandoff),
+            mode: data.mode,
+          },
+        ]);
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            text: 'Unable to reach Ask Manulife right now.',
+          },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [clientId, failSafeMode, loading, locale]
+  );
+
+  useEffect(() => {
+    if (initialPrompt && initialPrompt !== lastConsumedPromptRef.current) {
+      lastConsumedPromptRef.current = initialPrompt;
+      void sendPrompt(initialPrompt);
+      onInitialPromptConsumed?.();
     }
-  }
+  }, [initialPrompt, onInitialPromptConsumed, sendPrompt]);
 
   async function triggerWarmAdvisorHandoff() {
     setHandoffBusy(true);
     try {
-      const lastUserQ = [...messages].reverse().find((m) => m.role === 'client')?.text || 'Fund switching & annual review question';
+      const lastUserQ =
+        [...messages].reverse().find((m) => m.role === 'client')?.text ||
+        'Fund switching & annual review question';
       await fetch('/api/timeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'client' },
@@ -94,13 +116,13 @@ export function AskManulifePanel({
           title: `Warm AI Handoff from ${clientName}: Requested licensed advice ("${lastUserQ.slice(0, 70)}") · Slot: ${selectedSlot}`,
           status_badge: 'Awaiting confirmation',
           source_system: 'Ask Manulife (J8 Escalation)',
-          next_actor: 'Advisor (Alex Chan): Review context & confirm meeting slot',
+          next_actor: 'Advisor (Alex Cheung): Review context & confirm meeting slot',
           payload: { lastUserQuestion: lastUserQ, preferredSlot: selectedSlot, locale },
         }),
       });
       setHandoffDone(true);
+      logDemoEvent('ask_manulife_handoff', { locale, preferredSlot: selectedSlot }, clientId);
       emitCaseSync(clientId, 'client_warm_handoff');
-      void logDemoEvent('ask_manulife_handoff', { preferredSlot: selectedSlot }, clientId);
       await onHandoffLogged?.();
     } finally {
       setHandoffBusy(false);
@@ -121,13 +143,12 @@ export function AskManulifePanel({
         {copy.askManulife.guardrailNote}
       </div>
 
-      {/* Quick Storyboard Prompt Chips */}
       <div className="p-4 bg-[#F5F7F8] border-b border-[#E2E6EA] flex flex-wrap gap-2">
         {copy.askManulife.quickPrompts.map((qp) => (
           <button
             key={qp.label}
             type="button"
-            onClick={() => sendPrompt(qp.prompt)}
+            onClick={() => void sendPrompt(qp.prompt)}
             className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-white border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] cursor-pointer text-left"
           >
             {qp.label}
@@ -135,7 +156,6 @@ export function AskManulifePanel({
         ))}
       </div>
 
-      {/* Messages */}
       <div className="p-4 space-y-3 min-h-[240px] max-h-[420px] overflow-y-auto bg-[#FAFBFD]">
         {messages.length === 0 ? (
           <p className="text-xs text-[#5B6172]">
@@ -169,7 +189,6 @@ export function AskManulifePanel({
                 </div>
               ) : null}
 
-              {/* Warm Handoff Card on Personal-Advice Refusal */}
               {m.suggestHumanHandoff ? (
                 <div className="mt-3 p-3 bg-white border border-[#E2E6EA] space-y-2.5">
                   <div className="font-bold text-[#282B3E]">
@@ -216,11 +235,10 @@ export function AskManulifePanel({
         ) : null}
       </div>
 
-      {/* Input */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          sendPrompt(input);
+          void sendPrompt(input);
         }}
         className="p-3 bg-white border-t border-[#E2E6EA] flex gap-2"
       >

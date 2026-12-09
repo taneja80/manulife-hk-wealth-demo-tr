@@ -15,6 +15,9 @@ import { AdvisorCopilotDrawer } from '@/components/one-manulife/AdvisorCopilotDr
 import { AdvisorNotificationsPopover } from '@/components/one-manulife/AdvisorNotificationsPopover'
 import { AdvisorSettingsPopover } from '@/components/one-manulife/AdvisorSettingsPopover'
 import { Scene12ImpactModal } from '@/components/one-manulife/Scene12ImpactModal'
+import { SupportCentreModal } from '@/components/one-manulife/SupportCentreModal'
+
+const ADVISOR_HASH_VIEWS = new Set(['#knowledge', '#cases', '#activity', '#policy-xray', '#protection-review'])
 
 export function AppShell({
   children,
@@ -37,6 +40,7 @@ export function AppShell({
   const [busy, setBusy] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
   const [impactOpen, setImpactOpen] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
   const [hash, setHash] = useState('')
   const coBrowse = path.includes('co-browse')
   const clientPortal = path === '/client'
@@ -53,7 +57,7 @@ export function AppShell({
     { id: 'today', label: copy.navAdvisor.today, icon: LayoutDashboard, href: '/advisor' },
     { id: 'clients', label: copy.navAdvisor.clients, icon: Users, href: `/advisor/clients/${navId}` },
     { id: 'knowledge', label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
-    { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#activity' },
+    { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#cases' },
   ]
   const toolNav = [
     { id: 'policy-xray', label: copy.navAdvisor.policyXray, icon: ScanSearch },
@@ -65,16 +69,30 @@ export function AppShell({
   const hideAdvisorChromeHeader = !clientPortal && !coBrowse && path === '/advisor' && !selectedId
 
   function isNavActive(id: string) {
-    if (id === 'today') return path === '/advisor' && hash !== '#knowledge' && hash !== '#activity'
+    if (id === 'today') return path === '/advisor' && !ADVISOR_HASH_VIEWS.has(hash)
     if (id === 'clients') {
-      return path.includes('/clients/') && !path.includes('co-browse') && hash !== '#xray' && hash !== '#protection'
+      return path.includes('/clients/') && !path.includes('co-browse')
     }
     if (id === 'knowledge') return path === '/advisor' && hash === '#knowledge'
-    if (id === 'cases') return path === '/advisor' && hash === '#activity'
-    if (id === 'policy-xray') return path.includes('/clients/') && !path.includes('co-browse') && hash === '#xray'
-    if (id === 'protection') return path.includes('/clients/') && !path.includes('co-browse') && hash === '#protection'
+    if (id === 'cases') return path === '/advisor' && (hash === '#cases' || hash === '#activity')
+    if (id === 'policy-xray') return path === '/advisor' && hash === '#policy-xray'
+    if (id === 'protection') return path === '/advisor' && hash === '#protection-review'
     if (id === 'client-portal') return clientPortal
     return false
+  }
+
+  function syncAdvisorHash(nextHash: string) {
+    if (path === '/advisor') {
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash.replace(/^#/, '')
+      } else {
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      }
+      setHash(nextHash)
+      return
+    }
+    router.push(`/advisor${nextHash}`)
+    setHash(nextHash)
   }
 
   function openTool(id: (typeof toolNav)[number]['id']) {
@@ -82,12 +100,18 @@ export function AppShell({
       router.push(`/client?clientId=${encodeURIComponent(navId)}`)
       return
     }
-    const section: AdvisorOpenSection = id === 'policy-xray' ? 'xray' : 'protection'
-    selectPersona(navId)
-    queueClientSectionOpen(navId, section)
-    const nextHash = id === 'policy-xray' ? '#xray' : '#protection'
-    router.push(`/advisor/clients/${navId}${nextHash}`)
-    setHash(nextHash)
+    const nextHash = id === 'policy-xray' ? '#policy-xray' : '#protection-review'
+    syncAdvisorHash(nextHash)
+  }
+
+  async function signOut() {
+    try {
+      await fetch('/api/auth', { method: 'DELETE' })
+    } catch {
+      // still redirect to login so the demo gate reappears
+    }
+    router.push('/login')
+    router.refresh()
   }
 
   function openClientFromAlert(clientId: string, section: AdvisorOpenSection) {
@@ -201,27 +225,13 @@ export function AppShell({
             return
           }
           if (item.id === 'knowledge') {
-            if (path === '/advisor') {
-              event.preventDefault()
-              if (window.location.hash !== '#knowledge') {
-                window.location.hash = 'knowledge'
-              } else {
-                window.dispatchEvent(new HashChangeEvent('hashchange'))
-              }
-            }
-            setHash('#knowledge')
+            event.preventDefault()
+            syncAdvisorHash('#knowledge')
             return
           }
           if (item.id === 'cases') {
-            if (path === '/advisor') {
-              event.preventDefault()
-              if (window.location.hash !== '#activity') {
-                window.location.hash = 'activity'
-              } else {
-                window.dispatchEvent(new HashChangeEvent('hashchange'))
-              }
-            }
-            setHash('#activity')
+            event.preventDefault()
+            syncAdvisorHash('#cases')
           }
         }}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
         <div className="rail-label rail-lower">ADVISORY TOOLS</div>
@@ -238,7 +248,23 @@ export function AppShell({
             </button>
           ))}
         </nav>
-        <div className="rail-bottom"><div className="help-block"><CircleHelp size={17}/><div><b>Need help?</b><span>Visit the support centre</span></div></div><div className="advisor-profile"><div className="avatar avatar-small">AC</div><div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div><LogOut size={15}/></div></div>
+        <div className="rail-bottom">
+          <button
+            type="button"
+            className="help-block w-full text-left cursor-pointer"
+            onClick={() => setSupportOpen(true)}
+          >
+            <CircleHelp size={17}/>
+            <div><b>Need help?</b><span>Visit the support centre</span></div>
+          </button>
+          <div className="advisor-profile">
+            <div className="avatar avatar-small">AC</div>
+            <div><b>Alex Cheung</b><span>Senior Wealth Advisor</span></div>
+            <button type="button" aria-label="Sign out" onClick={() => { void signOut() }}>
+              <LogOut size={15}/>
+            </button>
+          </div>
+        </div>
       </aside>}
       <div className="main-column">
         {!coBrowse && !embedMobile && !hideAdvisorChromeHeader && (
@@ -281,6 +307,7 @@ export function AppShell({
     {!hideChrome && (
       <Scene12ImpactModal open={impactOpen} onClose={() => setImpactOpen(false)} />
     )}
+    <SupportCentreModal open={supportOpen} onClose={() => setSupportOpen(false)} />
     {modal && <div className="modal-backdrop" onClick={() => setModal(false)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-client-title" onClick={(event) => event.stopPropagation()}><div className="modal-head"><h2 id="new-client-title">Add a new client</h2><button onClick={() => setModal(false)} aria-label="Close"><X size={20}/></button></div><p>This saves a live client with is_seed_data turned off. Reset Demo removes it.</p><label htmlFor="client-name">Client name</label><input id="client-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter full name"/><label htmlFor="client-age">Age</label><input id="client-age" value={age} onChange={(event) => setAge(event.target.value)} inputMode="numeric"/><label htmlFor="client-cohort">Client cohort</label><select id="client-cohort" className="demo-field" value={cohort} onChange={(event) => setCohort(event.target.value)}>{COHORTS.map((item) => <option key={item} value={item}>{COHORT_LABELS[item]}</option>)}</select><button className="primary-button" onClick={createClient} disabled={busy || !name.trim()}>Create live client</button>{notice && <p className="success-note">{notice}</p>}</div></div>}
   </div>
 }

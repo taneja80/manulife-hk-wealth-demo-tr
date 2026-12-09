@@ -15,7 +15,7 @@ interface ConsentRequestToastProps {
 export function ConsentRequestToast({
   clientId,
   consents,
-  advisorName = 'Alex Chan',
+  advisorName = 'Alex Cheung',
   onUpdated,
 }: ConsentRequestToastProps) {
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);

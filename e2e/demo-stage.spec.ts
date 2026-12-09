@@ -4,13 +4,25 @@ const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
 
 async function unlockDemoIfNeeded(page: Page, targetPath: string) {
   await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (page.url().includes('/login')) {
-    const pinInput = page.locator('input#pin, input[type="password"]').first();
-    await pinInput.waitFor({ state: 'visible' });
-    await pinInput.fill(DEMO_PIN);
-    await page.getByRole('button', { name: /Enter Executive Demo/i }).click();
-    await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-  }
+  if (!page.url().includes('/login')) return;
+
+  const pinInput = page.locator('input#pin');
+  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
+  await pinInput.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => {
+    const input = document.querySelector('input#pin') as HTMLInputElement | null;
+    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
+  });
+  await pinInput.fill('');
+  await pinInput.type(DEMO_PIN, { delay: 20 });
+  await expect(pinInput).toHaveValue(DEMO_PIN);
+  await Promise.all([
+    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
+      timeout: 20_000,
+    }),
+    submit.click(),
+  ]);
+  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
 }
 
 test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Verification', () => {
@@ -65,6 +77,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
   test('2. Full 4-Beat Split-Screen Dry-Run on /demo-stage (Kelvin Wong CASE-2026-HK-0045)', async ({
     page,
   }) => {
+    test.setTimeout(120_000);
     await unlockDemoIfNeeded(page, '/demo-stage');
     await page.waitForLoadState('networkidle');
 
@@ -119,22 +132,46 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await page.getByRole('button', { name: /#8/i }).click();
     const esignBtn = clientFrame.getByRole('button', { name: /E-Sign & Approve This Version/i }).first();
     await expect(esignBtn).toBeVisible({ timeout: 15_000 });
-    await esignBtn.click();
+    await esignBtn.scrollIntoViewIfNeeded();
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/rails/submit') && res.request().method() === 'POST',
+        { timeout: 20_000 },
+      ),
+      esignBtn.click(),
+    ]);
+    await expect(esignBtn).toBeHidden({ timeout: 15_000 });
 
     // Advisor runs Supervisor Sign-Off (A15) & submits to LifeCo ILAS
     const supBtn = advisorFrame.getByRole('button', { name: /Supervisor Sign-Off \(A15\)/i }).first();
-    await expect(supBtn).toBeVisible({ timeout: 15_000 });
-    await supBtn.click();
+    await expect(supBtn).toBeVisible({ timeout: 20_000 });
+    await supBtn.scrollIntoViewIfNeeded();
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/rails/submit') && res.request().method() === 'POST',
+        { timeout: 20_000 },
+      ),
+      supBtn.click(),
+    ]);
+    await expect(supBtn).toBeHidden({ timeout: 15_000 });
 
     const submitRailBtn = advisorFrame.getByRole('button', { name: /Submit to LifeCo ILAS/i }).first();
     await expect(submitRailBtn).toBeVisible({ timeout: 15_000 });
-    await submitRailBtn.click();
+    await submitRailBtn.scrollIntoViewIfNeeded();
+    await Promise.all([
+      page.waitForResponse(
+        (res) => res.url().includes('/api/rails/submit') && res.request().method() === 'POST',
+        { timeout: 20_000 },
+      ),
+      submitRailBtn.click(),
+    ]);
 
     // Scene 9: Simulate Provider Callback -> Confirmed on both screens
     const confirmCbBtn = advisorFrame
       .getByRole('button', { name: /Simulate Provider Callback: Confirmed/i })
       .first();
-    await expect(confirmCbBtn).toBeVisible({ timeout: 15_000 });
+    await expect(confirmCbBtn).toBeVisible({ timeout: 20_000 });
+    await confirmCbBtn.scrollIntoViewIfNeeded();
     await confirmCbBtn.click();
     await expect(advisorFrame.getByText(/Provider callback received/i)).toBeVisible();
 

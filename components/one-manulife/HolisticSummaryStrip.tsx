@@ -176,7 +176,7 @@ export function HolisticSummaryStrip({
               <div className="text-[11px] uppercase tracking-wide text-[#5B6172] font-semibold">
                 Medical / VHIS
               </div>
-              <div className="text-lg font-bold text-[#282B3E] tabular-nums mt-1">
+              <div className="text-base xl:text-lg leading-tight break-words font-bold text-[#282B3E] tabular-nums mt-1">
                 {prot.excludedPillars.includes('health')
                   ? 'Not Shared'
                   : prot.medicalAnnualLimitHkd > 0

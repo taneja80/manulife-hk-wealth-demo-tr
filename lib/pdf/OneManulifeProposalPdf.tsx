@@ -73,7 +73,7 @@ export function OneManulifeProposalPdf(props: OneManulifePdfProps) {
 
         {props.customCoverNote ? (
           <View style={styles.coverNoteBox}>
-            <Text style={styles.coverNoteLabel}>Personal Note From Your Manulife Advisor (Alex Chan)</Text>
+            <Text style={styles.coverNoteLabel}>Personal Note From Your Manulife Advisor (Alex Cheung)</Text>
             <Text style={styles.coverNoteBody}>{props.customCoverNote}</Text>
           </View>
         ) : null}

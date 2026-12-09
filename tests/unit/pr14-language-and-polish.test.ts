@@ -3,6 +3,7 @@ import {
   formatPlanStageLabel,
   formatSubmissionStatusLabel,
   formatProcessingChannelName,
+  formatAiModeLabel,
   humanizeDisplayCopy,
 } from '@/lib/ui/humanLanguage';
 import { HK_COPY } from '@/lib/i18n/hkCopy';
@@ -45,6 +46,16 @@ describe('PR 14: Plain-Language Formatters & Human Display Copy', () => {
     expect(formatSubmissionStatusLabel('Ops Exception')).toBe('Needs Service Follow-Up');
     expect(formatProcessingChannelName('LifeCo ILAS Policy Admin')).toBe(
       'Manulife ILP Administration'
+    );
+  });
+
+  it('humanizes AI mode tokens so advisors never see deterministic_guardrail in chat chrome', () => {
+    expect(formatAiModeLabel('deterministic_guardrail')).toBe('Privacy Boundary');
+    expect(formatAiModeLabel('privacy_boundary')).toBe('Privacy Boundary');
+    expect(formatAiModeLabel('live_vertex_ai')).toBe('Live Vertex AI');
+    expect(formatAiModeLabel('fail_safe_fallback')).toBe('Fail-Safe Cache');
+    expect(humanizeDisplayCopy('HK PDPO Guardrail Engine · deterministic_guardrail')).toBe(
+      'HK PDPO Privacy Rules · Privacy Boundary'
     );
   });
 });

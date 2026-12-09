@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 interface AskManulifePanelProps {
   clientId: string;
@@ -183,7 +184,7 @@ export function AskManulifePanel({
                       key={c}
                       className="text-[10px] px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]"
                     >
-                      {c}
+                      {humanizeDisplayCopy(c)}
                     </span>
                   ))}
                 </div>

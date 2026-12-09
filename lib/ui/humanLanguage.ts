@@ -53,6 +53,22 @@ export function formatPillarHumanName(pillar?: string | null): string {
 }
 
 /**
+ * Maps internal AI response mode tokens to calm advisor/client labels.
+ * Keeps server audit codes intact; only changes what humans read in chat chrome.
+ */
+export function formatAiModeLabel(mode?: string | null): string {
+  const m = String(mode || '').trim();
+  if (!m) return '';
+  if (m === 'deterministic_guardrail' || m === 'privacy_boundary') return 'Privacy Boundary';
+  if (m === 'live_vertex_ai') return 'Live Vertex AI';
+  if (m === 'fail_safe_fallback') return 'Fail-Safe Cache';
+  if (m === 'auto_recovered_fallback' || m === 'auto_recovered') return 'Recovered Cache';
+  if (m === 'deterministic_cache') return 'Cached Answer';
+  if (m === 'fallback') return 'Fail-Safe Cache';
+  return m.replace(/_/g, ' ');
+}
+
+/**
  * Cleans legacy or seeded event titles at render time so timelines and alerts
  * never display internal engineering jargon or old advisor names.
  */
@@ -67,6 +83,8 @@ export function humanizeDisplayCopy(text?: string | null): string {
     .replace(/\bPlan v(\d+)\b/gi, 'Updated Proposal (Rev. $1)')
     .replace(/\bProvider Rails?\b/gi, 'Manulife Processing')
     .replace(/\bSupervisor Sign-Off \(A15\)/gi, 'Supervisor Suitability Sign-Off')
+    .replace(/\bdeterministic_guardrail\b/gi, 'Privacy Boundary')
+    .replace(/\bHK PDPO Guardrail Engine\b/gi, 'HK PDPO Privacy Rules')
     .replace(/\b\(A15\)\b/g, '')
     .replace(/\b\(C14\)\b/g, '')
     .replace(/\b\(J[1-9]\)\b/g, '')

@@ -48,7 +48,7 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
     <div className="explanation">
       <span className="internal-badge">INTERNAL ONLY</span>
       <h3>Competitive conversation guide</h3>
-      <p>Advisor workbench only. These cards are not mounted in F2F Co-Browse.</p>
+      <p>Advisor workbench only. These cards are not mounted in Presentation Mode.</p>
       {error && <p>{error}</p>}
       {cards.map((card) => (
         <div key={card.id} className="proposal-card" style={{ marginTop: 12 }}>

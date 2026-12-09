@@ -8,6 +8,7 @@ import {
   isRiskProfileExpired,
   type SharedCaseRecord,
 } from '@/components/one-manulife/EpistemicPrimitives';
+import { formatPlanStageLabel } from '@/lib/ui/humanLanguage';
 
 interface ClientCommandHeaderProps {
   clientId: string;
@@ -26,11 +27,6 @@ interface ClientCommandHeaderProps {
   onJumpToSuitability?: () => void;
 }
 
-/**
- * Consolidates Client Identity, Shared Case ID, Suitability Risk Status,
- * Two-Headline Wealth vs. Protection KPIs (strictly separate), and primary
- * closing actions into one compact ~100px sticky cockpit header.
- */
 export function ClientCommandHeader({
   clientId,
   clientName,
@@ -50,15 +46,15 @@ export function ClientCommandHeader({
   const [expandedDetail, setExpandedDetail] = useState<'none' | 'aum' | 'protection'>('none');
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
+  const stage = formatPlanStageLabel(caseRecord?.plan_version, caseRecord?.status);
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
   const totalProtectionHeadline = prot.lifeSumAssuredHkd + prot.criticalIllnessSumAssuredHkd;
 
   return (
-    <div className="sticky top-0 z-20 bg-white border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-sm">
-      {/* Main Single-Row Cockpit Ribbon */}
-      <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Client Identity, Case Spine & Suitability Status */}
-        <div className="min-w-0 space-y-0.5">
+    <div className="sticky top-0 z-20 bg-white border border-[#E2E6EA] border-t-4 border-t-[#00A758] rounded-md shadow-sm">
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        {/* Left: Client Identity, Case Reference & Suitability Status */}
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base sm:text-lg font-bold text-[#282B3E] leading-tight truncate">
               {clientName}
@@ -67,18 +63,18 @@ export function ClientCommandHeader({
               Age {ageLabel} · {cohortLabel}
             </span>
             {lapseRiskFlag ? (
-              <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1]">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#FFF8EE] text-[#9A5B00] border border-[#F3D8B0]">
                 Grace Period
               </span>
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="font-mono font-bold text-[#007A40]">
-              {caseRecord?.case_number || 'CASE-PENDING'}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-mono font-semibold text-[#007A40] text-[11px]">
+              {caseRecord?.case_number || 'CASE-ACTIVE'}
             </span>
-            <span className="px-1.5 py-0.5 bg-[#282B3E] text-white text-[10px] font-bold">
-              Plan v{caseRecord?.plan_version || 1}
+            <span className="px-2 py-0.5 rounded-full bg-[#EEF0F5] text-[#282B3E] text-[11px] font-semibold">
+              {stage.label} · {stage.auditTag}
             </span>
             <span className="text-[#5B6172]">
               Risk: <strong className="text-[#282B3E]">{riskProfile}</strong>
@@ -87,35 +83,35 @@ export function ClientCommandHeader({
               <button
                 type="button"
                 onClick={onJumpToSuitability}
-                className="px-2 py-0.5 bg-[#FFF2F0] border border-[#EC6453] text-[#C63D2F] text-[10px] font-bold hover:bg-[#FEE2E2] cursor-pointer"
+                className="px-2.5 py-0.5 rounded-full bg-[#FFF8EE] border border-[#F3D8B0] text-[#9A5B00] text-[11px] font-bold hover:bg-[#FDEBD2] cursor-pointer"
               >
-                Suitability Overdue — Renew First
+                Suitability Overdue — Renew
               </button>
             ) : (
-              <span className="px-2 py-0.5 bg-[#E9F7F0] border border-[#BFE8D3] text-[#007A40] text-[10px] font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#F2F7F4] border border-[#CFE8DA] text-[#007A40] text-[11px] font-semibold">
                 Suitability Current
               </span>
             )}
           </div>
         </div>
 
-        {/* Center: Two-Headline Wealth vs. Protection KPIs (Strictly Separate — Never Summed) */}
+        {/* Center: Strictly Separate Wealth vs. Protection Headlines */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setExpandedDetail((v) => (v === 'aum' ? 'none' : 'aum'))}
             aria-expanded={expandedDetail === 'aum'}
-            className={`px-3 py-1.5 border text-left transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-md border text-left transition-colors cursor-pointer ${
               expandedDetail === 'aum'
-                ? 'bg-[#E9F7F0] border-[#00A758]'
-                : 'bg-[#F5F7F8] border-[#E2E6EA] hover:border-[#00A758]'
+                ? 'bg-[#F2F7F4] border-[#00A758]'
+                : 'bg-[#F8F9FB] border-[#E8ECF0] hover:border-[#00A758]'
             }`}
           >
-            <div className="text-[9px] font-bold uppercase tracking-wider text-[#5B6172] flex items-center gap-1">
+            <div className="text-[11px] font-semibold text-[#5B6172] flex items-center gap-1">
               <span>Managed Wealth (AUM)</span>
-              <span className="text-[#007A40]">{expandedDetail === 'aum' ? '▲' : '▼'}</span>
+              <span className="text-[#007A40] text-[10px]">{expandedDetail === 'aum' ? '▲' : '▼'}</span>
             </div>
-            <div className="text-sm font-bold text-[#282B3E] tabular-nums">
+            <div className="text-base font-bold text-[#282B3E] tabular-nums">
               {formatHkdCompact(aum.totalConsentedAumHkd)}
             </div>
           </button>
@@ -124,37 +120,37 @@ export function ClientCommandHeader({
             type="button"
             onClick={() => setExpandedDetail((v) => (v === 'protection' ? 'none' : 'protection'))}
             aria-expanded={expandedDetail === 'protection'}
-            className={`px-3 py-1.5 border text-left transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 rounded-md border text-left transition-colors cursor-pointer ${
               expandedDetail === 'protection'
-                ? 'bg-[#EEF2FF] border-[#282B3E]'
-                : 'bg-[#F5F7F8] border-[#E2E6EA] hover:border-[#282B3E]'
+                ? 'bg-[#F3F5FA] border-[#282B3E]'
+                : 'bg-[#F8F9FB] border-[#E8ECF0] hover:border-[#282B3E]'
             }`}
           >
-            <div className="text-[9px] font-bold uppercase tracking-wider text-[#5B6172] flex items-center gap-1">
+            <div className="text-[11px] font-semibold text-[#5B6172] flex items-center gap-1">
               <span>Protection Cover (Separate)</span>
-              <span className="text-[#282B3E]">{expandedDetail === 'protection' ? '▲' : '▼'}</span>
+              <span className="text-[#282B3E] text-[10px]">
+                {expandedDetail === 'protection' ? '▲' : '▼'}
+              </span>
             </div>
-            <div className="text-sm font-bold text-[#282B3E] tabular-nums">
+            <div className="text-base font-bold text-[#282B3E] tabular-nums">
               {formatHkdCompact(totalProtectionHeadline)}
               {prot.medicalAnnualLimitHkd > 0 ? (
-                <span className="text-[10px] font-semibold text-[#5B6172] ml-1">
-                  + VHIS
-                </span>
+                <span className="text-[11px] font-semibold text-[#5B6172] ml-1">+ VHIS</span>
               ) : null}
             </div>
           </button>
         </div>
 
-        {/* Right: On-Demand Coach/Notes Dock + Quickest Path to Action */}
+        {/* Right: Single Green Primary CTA + Quiet Secondary Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => onOpenCoachDock('pitch')}
-            className="min-h-[36px] px-3 py-1.5 bg-[#282B3E] hover:bg-[#1A1C29] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
+            className="min-h-[38px] px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
           >
             <span>Call Pitch &amp; Notes</span>
             {activeNotesCount > 0 ? (
-              <span className="px-1.5 py-0.2 bg-[#00A758] text-white text-[10px] font-bold rounded-sm tabular-nums">
+              <span className="px-1.5 py-0.5 bg-[#00A758] text-white text-[10px] font-bold rounded-full tabular-nums">
                 {activeNotesCount}
               </span>
             ) : null}
@@ -163,80 +159,80 @@ export function ClientCommandHeader({
           <button
             type="button"
             onClick={onOpenCustomizeProposal}
-            className="min-h-[36px] px-3 py-1.5 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
+            className="min-h-[38px] px-3.5 py-1.5 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
           >
-            Customize &amp; Send
+            Send Proposal
           </button>
 
           {!embedStage ? (
             <Link
               href={`/advisor/clients/${clientId}/co-browse`}
-              className="min-h-[36px] px-3 py-1.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-xs font-semibold inline-flex items-center"
+              className="min-h-[38px] px-3 py-1.5 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-xs font-semibold inline-flex items-center"
             >
-              Co-Browse ↗
+              Presentation Mode ↗
             </Link>
           ) : null}
         </div>
       </div>
 
-      {/* Expandable Progressive-Disclosure Breakdown (Zero Permanent Clutter) */}
+      {/* Expandable Progressive-Disclosure Breakdown */}
       {expandedDetail === 'aum' ? (
-        <div className="px-4 py-3 bg-[#FAFBFD] border-t border-[#E2E6EA] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#007A40]">Liquid Investments (iFUNDS)</div>
+        <div className="px-4 py-3 bg-[#F8F9FB] border-t border-[#E8ECF0] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#007A40]">Liquid Investments (iFUNDS)</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {formatHkdCompact(aum.liquidInvestmentsHkd)}
             </div>
-            <div className="text-[10px] text-[#5B6172]">T+2 to T+4 mutual fund settlement</div>
+            <div className="text-[11px] text-[#5B6172]">T+2 to T+4 mutual fund settlement</div>
           </div>
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#282B3E]">Policy-Wrapped ILP</div>
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#282B3E]">Investment-Linked (ILP)</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {formatHkdCompact(aum.policyWrappedIlpHkd)}
             </div>
-            <div className="text-[10px] text-[#5B6172]">Notional units · 105% death benefit</div>
+            <div className="text-[11px] text-[#5B6172]">Policy-linked · 105% death benefit</div>
           </div>
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#006E67]">Preserved Retirement (MPF/TVC)</div>
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#006E67]">Retirement (MPF &amp; TVC)</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {aum.excludedPillars.includes('mpf')
-                ? 'Not shared by client'
+                ? 'Private (not shared by client)'
                 : formatHkdCompact(aum.preservedRetirementMpfHkd)}
             </div>
-            <div className="text-[10px] text-[#5B6172]">Preserved to age 65 · executes via eMPF</div>
+            <div className="text-[11px] text-[#5B6172]">Preserved to age 65 · executes via eMPF</div>
           </div>
         </div>
       ) : null}
 
       {expandedDetail === 'protection' ? (
-        <div className="px-4 py-3 bg-[#FAFBFD] border-t border-[#E2E6EA] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#282B3E]">Life Sum Assured</div>
+        <div className="px-4 py-3 bg-[#F8F9FB] border-t border-[#E8ECF0] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#282B3E]">Life Cover</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {formatHkdCompact(prot.lifeSumAssuredHkd)}
             </div>
-            <div className="text-[10px] text-[#5B6172]">
+            <div className="text-[11px] text-[#5B6172]">
               Includes {formatHkdCompact(prot.ilpDeathBenefitIncludedHkd)} ILP (105%)
             </div>
           </div>
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#282B3E]">Critical Illness Cover</div>
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#282B3E]">Critical Illness Cover</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {formatHkdCompact(prot.criticalIllnessSumAssuredHkd)}
             </div>
-            <div className="text-[10px] text-[#5B6172]">Lump-sum CI benefit · never summed into AUM</div>
+            <div className="text-[11px] text-[#5B6172]">Lump-sum CI benefit · kept separate from AUM</div>
           </div>
-          <div className="bg-white border border-[#E2E6EA] p-2.5">
-            <div className="text-[10px] font-bold uppercase text-[#007A40]">Medical / VHIS Limit</div>
+          <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+            <div className="text-[11px] font-semibold text-[#007A40]">Medical / VHIS Limit</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
               {prot.medicalAnnualLimitHkd > 0
                 ? `${formatHkdCompact(prot.medicalAnnualLimitHkd)}/yr`
                 : 'No Manulife VHIS'}
             </div>
-            <div className="text-[10px] text-[#5B6172]">
+            <div className="text-[11px] text-[#5B6172]">
               {hasOpenHealthRequest
                 ? 'Health service request open (details private to client)'
-                : 'Private health claims remain strictly client-only'}
+                : 'Medical claims remain strictly private to client'}
             </div>
           </div>
         </div>

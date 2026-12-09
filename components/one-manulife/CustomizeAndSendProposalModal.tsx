@@ -5,6 +5,7 @@ import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { evaluateGl27Guidance, type Gl27Mode } from '@/data/sample-external-policies';
 import { EpistemicBadge, emitCaseSync, isRiskProfileExpired, type SharedCaseRecord } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import { formatPlanStageLabel } from '@/lib/ui/humanLanguage';
 
 export interface CustomizableActionItem {
   actionType: string;
@@ -74,16 +75,18 @@ export function CustomizeAndSendProposalModal({
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
   const nextVersion = (caseRecord?.plan_version || 1) + 1;
+  const planStage = formatPlanStageLabel(nextVersion);
+  const planStageHeader = `${planStage.label} · ${planStage.auditTag}`;
   const activeActions = initialActions.filter((_, i) => selectedIndexes.includes(i));
   const gl27 = evaluateGl27Guidance(gl27Mode);
 
   const firstName = clientName.split(' ')[0];
   const whatsappText =
     initialWhatsappDraft ||
-    `Hi ${firstName}, I've just sent your customized Manulife proposal (Plan v${nextVersion}: ${title}) to your One Manulife app with a clear Current / Proposed / No Change comparison. You can review and e-sign in 1 tap whenever ready!`;
+    `Hi ${firstName}, I've just sent your customized Manulife proposal (${planStageHeader}: ${title}) to your One Manulife app with a clear Current / Proposed / No Change comparison. You can review and e-sign in 1 tap whenever ready!`;
   const emailText =
     initialEmailBody ||
-    `Subject: Customized Manulife Proposal (Plan v${nextVersion}) — ${title}\n\nHi ${firstName},\n\n${coverNote}\n\nYou can view the branded PDF comparison and e-sign directly inside your One Manulife app.\n\nWarm regards,\nAlex Cheung`;
+    `Subject: Customized Manulife Proposal (${planStageHeader}) — ${title}\n\nHi ${firstName},\n\n${coverNote}\n\nYou can view the branded PDF comparison and e-sign directly inside your One Manulife app.\n\nWarm regards,\nAlex Cheung`;
 
   function toggleIndex(idx: number) {
     setSelectedIndexes((prev) =>
@@ -110,7 +113,7 @@ export function CustomizeAndSendProposalModal({
           case_id: caseRecord?.id,
           plan_version: nextVersion,
           pillar: gl27Mode !== 'none' ? 'life' : 'ilp',
-          title: `Plan v${nextVersion}: ${title}`,
+          title: `${planStageHeader}: ${title}`,
           initiated_by: 'Advisor',
           status: 'Sent',
           rail_status: 'Sent',
@@ -126,7 +129,7 @@ export function CustomizeAndSendProposalModal({
             monthlyIncomeBoostHkd: 0,
             protectionGapClosedHkd: 0,
           },
-          advisor_suitability_rationale: `Customized proposal (Plan v${nextVersion}) tailored for ${clientName} (${riskProfile} profile). ${gl27.summary}`,
+          advisor_suitability_rationale: `Customized proposal (${planStageHeader}) tailored for ${clientName} (${riskProfile} profile). ${gl27.summary}`,
         }),
       });
       const data = await res.json();
@@ -144,7 +147,7 @@ export function CustomizeAndSendProposalModal({
           action: 'bump_plan_version',
           plan_version: nextVersion,
           actor_role: 'Advisor',
-          summary: `Customized Plan v${nextVersion} sent to ${clientName} via ${deliveryChannels.join(', ')}`,
+          summary: `Customized ${planStageHeader} sent to ${clientName} via ${deliveryChannels.join(', ')}`,
         }),
       });
 
@@ -155,7 +158,7 @@ export function CustomizeAndSendProposalModal({
       );
       emitCaseSync(clientId, 'customized_proposal_sent');
       setStatusMsg(
-        `Customized Plan v${nextVersion} delivered to ${clientName}'s Client App Approvals Inbox (1-tap E-Sign ready).`
+        `Customized ${planStageHeader} delivered to ${clientName}'s Client App Approvals Inbox (1-tap E-Sign ready).`
       );
       await onPublished?.();
     } catch {
@@ -361,12 +364,12 @@ export function CustomizeAndSendProposalModal({
                 className="min-h-[44px] px-5 py-2 bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] disabled:cursor-not-allowed text-white font-semibold cursor-pointer"
               >
                 {sending
-                  ? 'Sending Plan...'
+                  ? 'Sending Proposal...'
                   : publishedProposalId
-                  ? `✓ Sent Plan v${nextVersion}`
+                  ? `✓ Sent ${planStageHeader}`
                   : expired
                   ? 'Send Locked — Renew Risk Profile'
-                  : `Send Plan v${nextVersion} to Client App`}
+                  : `Send ${planStageHeader} to Client App`}
               </button>
               {expired ? (
                 <p className="text-[11px] text-[#C63D2F] font-medium max-w-[280px] text-right">

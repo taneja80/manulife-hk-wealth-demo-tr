@@ -151,8 +151,8 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   } else if (client.hasWarmHandoff) {
     eventUrgency = 31;
     opportunityValueHkd = ilpTotal || totalAum;
-    opportunityLabel = 'Inbound AI Handoff';
-    primaryTrigger = 'Warm Client AI Handoff — Slot Requested';
+    opportunityLabel = 'Inbound Client Callback';
+    primaryTrigger = 'Client Callback Request — Chat Summary Attached';
     secondaryReason = 'Client asked Ask Manulife for switching advice and requested advisor call';
     recommendedFastTrackAction = 'Open Handoff Context & Close Proposal';
   } else if (isUnderwater) {

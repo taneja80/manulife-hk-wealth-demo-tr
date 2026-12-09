@@ -3,6 +3,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { EpistemicBadge, emitCaseSync } from './EpistemicPrimitives';
+import { LoadingSkeletonCard, ProposalProgressStepper } from './UiPolishPrimitives';
+import {
+  formatPlanStageLabel,
+  formatProcessingChannelName,
+  formatPillarHumanName,
+  humanizeDisplayCopy,
+} from '@/lib/ui/humanLanguage';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 export interface ProposalSummaryItem {
@@ -43,15 +50,6 @@ interface ApprovalsAndRailsTimelineProps {
   hasChequePaymentMode?: boolean;
   onMutated?: () => Promise<void> | void;
 }
-
-const RAIL_STEPS = [
-  'Draft',
-  'Sent',
-  'Client Approved',
-  'Supervisor Approved',
-  'With Provider: Awaiting confirmation',
-  'Confirmed',
-];
 
 export function ApprovalsAndRailsTimeline({
   clientId,
@@ -96,7 +94,7 @@ export function ApprovalsAndRailsTimeline({
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': surface },
         body: JSON.stringify({ client_id: clientId, case_id: caseId, ...payload }),
       });
-      if (!res.ok) throw new Error('Rail action failed');
+      if (!res.ok) throw new Error('Submission failed');
       setBanner(msg);
       emitCaseSync(clientId, key);
       if (String(payload.action || key).includes('esign') || key.includes('esign')) {
@@ -114,8 +112,9 @@ export function ApprovalsAndRailsTimeline({
   async function callRailCallback(
     proposalId: string,
     outcome: 'confirmed' | 'exception',
-    railName: string
+    rawChannelName: string
   ) {
+    const channelLabel = formatProcessingChannelName(rawChannelName);
     setBusyId(`${proposalId}-${outcome}`);
     setBanner(null);
     try {
@@ -127,18 +126,18 @@ export function ApprovalsAndRailsTimeline({
           client_id: clientId,
           case_id: caseId,
           outcome,
-          external_rail_name: railName,
+          external_rail_name: rawChannelName,
         }),
       });
       if (!res.ok) throw new Error('Callback failed');
       setBanner(
         outcome === 'confirmed'
-          ? `Provider callback received from ${railName}: status updated to Confirmed on both apps.`
-          : `Provider exception received from ${railName}: routed to Service & Ops exception queue (no blind retry).`
+          ? `Confirmation received from ${channelLabel}: status updated to Confirmed on both advisor and client views.`
+          : `Service review flag received from ${channelLabel}: routed to Service & Ops team (no duplicate submission sent).`
       );
       emitCaseSync(clientId, `callback_${outcome}`);
       if (outcome === 'confirmed') {
-        void logDemoEvent('rail_confirmed', { surface, proposalId, railName }, clientId);
+        void logDemoEvent('rail_confirmed', { surface, proposalId, railName: rawChannelName }, clientId);
       }
       await loadTimeline();
       await onMutated?.();
@@ -150,22 +149,27 @@ export function ApprovalsAndRailsTimeline({
   return (
     <div className="space-y-5">
       {banner ? (
-        <div className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] px-4 py-3 text-xs text-[#007A40] font-medium">
+        <div
+          role="status"
+          className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] rounded-md px-4 py-3 text-xs text-[#007A40] font-medium"
+        >
           {banner}
         </div>
       ) : null}
 
-      {/* Eligible Policy Service Card (Journey J7: Cheque -> Autopay) */}
+      {/* Eligible Policy Service Card: Cheque -> Autopay */}
       {hasChequePaymentMode ? (
-        <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#06C7BA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-[#282B3E]">Eligible Policy Service: Switch Cheque → Autopay</span>
+        <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#06C7BA] rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-[#282B3E] text-[13px]">
+                Policy Service Available: Switch Annual Cheque to Autopay
+              </span>
               <EpistemicBadge kind="INSTRUCTION" />
             </div>
-            <p className="text-[#5B6172] mt-1">
-              Life &amp; VHIS premiums are currently paid by Annual Cheque. Switch to direct debit autopay via{' '}
-              <strong>LifeCo Policy Admin</strong> (tracks honestly until bank confirmation).
+            <p className="text-[#5B6172]">
+              Life &amp; VHIS premiums are currently paid by Annual Cheque. Switch to direct debit autopay through{' '}
+              <strong>Manulife Policy Administration</strong> (tracked until bank setup is confirmed).
             </p>
           </div>
           <button
@@ -175,48 +179,52 @@ export function ApprovalsAndRailsTimeline({
               callRailSubmit(
                 { action: 'service_autopay' },
                 'service_autopay',
-                'Autopay change instruction dispatched to LifeCo Policy Admin ("Awaiting confirmation").'
+                'Autopay request submitted to Manulife Policy Administration (Awaiting confirmation).'
               )
             }
-            className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#282B3E] hover:bg-[#1B1D2A] text-white shrink-0 cursor-pointer"
+            className="min-h-[42px] px-4 py-2 rounded text-xs font-semibold bg-[#282B3E] hover:bg-[#1B1D2A] text-white shrink-0 cursor-pointer"
           >
-            {busyId === 'service_autopay' ? 'Submitting...' : 'Request Switch to Autopay'}
+            {busyId === 'service_autopay' ? 'Submitting...' : 'Request Autopay Switch'}
           </button>
         </div>
       ) : null}
 
-      {/* Proposals & Approval Orchestration */}
+      {/* Proposals & Submission Tracking */}
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[#282B3E]">
             {surface === 'client'
-              ? 'Proposals & Approvals Inbox (E-Sign Current Version)'
-              : 'Proposal Orchestration, Supervisor Review & Provider Rails'}
+              ? 'Proposals & Approvals (Review & E-Sign)'
+              : 'Proposal Approvals & Submission Tracking'}
           </h3>
-          <span className="text-[11px] text-[#5B6172]">
-            Honest status — never &ldquo;Done&rdquo; without provider callback
+          <span className="text-xs text-[#5B6172]">
+            Status updates only after official processing confirmation
           </span>
         </div>
 
         {proposals.length === 0 ? (
-          <div className="bg-white border border-[#E2E6EA] p-5 text-xs text-[#5B6172]">
-            No versioned proposals published yet. Use the Portfolio Builder to compare against &ldquo;No Change&rdquo;
-            and publish Plan v2.
+          <div className="bg-white border border-[#E2E6EA] rounded-md p-5 text-xs text-[#5B6172]">
+            No proposals sent yet. Build a comparison against &ldquo;No Change&rdquo; to send an updated proposal for
+            client review.
           </div>
         ) : (
           proposals.map((prop) => {
             const railState = prop.rail_status || prop.status || 'Draft';
-            const railName = prop.external_rail_name || 'LifeCo ILAS Policy Admin';
-            const stepIndex = RAIL_STEPS.indexOf(railState);
+            const rawChannel = prop.external_rail_name || 'LifeCo ILAS Policy Admin';
+            const channelLabel = formatProcessingChannelName(rawChannel);
             const isException = railState === 'Ops Exception';
+            const stage = formatPlanStageLabel(prop.plan_version, railState);
 
             return (
-              <div key={prop.id} className="bg-white border border-[#E2E6EA] p-5 space-y-4">
+              <div
+                key={prop.id}
+                className="bg-white border border-[#E2E6EA] rounded-md p-5 space-y-4 shadow-[0_1px_2px_rgba(40,43,62,0.04)]"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[10px] font-bold px-2 py-0.5 bg-[#282B3E] text-white">
-                        Plan v{prop.plan_version || 1}
+                      <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#282B3E] text-white">
+                        {stage.label} · {stage.auditTag}
                       </span>
                       <EpistemicBadge
                         kind={
@@ -235,9 +243,13 @@ export function ApprovalsAndRailsTimeline({
                         </span>
                       ) : null}
                     </div>
-                    <h4 className="text-sm font-bold text-[#282B3E] mt-1.5">{prop.title}</h4>
+                    <h4 className="text-[15px] font-bold text-[#282B3E] mt-2">
+                      {humanizeDisplayCopy(prop.title)}
+                    </h4>
                     {prop.advisor_suitability_rationale ? (
-                      <p className="text-xs text-[#5B6172] mt-1">{prop.advisor_suitability_rationale}</p>
+                      <p className="text-xs text-[#5B6172] mt-1 leading-relaxed">
+                        {humanizeDisplayCopy(prop.advisor_suitability_rationale)}
+                      </p>
                     ) : null}
                   </div>
 
@@ -245,51 +257,36 @@ export function ApprovalsAndRailsTimeline({
                     href={`/api/proposals/${prop.id}/pdf`}
                     target="_blank"
                     rel="noreferrer"
-                    className="min-h-[40px] px-3 py-2 text-xs font-semibold border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white inline-flex items-center"
+                    className="min-h-[38px] px-3.5 py-2 rounded text-xs font-semibold border border-[#D4DAE2] text-[#282B3E] hover:border-[#282B3E] hover:bg-[#F5F7F8] inline-flex items-center shrink-0"
                   >
-                    Download Branded PDF ↗
+                    Download PDF Summary ↗
                   </a>
                 </div>
 
-                {/* State Pipeline Progress Bar */}
-                <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-[10px]">
-                  {RAIL_STEPS.map((st, idx) => {
-                    const reached = !isException && stepIndex >= idx;
-                    return (
-                      <div
-                        key={st}
-                        className={`px-2 py-1.5 border font-semibold text-center ${
-                          reached
-                            ? 'bg-[#E9F7F0] border-[#00A758] text-[#007A40]'
-                            : 'bg-[#F5F7F8] border-[#E2E6EA] text-[#5B6172]'
-                        }`}
-                      >
-                        {st === 'With Provider: Awaiting confirmation' ? 'With Provider' : st}
-                      </div>
-                    );
-                  })}
-                </div>
+                {/* Clean Horizontal Visual Stepper */}
+                <ProposalProgressStepper railState={railState} processingChannel={channelLabel} />
 
                 {prop.custom_cover_note && String(prop.custom_cover_note).trim() ? (
-                  <div className="bg-[#E9F7F0] border border-[#00A758] border-l-4 border-l-[#00A758] p-3 space-y-1">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#007A40]">
+                  <div className="bg-[#F2F7F4] border border-[#CFE8DA] border-l-4 border-l-[#00A758] rounded-md p-3.5 space-y-1">
+                    <div className="text-[11px] font-bold text-[#007A40]">
                       Personal Note from Your Advisor (Alex Cheung)
                     </div>
-                    <p className="text-xs text-[#1E202B] leading-relaxed whitespace-pre-wrap">
-                      {prop.custom_cover_note}
+                    <p className="text-[13px] text-[#1E202B] leading-relaxed whitespace-pre-wrap">
+                      {humanizeDisplayCopy(prop.custom_cover_note)}
                     </p>
                   </div>
                 ) : null}
 
-                {/* Action List */}
+                {/* Itemized Actions */}
                 {Array.isArray(prop.recommended_actions) && prop.recommended_actions.length > 0 ? (
-                  <ul className="space-y-1.5 text-xs bg-[#F5F7F8] p-3 border border-[#E2E6EA]">
+                  <ul className="space-y-2 text-[13px] bg-[#F8F9FB] p-3.5 rounded-md border border-[#E8ECF0]">
                     {prop.recommended_actions.map((act, i) => (
                       <li key={i} className="flex flex-wrap justify-between gap-2">
                         <span className="text-[#1E202B]">
-                          <strong>[{act.actionType}]</strong> {act.description}
+                          <strong className="text-[#282B3E]">{act.actionType}:</strong>{' '}
+                          {humanizeDisplayCopy(act.description)}
                         </span>
-                        <span className="font-bold tabular-nums text-[#282B3E]">
+                        <span className="font-bold tabular-nums text-[#282B3E] shrink-0">
                           {formatHkdCompact(act.amountHkd)}
                         </span>
                       </li>
@@ -298,7 +295,7 @@ export function ApprovalsAndRailsTimeline({
                 ) : null}
 
                 {/* Role-Aware Action Controls */}
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E6EA]">
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E8ECF0]">
                   {/* Client E-Sign */}
                   {surface === 'client' && (railState === 'Draft' || railState === 'Sent') ? (
                     <button
@@ -306,36 +303,36 @@ export function ApprovalsAndRailsTimeline({
                       disabled={busyId === `${prop.id}-esign`}
                       onClick={() =>
                         callRailSubmit(
-                          { action: 'client_esign', proposal_id: prop.id, external_rail_name: railName },
+                          { action: 'client_esign', proposal_id: prop.id, external_rail_name: rawChannel },
                           `${prop.id}-esign`,
-                          `E-signature captured for Plan v${prop.plan_version || 1}. Next actor: Supervisor suitability sign-off.`
+                          `E-signature recorded (${stage.auditTag}). Next step: Supervisor suitability sign-off.`
                         )
                       }
-                      className="min-h-[44px] px-4 py-2 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
                     >
-                      {busyId === `${prop.id}-esign` ? 'Signing...' : 'E-Sign & Approve This Version'}
+                      {busyId === `${prop.id}-esign` ? 'Signing...' : 'E-Sign & Approve Proposal'}
                     </button>
                   ) : null}
 
-                  {/* Advisor / Supervisor Review (A15) */}
+                  {/* Supervisor Suitability Sign-Off */}
                   {surface !== 'client' && railState === 'Client Approved' ? (
                     <button
                       type="button"
                       disabled={busyId === `${prop.id}-sup`}
                       onClick={() =>
                         callRailSubmit(
-                          { action: 'supervisor_approve', proposal_id: prop.id, external_rail_name: railName },
+                          { action: 'supervisor_approve', proposal_id: prop.id, external_rail_name: rawChannel },
                           `${prop.id}-sup`,
-                          'Supervisor suitability evidence verified and approved (A15).'
+                          'Supervisor suitability sign-off completed.'
                         )
                       }
-                      className="min-h-[44px] px-4 py-2 bg-[#282B3E] hover:bg-[#191B28] text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded bg-[#282B3E] hover:bg-[#191B28] text-white text-xs font-semibold cursor-pointer"
                     >
-                      {busyId === `${prop.id}-sup` ? 'Approving...' : 'Supervisor Sign-Off (A15)'}
+                      {busyId === `${prop.id}-sup` ? 'Approving...' : 'Supervisor Suitability Sign-Off'}
                     </button>
                   ) : null}
 
-                  {/* Submit to External Provider Rail */}
+                  {/* Submit to Manulife Administration */}
                   {surface !== 'client' &&
                   (railState === 'Supervisor Approved' || railState === 'Client Approved') ? (
                     <button
@@ -343,35 +340,35 @@ export function ApprovalsAndRailsTimeline({
                       disabled={busyId === `${prop.id}-rail`}
                       onClick={() =>
                         callRailSubmit(
-                          { action: 'submit_to_rail', proposal_id: prop.id, external_rail_name: railName },
+                          { action: 'submit_to_rail', proposal_id: prop.id, external_rail_name: rawChannel },
                           `${prop.id}-rail`,
-                          `Instruction dispatched to ${railName}. Honest status set to "With Provider: Awaiting confirmation".`
+                          `Submitted to ${channelLabel}. Tracking until official confirmation is returned.`
                         )
                       }
-                      className="min-h-[44px] px-4 py-2 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-semibold cursor-pointer"
+                      className="min-h-[42px] px-4 py-2 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
                     >
-                      {busyId === `${prop.id}-rail` ? 'Dispatching...' : `Submit to ${railName}`}
+                      {busyId === `${prop.id}-rail` ? 'Submitting...' : `Submit to ${channelLabel}`}
                     </button>
                   ) : null}
 
-                  {/* Presenter Demo Controls for Async Provider Callback (Scene 9 & J7 Ops Exception) */}
+                  {/* Demo Callback Controls when Submitted */}
                   {railState === 'With Provider: Awaiting confirmation' ? (
                     <>
                       <button
                         type="button"
                         disabled={busyId === `${prop.id}-confirmed`}
-                        onClick={() => callRailCallback(prop.id, 'confirmed', railName)}
-                        className="min-h-[44px] px-3.5 py-2 bg-[#E9F7F0] border border-[#00A758] text-[#007A40] text-xs font-semibold hover:bg-[#D5F2E3] cursor-pointer"
+                        onClick={() => callRailCallback(prop.id, 'confirmed', rawChannel)}
+                        className="min-h-[40px] px-3.5 py-2 rounded bg-[#E9F7F0] border border-[#00A758] text-[#007A40] text-xs font-semibold hover:bg-[#D5F2E3] cursor-pointer"
                       >
-                        Simulate Provider Callback: Confirmed
+                        Record Processing Confirmation
                       </button>
                       <button
                         type="button"
                         disabled={busyId === `${prop.id}-exception`}
-                        onClick={() => callRailCallback(prop.id, 'exception', railName)}
-                        className="min-h-[44px] px-3.5 py-2 bg-[#FFF2F0] border border-[#EC6453] text-[#C63D2F] text-xs font-semibold hover:bg-[#FFE3DF] cursor-pointer"
+                        onClick={() => callRailCallback(prop.id, 'exception', rawChannel)}
+                        className="min-h-[40px] px-3.5 py-2 rounded bg-[#FFF3F1] border border-[#EC6453] text-[#C63D2F] text-xs font-semibold hover:bg-[#FFE3DF] cursor-pointer"
                       >
-                        Simulate Ops Exception
+                        Flag Service Follow-Up
                       </button>
                     </>
                   ) : null}
@@ -382,10 +379,10 @@ export function ApprovalsAndRailsTimeline({
         )}
       </div>
 
-      {/* Unified Cross-Pillar Case Timeline (C11 / Advisor Right Rail) */}
-      <div className="bg-white border border-[#E2E6EA] p-5">
+      {/* Unified Activity History */}
+      <div className="bg-white border border-[#E2E6EA] rounded-md p-5">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold text-[#282B3E]">Unified Case Activity Timeline</h3>
+          <h3 className="text-sm font-bold text-[#282B3E]">Shared Activity History</h3>
           <button
             type="button"
             onClick={loadTimeline}
@@ -396,26 +393,30 @@ export function ApprovalsAndRailsTimeline({
         </div>
 
         {loadingTimeline ? (
-          <p className="text-xs text-[#5B6172]">Loading shared timeline...</p>
+          <LoadingSkeletonCard lines={3} label="Loading activity history" />
         ) : timeline.length === 0 ? (
-          <p className="text-xs text-[#5B6172]">No timeline events recorded yet.</p>
+          <p className="text-xs text-[#5B6172]">No activity recorded yet.</p>
         ) : (
-          <ol className="space-y-3 border-l-2 border-[#E2E6EA] pl-4">
+          <ol className="space-y-3 border-l-2 border-[#E8ECF0] pl-4">
             {timeline.slice(0, 14).map((ev) => (
               <li key={ev.id} className="relative text-xs">
-                <span className="w-2.5 h-2.5 bg-[#00A758] absolute -left-[21px] top-1" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#00A758] absolute -left-[21px] top-1" />
                 <div className="flex flex-wrap items-center gap-2">
                   <EpistemicBadge kind={ev.status_badge} />
-                  <span className="text-[11px] font-semibold text-[#5B6172] uppercase">{ev.pillar}</span>
+                  <span className="text-[11px] font-semibold text-[#5B6172]">
+                    {formatPillarHumanName(ev.pillar)}
+                  </span>
                   <span className="text-[11px] text-[#5B6172]">· {ev.source_system}</span>
                   <span className="text-[11px] text-[#5B6172] ml-auto tabular-nums">
                     {new Date(ev.created_at).toLocaleString('en-HK')}
                   </span>
                 </div>
-                <div className="font-bold text-[#282B3E] mt-1">{ev.title}</div>
+                <div className="font-semibold text-[#282B3E] mt-1 text-[13px]">
+                  {humanizeDisplayCopy(ev.title)}
+                </div>
                 {ev.next_actor ? (
-                  <div className="text-[11px] text-[#007A40] font-medium mt-0.5">
-                    Next actor: {ev.next_actor}
+                  <div className="text-xs text-[#007A40] font-medium mt-0.5">
+                    Next step: {humanizeDisplayCopy(ev.next_actor)}
                   </div>
                 ) : null}
               </li>

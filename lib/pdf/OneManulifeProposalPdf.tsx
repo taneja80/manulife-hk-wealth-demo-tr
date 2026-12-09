@@ -154,7 +154,7 @@ export function OneManulifeProposalPdf(props: OneManulifePdfProps) {
             managed wealth AUM. ILP/ILAS policies are long-term Class C insurance contracts subject to IA GL15/GL26 and
             SFC ILAS KFS rules. MPF actions hand off to Hong Kong&apos;s eMPF Platform. Private health claims and
             medical records are strictly excluded. Plan acknowledgement does not constitute a product order; e-signature
-            applies solely to Plan v{props.planVersion}.
+            applies solely to Updated Proposal · Rev. {props.planVersion}.
           </Text>
         </View>
       </Page>

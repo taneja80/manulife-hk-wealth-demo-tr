@@ -40,11 +40,11 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       setView('workspace')
       setForceOpenXray(detail.section === 'xray')
       if (detail.section === 'builder') {
-        setReviewTab('Proposals & Rails')
+        setReviewTab('Proposals & Tracking')
         setProposalsMode('Build Proposal')
       } else if (detail.section === 'rails') {
-        setReviewTab('Proposals & Rails')
-        setProposalsMode('Track & Execute')
+        setReviewTab('Proposals & Tracking')
+        setProposalsMode('Submission & Tracking')
       } else if (detail.section === 'xray') {
         setReviewTab('Policy X-Ray')
       } else if (detail.section === 'protection') {
@@ -100,14 +100,14 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
           return
         }
         if (tab === 'builder') {
-          setReviewTab('Proposals & Rails')
+          setReviewTab('Proposals & Tracking')
           setProposalsMode('Build Proposal')
           setView('workspace')
           return
         }
         if (tab === 'rails') {
-          setReviewTab('Proposals & Rails')
-          setProposalsMode('Track & Execute')
+          setReviewTab('Proposals & Tracking')
+          setProposalsMode('Submission & Tracking')
           setView('workspace')
           return
         }

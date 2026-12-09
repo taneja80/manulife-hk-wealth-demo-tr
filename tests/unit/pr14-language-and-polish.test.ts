@@ -1,0 +1,65 @@
+import { describe, it, expect } from 'vitest';
+import {
+  formatPlanStageLabel,
+  formatSubmissionStatusLabel,
+  formatProcessingChannelName,
+  humanizeDisplayCopy,
+} from '@/lib/ui/humanLanguage';
+import { HK_COPY } from '@/lib/i18n/hkCopy';
+import { findProhibitedBankingTerms } from '@/lib/quant/bankingScrubGuard';
+
+describe('PR 14: Plain-Language Formatters & Human Display Copy', () => {
+  it('converts internal Plan vN into status-led human labels while keeping audit Rev. N', () => {
+    expect(formatPlanStageLabel(1, 'Review Due')).toEqual({
+      label: 'Current Annual Review',
+      auditTag: 'Rev. 1',
+    });
+    expect(formatPlanStageLabel(2, 'Sent')).toEqual({
+      label: 'Updated Proposal',
+      auditTag: 'Rev. 2',
+    });
+    expect(formatPlanStageLabel(2, 'Confirmed')).toEqual({
+      label: 'Confirmed Plan',
+      auditTag: 'Rev. 2',
+    });
+  });
+
+  it('replaces system jargon (Warm AI Handoff, Provider Rails, A15, Alex Chan) cleanly', () => {
+    const raw =
+      'Warm AI Handoff to Alex Chan for Plan v2 via Provider Rails — Supervisor Sign-Off (A15) pending.';
+    const clean = humanizeDisplayCopy(raw);
+    expect(clean).toContain('Client Callback Request');
+    expect(clean).toContain('Alex Cheung');
+    expect(clean).toContain('Updated Proposal (Rev. 2)');
+    expect(clean).toContain('Manulife Processing');
+    expect(clean).toContain('Supervisor Suitability Sign-Off');
+    expect(clean).not.toContain('Warm AI Handoff');
+    expect(clean).not.toContain('Alex Chan');
+    expect(clean).not.toContain('(A15)');
+  });
+
+  it('formats submission statuses and processing channels into clear HK advisory language', () => {
+    expect(formatSubmissionStatusLabel('With Provider: Awaiting confirmation')).toBe(
+      'Submitted · Awaiting Confirmation'
+    );
+    expect(formatSubmissionStatusLabel('Ops Exception')).toBe('Needs Service Follow-Up');
+    expect(formatProcessingChannelName('LifeCo ILAS Policy Admin')).toBe(
+      'Manulife ILP Administration'
+    );
+  });
+});
+
+describe('PR 14: Trilingual Dictionary Cleanliness (Zero Jargon, Zero Alex Chan, Zero Banking)', () => {
+  it('eliminates engineering/spec jargon and Alex Chan across EN, zh-HK & yue-HK copy', () => {
+    const serialized = JSON.stringify(HK_COPY);
+    expect(serialized).not.toContain('Warm AI Handoff');
+    expect(serialized).not.toContain('Closing-Velocity');
+    expect(serialized.toLowerCase()).not.toContain('deterministic');
+    expect(serialized.toLowerCase()).not.toContain('notional units');
+    expect(serialized).not.toContain('Alex Chan');
+    expect(serialized).not.toContain('JOURNEY J3');
+    expect(serialized).not.toContain('C14');
+    expect(serialized).not.toContain('A15');
+    expect(findProhibitedBankingTerms(serialized)).toEqual([]);
+  });
+});

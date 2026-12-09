@@ -39,7 +39,7 @@ import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore'
 const reviewTabs = [
   'Overview',
   'Diagnostics',
-  'Proposals & Rails',
+  'Proposals & Tracking',
   'Policy X-Ray',
 ] as const
 export type ReviewTab = (typeof reviewTabs)[number]
@@ -52,7 +52,7 @@ const diagnosticsSegments = [
 ] as const
 type DiagnosticsSegment = (typeof diagnosticsSegments)[number]
 
-export type ProposalsMode = 'Build Proposal' | 'Track & Execute'
+export type ProposalsMode = 'Build Proposal' | 'Submission & Tracking'
 
 type CustomizeModalSeed = {
   title: string
@@ -123,7 +123,7 @@ export function ClientWorkspace({
 
   function sectionToReviewTab(section: AdvisorOpenSection | string): ReviewTab {
     if (section === 'xray') return 'Policy X-Ray'
-    if (section === 'builder' || section === 'rails') return 'Proposals & Rails'
+    if (section === 'builder' || section === 'rails') return 'Proposals & Tracking'
     if (section === 'protection') return 'Diagnostics'
     return 'Overview'
   }
@@ -136,7 +136,7 @@ export function ClientWorkspace({
       setForceProtectionXray(false)
     }
     if (section === 'builder') setProposalsMode('Build Proposal')
-    if (section === 'rails') setProposalsMode('Track & Execute')
+    if (section === 'rails') setProposalsMode('Submission & Tracking')
     const nextTab = sectionToReviewTab(section)
     setReviewTab(nextTab)
     onReviewTabChange?.(nextTab)
@@ -436,7 +436,7 @@ export function ClientWorkspace({
                     }
                     if (pillar === 'ilp' || pillar === 'investment') {
                       setProposalsMode('Build Proposal')
-                      selectReviewTab('Proposals & Rails')
+                      selectReviewTab('Proposals & Tracking')
                     }
                   }}
                 />
@@ -455,7 +455,7 @@ export function ClientWorkspace({
                   }
                   if (pillar === 'ilp' || pillar === 'investment') {
                     setProposalsMode('Build Proposal')
-                    selectReviewTab('Proposals & Rails')
+                    selectReviewTab('Proposals & Tracking')
                     return
                   }
                   if (pillar === 'retirement') {
@@ -527,7 +527,7 @@ export function ClientWorkspace({
                       <p>{drawdown?.data.pathComparisonNarrative}</p>
                     </div>
                     <h3 className="chart-title">Three forward paths</h3>
-                    <p className="side-description">Values are HKD millions from the deterministic paths. Not a forecast.</p>
+                    <p className="side-description">Values are HKD millions calculated from your book. Not a forecast.</p>
                     <FinancialChart series={series}/>
                     <Paths person={person}/>
                     <span className="live-badge">{modeLabel(drawdown?.mode)}</span>
@@ -645,10 +645,10 @@ export function ClientWorkspace({
             </div>
           ) : null}
 
-          {reviewTab === 'Proposals & Rails' ? (
+          {reviewTab === 'Proposals & Tracking' ? (
             <div className="space-y-4">
               <div className="tabs workspace-tabs mb-2 overflow-x-auto">
-                {(['Build Proposal', 'Track & Execute'] as const).map((item) => (
+                {(['Build Proposal', 'Submission & Tracking'] as const).map((item) => (
                   <button
                     key={item}
                     type="button"
@@ -721,8 +721,8 @@ export function ClientWorkspace({
       noChangeBaseline={customizeSeed?.noChangeBaseline}
       onPublished={async () => {
         await refreshClients('advisor')
-        setProposalsMode('Track & Execute')
-        selectReviewTab('Proposals & Rails')
+        setProposalsMode('Submission & Tracking')
+        selectReviewTab('Proposals & Tracking')
       }}
     />
   </main>

@@ -153,7 +153,7 @@ export function ProtectionReviewWorkbench({
               onClick={() => onLaunchCoBrowse(activeEntry.client.id)}
               className="min-h-[40px] px-3.5 py-2 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold shrink-0 cursor-pointer"
             >
-              Present in F2F Co-Browse ↗
+              Present in Presentation Mode ↗
             </button>
           ) : null}
         </div>

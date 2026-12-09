@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import { formatAiModeLabel, humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 interface AdvisorCopilotDrawerProps {
   open: boolean;
@@ -160,7 +161,7 @@ export function AdvisorCopilotDrawer({
         <div className="bg-[#282B3E] text-white p-4 border-b-4 border-b-[#00A758] flex items-start justify-between gap-3">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
-              One Manulife · Live Vertex AI + Guardrails
+              One Manulife · Live Vertex AI + Privacy Boundaries
             </div>
             <h2 className="text-base font-bold mt-0.5">{copy.copilot.title}</h2>
             <p className="text-[11px] text-[#D7DCE6] mt-0.5">{copy.copilot.subtitle}</p>
@@ -245,7 +246,7 @@ export function AdvisorCopilotDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-[#F5F7F8] text-[#282B3E] border border-[#D4DAE2]">
-                        {m.refused ? 'GUARDRAIL REFUSAL' : 'AI DRAFT · ADVISOR REVIEW'}
+                        {m.refused ? 'Privacy Boundary' : 'AI DRAFT · ADVISOR REVIEW'}
                       </span>
                       {!m.refused && (m.memoryNotesUsedCount || 0) > 0 ? (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-[#E9F7F0] border border-[#BFE8D3] text-[#007A40]">
@@ -254,7 +255,9 @@ export function AdvisorCopilotDrawer({
                       ) : null}
                     </div>
                     {m.mode ? (
-                      <span className="text-[10px] font-mono text-[#5B6172]">{m.mode}</span>
+                      <span className="text-[10px] font-semibold text-[#5B6172]">
+                        {formatAiModeLabel(m.mode)}
+                      </span>
                     ) : null}
                   </div>
                 ) : null}
@@ -268,7 +271,7 @@ export function AdvisorCopilotDrawer({
                         key={c}
                         className="text-[10px] px-1.5 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]"
                       >
-                        {c}
+                        {humanizeDisplayCopy(c)}
                       </span>
                     ))}
                   </div>

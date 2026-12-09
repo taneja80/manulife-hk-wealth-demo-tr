@@ -123,8 +123,8 @@ export async function POST(request: NextRequest) {
           answer: refusal.response,
           refused: true,
           refusalReason: refusal.reason,
-          mode: 'deterministic_guardrail',
-          citations: ['One Manulife Privacy & Consent Policy', 'HK PDPO Guardrail Engine'],
+          mode: 'privacy_boundary',
+          citations: ['One Manulife Privacy & Consent Policy', 'HK PDPO Privacy Rules'],
           auditGuardrailsApplied: sanitized.auditGuardrailsApplied,
         });
       }

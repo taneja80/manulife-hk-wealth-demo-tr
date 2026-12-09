@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
         answer: localizedRefusal,
         refused: true,
         suggestHumanHandoff: true,
-        mode: 'deterministic_guardrail',
-        citations: ['SFC / IA Licensed Advice Boundary', 'One Manulife AI Guardrails'],
+        mode: 'privacy_boundary',
+        citations: ['SFC / IA Licensed Advice Boundary', 'One Manulife Privacy & Consent Policy'],
       });
     }
 

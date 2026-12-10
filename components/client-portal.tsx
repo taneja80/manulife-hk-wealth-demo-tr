@@ -149,12 +149,16 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     }`
 
   return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-24 md:pb-8'}`}>
-    <ConsentRequestToast
-      clientId={person.id}
-      consents={consents}
-      advisorName="Alex Cheung"
-      onUpdated={refreshClient}
-    />
+    {/* Home already mounts ConsentValueExchangeNudge for the above-fold 1-tap decision;
+        keep the sticky toast for non-Home tabs so live advisor requests still interrupt. */}
+    {portalTab !== 'home' ? (
+      <ConsentRequestToast
+        clientId={person.id}
+        consents={consents}
+        advisorName="Alex Cheung"
+        onUpdated={refreshClient}
+      />
+    ) : null}
     {!embedMobile && (
       <div className="page-heading">
         <div>

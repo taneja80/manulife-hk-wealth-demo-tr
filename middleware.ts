@@ -25,6 +25,9 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next()
   }
 
+  // Preserve query string (e.g. /client?clientId=patrick-cheung) across the PIN gate.
+  const nextTarget = `${pathname}${req.nextUrl.search}`
+
   const pin = process.env.DEMO_ACCESS_PIN
   // Fail closed outside local bypass when PIN is not configured
   if (!pin) {
@@ -33,7 +36,7 @@ export async function middleware(req: NextRequest) {
     }
     const loginUrl = req.nextUrl.clone()
     loginUrl.pathname = '/login'
-    loginUrl.searchParams.set('next', safeInternalNextPath(pathname))
+    loginUrl.searchParams.set('next', safeInternalNextPath(nextTarget))
     return NextResponse.redirect(loginUrl)
   }
 
@@ -48,7 +51,7 @@ export async function middleware(req: NextRequest) {
 
   const loginUrl = req.nextUrl.clone()
   loginUrl.pathname = '/login'
-  loginUrl.searchParams.set('next', safeInternalNextPath(pathname))
+  loginUrl.searchParams.set('next', safeInternalNextPath(nextTarget))
   return NextResponse.redirect(loginUrl)
 }
 

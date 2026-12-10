@@ -194,6 +194,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       filterPills: {
         all: 'All Clients',
         ready_to_close: 'Ready Today',
+        mpf_consent_needed: 'MPF Consent Needed',
         maturing_policy: 'Maturing Soon (<60d)',
         premium_step_up: 'Age-Band Step-Up',
         pre_retirement: 'Pre-Retirement',
@@ -338,6 +339,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       filterPills: {
         all: '全部客戶',
         ready_to_close: '即日可跟進',
+        mpf_consent_needed: '待授權強積金',
         maturing_policy: '保單即將期滿 (<60日)',
         premium_step_up: '年齡段保費跳升',
         pre_retirement: '退休前減險',
@@ -482,6 +484,7 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
       filterPills: {
         all: '全部客戶',
         ready_to_close: '今日即傾',
+        mpf_consent_needed: '未授權 MPF',
         maturing_policy: '保單就到期 (<60日)',
         premium_step_up: '過生日保費跳升',
         pre_retirement: '就快退休減險',

@@ -134,12 +134,17 @@ async function seedOneManulife() {
       }
     }
 
-    // Seed per-pillar consents (for Raymond & Michelle Chan, leave MPF unshared initially to showcase Value-Exchange Nudge)
-    const isRaymond = c.full_name.includes('Raymond');
+    // Seed per-pillar consents: Patrick Cheung, Chloe Tam, and Raymond & Michelle Chan
+    // start with MPF unshared (HK PDPO / MPFA cross-entity consent demo); Kelvin keeps all 5 shared.
+    const isMpfUnsharedPersona =
+      c.full_name.includes('Patrick Cheung') ||
+      c.full_name.includes('Chloe Tam') ||
+      c.full_name.includes('Raymond') ||
+      c.full_name.includes('Michelle Chan');
     const consentRows = pillars.map((pillar) => ({
       client_id: c.id,
       pillar,
-      shared_with_advisor: isRaymond && pillar === 'mpf' ? false : true,
+      shared_with_advisor: isMpfUnsharedPersona && pillar === 'mpf' ? false : true,
       purpose: 'Holistic Annual Review & Cross-Line Advisory',
       version: 1,
     }));

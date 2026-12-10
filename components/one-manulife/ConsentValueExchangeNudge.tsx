@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { ConsentRecord, PillarKey } from '@/lib/types/one-manulife';
 import { PILLAR_LABELS, broadcastOneManulifeSync } from '@/lib/types/one-manulife';
+import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface ConsentValueExchangeNudgeProps {
   clientId: string;
@@ -12,6 +13,12 @@ interface ConsentValueExchangeNudgeProps {
   onOpenConsentCentre?: () => void;
 }
 
+/**
+ * High-visibility, unbundled HK PDPO (DPP3) & MPFA cross-entity opt-in card.
+ * Designed to mount at the TOP of /client Home whenever MPF (or another wealth account)
+ * is not yet shared — clearly explaining the value exchange while guaranteeing that
+ * keeping MPF separate never restricts standalone Manulife MPF or eMPF access.
+ */
 export function ConsentValueExchangeNudge({
   clientId,
   consents,
@@ -23,7 +30,6 @@ export function ConsentValueExchangeNudge({
   const [showWhy, setShowWhy] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Identify unshared wealth/retirement pillars (or pending advisor access requests)
   const unshared = consents.filter(
     (c) => !c.shared_with_advisor && (c.pillar === 'mpf' || c.pillar === 'investment' || c.pillar === 'ilp')
   );
@@ -34,6 +40,7 @@ export function ConsentValueExchangeNudge({
   const targetPillars: PillarKey[] = (advisorRequested.length > 0 ? advisorRequested : unshared).map(
     (c) => c.pillar
   );
+  const includesMpf = targetPillars.includes('mpf');
   const labelList = targetPillars.map((p) => PILLAR_LABELS[p].short).join(' & ');
 
   async function handleGrantSelected() {
@@ -52,10 +59,14 @@ export function ConsentValueExchangeNudge({
             shared_with_advisor: true,
             action: 'granted',
             actor_role: 'Client',
-            purpose: 'Holistic Annual Review, Fee Overlap & HK Tax Optimization',
+            purpose:
+              pillar === 'mpf'
+                ? 'Cross-Entity MPF Summary Sharing (HK PDPO DPP3 / MPFA — Fee, TVC & 21 Dec 2026 Full Portability Review)'
+                : 'Holistic Annual Review, Fee Overlap & HK Tax Check',
           }),
         });
         broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar });
+        logDemoEvent('consent_granted', { pillar, surface: 'value_exchange_nudge' }, clientId);
       }
       await onUpdated?.();
     } finally {
@@ -64,85 +75,110 @@ export function ConsentValueExchangeNudge({
   }
 
   return (
-    <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#06C7BA] p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E6FAF8] text-[#006E67] border border-[#B2ECE7]">
-              {advisorRequested.length > 0 ? 'ADVISOR ACCESS REQUEST' : 'OPTIONAL SHARING'}
+    <section
+      aria-label="MPF and Account Sharing Consent"
+      className="bg-white border border-[#BBEAE5] border-l-4 border-l-[#06C7BA] rounded-md p-3 sm:p-5 shadow-[0_1px_3px_rgba(40,43,62,0.06)] space-y-2.5 sm:space-y-3"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1 sm:space-y-1.5 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EDF9F8] text-[#006E67] border border-[#BBEAE5]">
+              {advisorRequested.length > 0
+                ? 'Advisor Access Request'
+                : includesMpf
+                ? 'MPF Cross-Entity Consent · Optional'
+                : 'Optional Account Sharing'}
             </span>
-            <span className="text-xs text-[#5B6172]">HK PDPO · Purpose-Based Consent</span>
+            <span className="text-[11px] font-medium text-[#5B6172]">
+              HK PDPO (DPP3) · Unbundled Consent
+            </span>
           </div>
 
-          <h3 className="text-sm sm:text-base font-bold text-[#282B3E]">
+          <h3 className="text-sm sm:text-[15px] font-bold text-[#282B3E] leading-snug">
             {advisorRequested.length > 0
-              ? `${advisorName} requested read-only access to your ${labelList} for your Annual Review`
-              : `Unlock your complete Retirement & HK Tax Check by sharing ${labelList}`}
+              ? `${advisorName} requested read-only access to your ${labelList} summary for your review`
+              : includesMpf
+              ? `Share your Manulife MPF summary with ${advisorName} to unlock your full retirement & tax check`
+              : `Unlock your complete wealth & tax check by sharing ${labelList}`}
           </h3>
 
-          <p className="text-xs sm:text-sm text-[#5B6172] mt-1 leading-relaxed">
-            Share your Manulife {labelList} summary with your advisor ({advisorName}) so they can check
-            fee overlap, consolidation options, and up to <strong className="text-[#282B3E]">HK$10,200/yr</strong> in
-            TVC/QDAP tax relief in one conversation.{' '}
-            <strong className="text-[#282B3E]">Health &amp; claims data remains strictly private.</strong>{' '}
-            Withdraw anytime in 1 tap.
+          <p className="text-[11px] sm:text-xs text-[#5B6172] leading-relaxed">
+            {includesMpf ? (
+              <>
+                Under Hong Kong PDPO &amp; MPFA rules, your Manulife MPF account is kept separate until you opt in.
+                Sharing a read-only summary lets {advisorName} check fund fee overlap,{' '}
+                <strong className="text-[#282B3E]">21 Dec 2026 MPF Full Portability</strong> options, and up to{' '}
+                <strong className="text-[#282B3E]">HK$10,200/yr</strong> in TVC tax relief in one place.{' '}
+              </>
+            ) : (
+              <>
+                Share your Manulife {labelList} summary with {advisorName} to review concentration, fees, and HK tax
+                headroom together.{' '}
+              </>
+            )}
+            <strong className="text-[#282B3E]">Medical claims always stay private.</strong> Withdraw anytime in 1 tap.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowWhy((v) => !v)}
-          className="text-xs font-semibold text-[#282B3E] underline underline-offset-4 hover:text-[#00A758] min-h-[44px] px-2 cursor-pointer"
+          className="text-xs font-semibold text-[#5B6172] underline underline-offset-4 hover:text-[#007A40] min-h-[36px] px-1 cursor-pointer shrink-0"
         >
-          {showWhy ? 'Hide details' : 'Why am I seeing this?'}
+          {showWhy ? 'Hide terms' : 'Your rights & terms'}
         </button>
       </div>
 
       {showWhy ? (
-        <div className="mt-3 p-3 bg-[#F5F7F8] border border-[#E2E6EA] text-xs text-[#5B6172] space-y-1">
+        <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] text-xs text-[#5B6172] space-y-1.5">
           <div>
-            <strong className="text-[#282B3E]">Rule:</strong> Partial holistic view detected (unshared pillars:{' '}
-            {labelList}).
+            <strong className="text-[#282B3E]">Cross-Entity Scope:</strong> Read-only balance &amp; fund-mix summary
+            from Manulife Provident Funds Trust ({labelList}) for advisory review only — no trade or switch can execute
+            without your separate eMPF / e-sign instruction.
           </div>
           <div>
-            <strong className="text-[#282B3E]">Standalone Guarantee:</strong> Keeping these pillars separate will
-            never restrict your standalone Manulife MPF/eMPF or fund access.
+            <strong className="text-[#282B3E]">No-Penalty Standalone Guarantee:</strong> Choosing &ldquo;Keep
+            Separate&rdquo; never restricts your standalone Manulife MPF, eMPF, or policy access.
           </div>
           <div>
-            <strong className="text-[#282B3E]">Privacy Boundary:</strong> Medical diagnoses, receipts, and health
-            claims are excluded even if all wealth pillars are shared.
+            <strong className="text-[#282B3E]">Health Privacy Lock:</strong> Medical claims, diagnoses, and receipts
+            are excluded even if all wealth accounts are shared.
           </div>
         </div>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         <button
           type="button"
           disabled={saving}
           onClick={handleGrantSelected}
-          className="min-h-[44px] px-4 py-2 bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+          className="min-h-[42px] flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-[11px] sm:text-xs font-bold transition-colors cursor-pointer"
         >
-          {saving ? 'Updating Consent...' : `Share ${labelList} for Annual Review`}
+          {saving
+            ? 'Updating Consent...'
+            : includesMpf
+            ? 'Share MPF Summary (1 Tap)'
+            : `Share ${labelList} Summary (1 Tap)`}
         </button>
 
         <button
           type="button"
           onClick={() => setDismissed(true)}
-          className="min-h-[44px] px-4 py-2 bg-white border border-[#D4DAE2] hover:border-[#282B3E] text-[#282B3E] text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+          className="min-h-[42px] flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded bg-white border border-[#D4DAE2] hover:border-[#282B3E] text-[#282B3E] text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer"
         >
-          Keep Separate
+          {includesMpf ? 'Keep MPF Separate' : 'Keep Separate'}
         </button>
 
         {onOpenConsentCentre ? (
           <button
             type="button"
             onClick={onOpenConsentCentre}
-            className="min-h-[44px] px-3 py-2 text-xs font-semibold text-[#5B6172] hover:text-[#282B3E] cursor-pointer"
+            className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 text-xs font-semibold text-[#5B6172] hover:text-[#282B3E] cursor-pointer"
           >
-            Open Consent Centre →
+            Consent Ledger →
           </button>
         ) : null}
       </div>
-    </div>
+    </section>
   );
 }

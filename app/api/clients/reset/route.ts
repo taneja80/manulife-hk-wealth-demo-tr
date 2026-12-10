@@ -19,7 +19,6 @@ export async function POST(request: NextRequest) {
     const supabase = getSupabaseAdmin()
     const tables = ['case_timeline_events', 'health_claims', 'cases', 'proposals', 'external_policy_scans', 'clients'] as const
     for (const table of tables) {
-      // Only wipe live demo rows — never delete is_seed_data = true seed clients.
       const { error } = await supabase.from(table).delete().eq('is_seed_data', false)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
@@ -27,6 +26,7 @@ export async function POST(request: NextRequest) {
     // Restore seeded advisor discussion notes — delete non-seed crm_notes only.
     const { error: notesError } = await supabase.from('crm_notes').delete().eq('is_seed_data', false)
     if (notesError) return NextResponse.json({ error: notesError.message }, { status: 500 })
+
     const restored = await Promise.all(
       SEED_PERSONAS.map((person) =>
         supabase
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     const restoreError = restored.find((result) => result.error)?.error
     if (restoreError) return NextResponse.json({ error: restoreError.message }, { status: 500 })
 
-    // Restore Kelvin Wong income/household after live Journey J3 demos (New Baby / Promotion).
+    // Restore Kelvin Wong baseline (all 5 consents shared so 12-scene storyboard Beat 1-4 starts cleanly)
     const { error: kelvinClientError } = await supabase
       .from('clients')
       .update({
@@ -59,27 +59,32 @@ export async function POST(request: NextRequest) {
     )
     if (kelvinError) return NextResponse.json({ error: kelvinError.message }, { status: 500 })
 
-    // Restore / ensure the 4 PR7 velocity personas (Catherine, Patrick, Marcus, Vivian).
+    // Restore / ensure the 4 velocity personas (Catherine, Patrick, Marcus, Vivian)
     await ensureVelocityPersonas(supabase)
 
+    // Default all consents to shared first
     const { error: shareError } = await supabase
       .from('consents')
       .update({ shared_with_advisor: true, access_requested_at: null, updated_at: new Date().toISOString() })
       .not('client_id', 'is', null)
     if (shareError) return NextResponse.json({ error: shareError.message }, { status: 500 })
 
-    const { data: households, error: householdError } = await supabase
+    // Realism: Set 3 representative HK MPF clients (Pre-Retiree Patrick Cheung in Top-8,
+    // Young Digital Chloe Tam, and Joint Household Raymond & Michelle Chan) to MPF unshared
+    // so cross-entity HK PDPO / MPFA consent workflows are immediately visible & testable.
+    const { data: mpfUnsharedClients, error: mpfLookupError } = await supabase
       .from('clients')
       .select('id, full_name')
-      .or('full_name.ilike.%Raymond%,full_name.ilike.%Michelle Chan%')
-    if (householdError) return NextResponse.json({ error: householdError.message }, { status: 500 })
-    const householdIds = (households || []).map((row) => row.id as string)
-    if (householdIds.length > 0) {
+      .or('full_name.ilike.%Patrick Cheung%,full_name.ilike.%Chloe Tam%,full_name.ilike.%Raymond%,full_name.ilike.%Michelle Chan%')
+    if (mpfLookupError) return NextResponse.json({ error: mpfLookupError.message }, { status: 500 })
+
+    const mpfUnsharedIds = (mpfUnsharedClients || []).map((row) => row.id as string)
+    if (mpfUnsharedIds.length > 0) {
       const { error: mpfError } = await supabase
         .from('consents')
         .update({ shared_with_advisor: false, access_requested_at: null, updated_at: new Date().toISOString() })
         .eq('pillar', 'mpf')
-        .in('client_id', householdIds)
+        .in('client_id', mpfUnsharedIds)
       if (mpfError) return NextResponse.json({ error: mpfError.message }, { status: 500 })
     }
 
@@ -88,7 +93,11 @@ export async function POST(request: NextRequest) {
       .select('*', { count: 'exact', head: true })
     if (countError) return NextResponse.json({ error: countError.message }, { status: 500 })
 
-    return NextResponse.json({ status: 'reset_complete', clientCount: count ?? 0 })
+    return NextResponse.json({
+      status: 'reset_complete',
+      clientCount: count ?? 0,
+      mpfConsentPendingCount: mpfUnsharedIds.length,
+    })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Reset failed'
     const status = message.startsWith('Missing runtime secret') ? 503 : 500

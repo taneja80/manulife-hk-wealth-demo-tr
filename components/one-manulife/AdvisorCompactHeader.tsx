@@ -9,6 +9,7 @@ interface AdvisorCompactHeaderProps {
   advisorName?: string;
   activeNavLabel: string;
   clients: Array<{ id: string; full_name: string }>;
+  readyToCloseCount?: number;
   lastRefreshedLabel?: string | null;
   refreshing?: boolean;
   failSafeMode: boolean;
@@ -24,14 +25,14 @@ interface AdvisorCompactHeaderProps {
 }
 
 /**
- * Merges the previously 3-layer stacked header (breadcrumb + language bar + greeting/actions)
- * into one tight, responsive executive band — freeing ~90px vertical height so the 4 KPI cards
- * and top 5 priority clients sit cleanly above the fold on 1440x900 boardroom displays.
+ * Single-row executive header elevating "Today's Closes (N)" as the sole green primary CTA
+ * for morning triage, while keeping Advisor Copilot 1 click away in Manulife Navy.
  */
 export function AdvisorCompactHeader({
   advisorName = 'Alex',
   activeNavLabel,
   clients,
+  readyToCloseCount,
   lastRefreshedLabel,
   refreshing = false,
   failSafeMode,
@@ -46,6 +47,10 @@ export function AdvisorCompactHeader({
   compactEmbed = false,
 }: AdvisorCompactHeaderProps) {
   const { copy } = useHkLocale();
+  const closesLabel =
+    typeof readyToCloseCount === 'number'
+      ? `Today's Closes (${readyToCloseCount})`
+      : copy.advisorHeader.todayQueue;
 
   return (
     <header className="bg-white border-b border-[#E2E6EA] px-4 sm:px-6 py-1.5">
@@ -68,21 +73,21 @@ export function AdvisorCompactHeader({
           ) : null}
         </div>
 
-        {/* Right: Single-Row Controls — nowrap so boardroom 1440×900 keeps one band */}
-        <div className="flex flex-nowrap items-center gap-1 shrink-0">
+        {/* Right: Single-Row Controls — Sole Green Primary = Today's Closes */}
+        <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onOpenTodayQueue}
-            className="min-h-[32px] px-2 py-1 text-[11px] font-semibold border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer whitespace-nowrap"
+            className="min-h-[32px] px-3 py-1 rounded text-[11px] font-bold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer whitespace-nowrap"
           >
-            {copy.advisorHeader.todayQueue}
+            {closesLabel}
           </button>
 
           {!compactEmbed ? (
             <button
               type="button"
               onClick={onExportOverview}
-              className="hidden lg:inline-flex items-center min-h-[32px] px-2 py-1 text-[11px] font-semibold border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer whitespace-nowrap"
+              className="hidden lg:inline-flex items-center min-h-[32px] px-2.5 py-1 rounded text-[11px] font-semibold border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer whitespace-nowrap"
             >
               {copy.advisorHeader.exportOverview}
             </button>
@@ -92,7 +97,7 @@ export function AdvisorCompactHeader({
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
-            className="min-h-[32px] px-2 py-1 text-[11px] font-semibold border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-[#282B3E] cursor-pointer whitespace-nowrap"
+            className="min-h-[32px] px-2.5 py-1 rounded text-[11px] font-semibold border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-[#282B3E] cursor-pointer whitespace-nowrap"
           >
             {refreshing ? '…' : copy.advisorHeader.refresh}
           </button>
@@ -102,7 +107,7 @@ export function AdvisorCompactHeader({
           <button
             type="button"
             onClick={onOpenCopilot}
-            className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer whitespace-nowrap"
+            className="min-h-[32px] px-2.5 py-1 rounded text-[11px] font-semibold bg-[#282B3E] hover:bg-[#1A1C29] text-white cursor-pointer whitespace-nowrap"
           >
             ✦ {copy.navAdvisor.copilot}
           </button>
@@ -119,7 +124,7 @@ export function AdvisorCompactHeader({
             <button
               type="button"
               onClick={onOpenClientWorkspace}
-              className="hidden 2xl:inline-flex items-center min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-[#282B3E] hover:bg-[#1A1C29] text-white cursor-pointer whitespace-nowrap"
+              className="hidden 2xl:inline-flex items-center min-h-[32px] px-2.5 py-1 rounded text-[11px] font-semibold border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer whitespace-nowrap"
             >
               {copy.advisorHeader.openWorkspace}
             </button>

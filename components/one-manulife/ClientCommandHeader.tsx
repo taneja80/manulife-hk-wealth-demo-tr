@@ -9,6 +9,7 @@ import {
   type SharedCaseRecord,
 } from '@/components/one-manulife/EpistemicPrimitives';
 import { formatPlanStageLabel } from '@/lib/ui/humanLanguage';
+import { resolveClientPrimaryAction } from '@/lib/ui/nextBestAction';
 
 interface ClientCommandHeaderProps {
   clientId: string;
@@ -20,12 +21,15 @@ interface ClientCommandHeaderProps {
   caseRecord?: SharedCaseRecord | null;
   summary: HolisticFinancialSummary;
   hasOpenHealthRequest?: boolean;
+  zeroManulifeProtection?: boolean;
+  externalPolicyScansCount?: number;
   activeNotesCount?: number;
   embedStage?: boolean;
   onOpenCoachDock: (tab: 'pitch' | 'notes') => void;
   onOpenCustomizeProposal: () => void;
   onJumpToSuitability?: () => void;
   onJumpToMpfConsent?: () => void;
+  onJumpToPolicyXRay?: () => void;
 }
 
 export function ClientCommandHeader({
@@ -38,12 +42,15 @@ export function ClientCommandHeader({
   caseRecord,
   summary,
   hasOpenHealthRequest = false,
+  zeroManulifeProtection = false,
+  externalPolicyScansCount = 0,
   activeNotesCount = 0,
   embedStage = false,
   onOpenCoachDock,
   onOpenCustomizeProposal,
   onJumpToSuitability,
   onJumpToMpfConsent,
+  onJumpToPolicyXRay,
 }: ClientCommandHeaderProps) {
   const [expandedDetail, setExpandedDetail] = useState<'none' | 'aum' | 'protection'>('none');
 
@@ -52,6 +59,34 @@ export function ClientCommandHeader({
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
   const totalProtectionHeadline = prot.lifeSumAssuredHkd + prot.criticalIllnessSumAssuredHkd;
   const mpfUnshared = aum.excludedPillars.includes('mpf');
+
+  // D3: Dynamic blocker-first green primary CTA (Renew Suitability -> Request MPF -> Open Policy X-Ray -> Send Proposal)
+  const primaryAction = resolveClientPrimaryAction({
+    riskProfileExpired: expired,
+    mpfUnshared,
+    zeroManulifeProtection,
+    externalPolicyScansCount,
+  });
+
+  function handlePrimaryAction() {
+    if (primaryAction.kind === 'renew_suitability') {
+      onJumpToSuitability?.();
+      return;
+    }
+    if (primaryAction.kind === 'request_mpf') {
+      (onJumpToMpfConsent || onJumpToSuitability)?.();
+      return;
+    }
+    if (primaryAction.kind === 'open_xray') {
+      if (onJumpToPolicyXRay) {
+        onJumpToPolicyXRay();
+      } else {
+        onOpenCustomizeProposal();
+      }
+      return;
+    }
+    onOpenCustomizeProposal();
+  }
 
   return (
     <div className="sticky top-0 z-20 bg-white border border-[#E2E6EA] border-t-4 border-t-[#00A758] rounded-md shadow-sm">
@@ -96,7 +131,6 @@ export function ClientCommandHeader({
               </span>
             )}
 
-            {/* Persistent MPF Cross-Entity Consent Status Pill */}
             {mpfUnshared ? (
               <button
                 type="button"
@@ -162,7 +196,7 @@ export function ClientCommandHeader({
           </button>
         </div>
 
-        {/* Right: Single Green Primary CTA + Quiet Secondary Actions */}
+        {/* Right: Dynamic Blocker-First Green Primary CTA + Quiet Secondary Actions */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -179,10 +213,11 @@ export function ClientCommandHeader({
 
           <button
             type="button"
-            onClick={onOpenCustomizeProposal}
+            onClick={handlePrimaryAction}
+            title={primaryAction.reason}
             className="min-h-[38px] px-3.5 py-1.5 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-bold cursor-pointer"
           >
-            Send Proposal
+            {primaryAction.label}
           </button>
 
           {!embedStage ? (

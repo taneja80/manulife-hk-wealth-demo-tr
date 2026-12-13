@@ -48,7 +48,7 @@ test.describe('PR 9 Full-Site Link, Functional Control & Zero-Banking Audit', ()
     expect(PROHIBITED_BANKING_REGEX.test(bodyText)).toBe(false);
 
     // Click Today queue button -> drawer must open cleanly
-    const todayQueueBtn = page.getByRole('button', { name: /Today queue/i }).first();
+    const todayQueueBtn = page.getByRole('button', { name: /Today's Closes|Today queue/i }).first();
     if (await todayQueueBtn.isVisible()) {
       await todayQueueBtn.click();
       await expect(page.getByRole('dialog', { name: /Today's Closing Action Queue/i })).toBeVisible();

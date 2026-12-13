@@ -269,7 +269,20 @@ export function AppShell({
             <div className="breadcrumb">{clientPortal ? 'Client Portal' : 'Advisor Workbench'} <span>/</span> <strong>{clientPortal ? 'Financial resilience' : 'Client workspace'}</strong></div>
             <div className="header-right">
               {!embedStage && <LanguageAndA11yControls />}
-              {showAdvisorCopilot && <button type="button" className="primary-button" onClick={() => setCopilotOpen(true)}><Sparkles size={15}/> {copy.navAdvisor.copilot}</button>}
+              {showAdvisorCopilot && (
+                <button
+                  type="button"
+                  className={path.includes('/clients/') ? 'navy-button' : 'primary-button'}
+                  style={
+                    path.includes('/clients/')
+                      ? { background: '#282B3E', color: '#fff', border: 'none' }
+                      : undefined
+                  }
+                  onClick={() => setCopilotOpen(true)}
+                >
+                  <Sparkles size={15}/> {copy.navAdvisor.copilot}
+                </button>
+              )}
               {!clientPortal && (
                 <AdvisorNotificationsPopover
                   clients={demo.clients.map((client) => ({ id: client.id, full_name: client.full_name }))}

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
+import { resolveQueueRowAction } from '@/lib/ui/nextBestAction';
 
 export interface PriorityTableClient {
   id: string;
@@ -27,17 +28,18 @@ interface PriorityQueueTableProps {
   defaultFocusLimit?: number;
 }
 
+// D10: Clean 5-lens default bar (story-aligned, zero filter chrome overload)
 const PRIMARY_FILTER_PILLS: Array<'all' | PriorityFilterTag> = [
   'all',
   'ready_to_close',
   'mpf_consent_needed',
   'maturing_policy',
-  'premium_step_up',
-  'pre_retirement',
   'zero_protection',
 ];
 
 const SECONDARY_FILTER_PILLS: Array<PriorityFilterTag> = [
+  'premium_step_up',
+  'pre_retirement',
   'underwater',
   'ilp_concentration',
   'risk_expired',
@@ -152,7 +154,7 @@ export function PriorityQueueTable({
         </div>
       </div>
 
-      {/* Primary High-Signal Lenses (Includes Prominent MPF Consent Needed Pill) */}
+      {/* 5 Story-Aligned Default Filter Lenses + More Toggle */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter clients by opportunity trigger">
         {visiblePills.map((pillId) => {
           const count = counts[pillId] ?? 0;
@@ -188,11 +190,13 @@ export function PriorityQueueTable({
           onClick={() => setShowMoreFilters((v) => !v)}
           className="min-h-[30px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-[#5B6172] hover:text-[#282B3E] border border-dashed border-[#D4DAE2] bg-white cursor-pointer"
         >
-          {showMoreFilters || secondaryActive ? 'Fewer filters ▲' : 'More filters (+4) ▼'}
+          {showMoreFilters || secondaryActive
+            ? 'Fewer filters ▲'
+            : `More filters (+${SECONDARY_FILTER_PILLS.length}) ▼`}
         </button>
       </div>
 
-      {/* Full-Width Prioritization Table */}
+      {/* Full-Width Prioritization Table — One Decisive Action Per Row (D1) */}
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse table-auto">
           <thead>
@@ -207,7 +211,7 @@ export function PriorityQueueTable({
           <tbody className="divide-y divide-[#F0F2F5]">
             {visibleRows.map((c) => {
               const isSelected = c.id === selectedClientId;
-              const needsMpfConsent = c.priority.filterTags.includes('mpf_consent_needed');
+              const rowAction = resolveQueueRowAction(c.priority);
               const scoreColor =
                 c.priority.score >= 82
                   ? 'bg-[#00A758] text-white'
@@ -222,20 +226,22 @@ export function PriorityQueueTable({
                     isSelected ? 'bg-[#E9F7F0]/40' : ''
                   }`}
                 >
-                  <td className="py-2 pr-3 align-middle">
+                  <td className="py-2.5 pr-3 align-middle">
                     <button
                       type="button"
                       onClick={() => onOpenClient(c.id, 'review')}
-                      className="text-left font-bold text-[#282B3E] hover:text-[#007A40] leading-tight cursor-pointer"
+                      title={`Open ${c.full_name}'s client file`}
+                      className="text-left font-bold text-[#282B3E] hover:text-[#007A40] hover:underline underline-offset-2 leading-tight cursor-pointer"
                     >
                       {c.full_name} <span className="font-normal text-[#5B6172]">({c.age})</span>
                     </button>
-                    <div className="text-[10px] text-[#5B6172] truncate max-w-[200px]">
+                    <div className="text-[10px] text-[#5B6172] truncate max-w-[210px] mt-0.5">
+                      {c.caseNumber ? `${c.caseNumber} · ` : ''}
                       {c.occupation || c.cohort}
                     </div>
                   </td>
 
-                  <td className="py-2 px-3 align-middle whitespace-nowrap">
+                  <td className="py-2.5 px-3 align-middle whitespace-nowrap">
                     <div className="inline-flex items-center gap-2">
                       <span className={`px-2 py-0.5 rounded font-bold tabular-nums text-xs ${scoreColor}`}>
                         {c.priority.score}
@@ -244,14 +250,17 @@ export function PriorityQueueTable({
                     </div>
                   </td>
 
-                  <td className="py-2 px-3 align-middle">
+                  <td className="py-2.5 px-3 align-middle">
                     <div className="font-bold text-[#282B3E] leading-tight">{c.priority.primaryTrigger}</div>
                     <div className="text-[11px] font-semibold text-[#007A40] tabular-nums mt-0.5">
                       {c.priority.opportunityLabel}: {formatHkdCompact(c.priority.opportunityValueHkd)}
                     </div>
+                    <div className="text-[10px] text-[#5B6172] mt-0.5 line-clamp-1">
+                      {rowAction.whyLine}
+                    </div>
                   </td>
 
-                  <td className="py-2 px-3 align-middle whitespace-nowrap">
+                  <td className="py-2.5 px-3 align-middle whitespace-nowrap">
                     <span
                       title={c.priority.readinessStatus}
                       className={`inline-block rounded-full text-[10px] font-bold uppercase px-2.5 py-0.5 border ${
@@ -264,43 +273,18 @@ export function PriorityQueueTable({
                     </span>
                   </td>
 
-                  <td className="py-2 pl-3 align-middle text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      {needsMpfConsent ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenClient(c.id, 'review')}
-                          className="min-h-[30px] px-2.5 py-1 rounded bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          Request MPF
-                        </button>
-                      ) : c.priority.filterTags.includes('zero_protection') ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenClient(c.id, 'xray')}
-                          className="min-h-[30px] px-2.5 py-1 rounded bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          Policy X-Ray
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onOpenClient(c.id, c.priority.isReadyToClose ? 'builder' : 'review')
-                          }
-                          className="min-h-[30px] px-2.5 py-1 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          {c.priority.isReadyToClose ? 'Fast-Track' : 'Unblock'}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onOpenClient(c.id, 'review')}
-                        className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
-                      >
-                        Open →
-                      </button>
-                    </div>
+                  <td className="py-2.5 pl-3 align-middle text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => onOpenClient(c.id, rowAction.targetSection)}
+                      className={`min-h-[32px] px-3 py-1 rounded text-[11px] font-bold cursor-pointer transition-colors ${
+                        rowAction.tone === 'green'
+                          ? 'bg-[#00A758] hover:bg-[#008F4B] text-white'
+                          : 'bg-[#282B3E] hover:bg-[#191B28] text-white'
+                      }`}
+                    >
+                      {rowAction.label} →
+                    </button>
                   </td>
                 </tr>
               );
@@ -313,7 +297,7 @@ export function PriorityQueueTable({
       {filtered.length > defaultFocusLimit && activeFilter === 'all' && search.trim().length === 0 ? (
         <div className="flex items-center justify-between pt-2 border-t border-[#F0F2F5] text-xs">
           <span className="text-[#5B6172] tabular-nums">
-            Showing {visibleRows.length} of {filtered.length} clients (sorted by priority)
+            Showing {visibleRows.length} of {filtered.length} clients (click any name to open file)
           </span>
           <button
             type="button"

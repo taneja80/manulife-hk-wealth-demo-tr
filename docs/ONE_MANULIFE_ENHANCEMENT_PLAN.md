@@ -1,9 +1,11 @@
 # One Manulife HK — Detailed Development & Enhancement Plan
 
-**Status:** Working recommendation  
+**Status:** Longer-horizon / production-path reference  
 **Date:** 13 December 2026 (Asia/Hong_Kong)  
 **Basis:** Unified App Demo Blueprint (4 Dec 2026), leadership decks, current Next.js demo codebase, Asia/HK competitive research  
 **Decision asked:** Clean rebuild vs enhance existing app  
+
+> **For the current demo stage:** Prefer [`DEMO_UX_ENHANCEMENT_PLAN.md`](./DEMO_UX_ENHANCEMENT_PLAN.md). That plan focuses on design, journeys, and insight→action clarity. This document remains the reference for a later production/Tranche-1 path — **not** the immediate backlog.
 
 ---
 

@@ -338,6 +338,8 @@ export function ClientWorkspace({
           caseRecord={caseRecord}
           summary={holistic}
           hasOpenHealthRequest={hasOpenHealthRequest}
+          zeroManulifeProtection={zeroManulifeProtection}
+          externalPolicyScansCount={(person.external_policy_scans || []).length}
           activeNotesCount={activeNotesCount}
           embedStage={embedStage}
           onOpenCoachDock={openCoachDock}
@@ -348,7 +350,13 @@ export function ClientWorkspace({
               document.getElementById('annual-review-and-fact-find')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }, 50)
           }}
-          onJumpToMpfConsent={() => selectReviewTab('Overview')}
+          onJumpToMpfConsent={() => {
+            selectReviewTab('Overview')
+            window.setTimeout(() => {
+              document.getElementById('advisor-mpf-consent-banner')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }, 50)
+          }}
+          onJumpToPolicyXRay={() => selectReviewTab('Policy X-Ray')}
         />
         <AdvisorCoachAndNotesDock
           open={coachDockOpen}
@@ -405,22 +413,46 @@ export function ClientWorkspace({
 
           {reviewTab === 'Overview' ? (
             <div className="space-y-4">
-              <AdvisorMpfConsentBanner
-                clientId={person.id}
-                clientName={person.full_name}
-                consents={consents}
-                onRequested={refreshAdvisor}
-              />
+              <div id="advisor-mpf-consent-banner">
+                <AdvisorMpfConsentBanner
+                  clientId={person.id}
+                  clientName={person.full_name}
+                  consents={consents}
+                  onRequested={refreshAdvisor}
+                />
+              </div>
               <AdvisorOverviewActionHooks
                 clientName={person.full_name}
                 priority={person.computed?.closingPriority ?? (person.priority as ClosingPriorityAssessment)}
                 unrealizedPnlPct={person.health.unrealizedPnlPct}
                 riskProfileExpired={riskProfileExpired}
+                mpfUnshared={!mpfShared}
                 zeroManulifeProtection={zeroManulifeProtection}
                 externalPolicyScansCount={(person.external_policy_scans || []).length}
                 onOpenCallPitch={() => openCoachDock('pitch')}
                 onOpenQuickNote={() => openCoachDock('notes')}
                 onOpenPolicyXRay={() => selectReviewTab('Policy X-Ray')}
+                onRunBlockerAction={(kind) => {
+                  if (kind === 'renew_suitability') {
+                    selectReviewTab('Overview')
+                    window.setTimeout(() => {
+                      document.getElementById('annual-review-and-fact-find')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }, 50)
+                    return
+                  }
+                  if (kind === 'request_mpf') {
+                    selectReviewTab('Overview')
+                    window.setTimeout(() => {
+                      document.getElementById('advisor-mpf-consent-banner')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }, 50)
+                    return
+                  }
+                  if (kind === 'open_xray') {
+                    selectReviewTab('Policy X-Ray')
+                    return
+                  }
+                  openDefaultCustomizeProposal()
+                }}
               />
               <div id="annual-review-and-fact-find">
                 <AnnualReviewAndFactFind

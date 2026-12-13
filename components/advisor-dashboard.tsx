@@ -318,11 +318,14 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             ? copy.navAdvisor.protectionReview
             : copy.navAdvisor.today
 
+  const readyToCloseCount = priorityRows.filter((r) => r.priority.isReadyToClose && r.priority.score >= 75).length
+
   const compactHeader = (
     <AdvisorCompactHeader
       advisorName="Alex"
       activeNavLabel={activeNavLabel}
       clients={clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
+      readyToCloseCount={readyToCloseCount}
       lastRefreshedLabel={lastRefreshedAt}
       refreshing={refreshing}
       failSafeMode={demo.fallbackMode}

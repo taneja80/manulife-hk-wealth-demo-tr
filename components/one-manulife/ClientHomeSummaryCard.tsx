@@ -24,6 +24,7 @@ interface ClientHomeSummaryCardProps {
   onExplorePillar: (pillar: 'protection' | 'ilp' | 'retirement' | 'investment') => void;
   onOpenLifeMilestone: () => void;
   onOpenPolicyUpload: () => void;
+  onAskAboutTopic?: (prompt: string) => void;
   onAdvisorReachLogged?: () => Promise<void> | void;
 }
 
@@ -40,6 +41,7 @@ export function ClientHomeSummaryCard({
   onExplorePillar,
   onOpenLifeMilestone,
   onOpenPolicyUpload,
+  onAskAboutTopic,
   onAdvisorReachLogged,
 }: ClientHomeSummaryCardProps) {
   const { copy } = useHkLocale();
@@ -101,7 +103,7 @@ export function ClientHomeSummaryCard({
               {caseRecord?.case_number || 'CASE-ACTIVE'} · {stage.label}
             </span>
             <span className="font-semibold text-[#5B6172]">
-              {expired ? 'Action Needed' : pendingProposalsCount > 0 ? 'Ready for Review' : 'Up to Date'}
+              {expired ? 'Action Needed' : pendingProposalsCount > 0 ? 'Ready for Review' : 'Annual Check Ready'}
             </span>
           </div>
           <div className="text-[15px] font-bold text-[#282B3E]">
@@ -109,7 +111,7 @@ export function ClientHomeSummaryCard({
               ? 'Suitability check overdue (2 min) — Update to switch funds'
               : pendingProposalsCount > 0
               ? `${pendingProposalsCount} updated proposal ready for your review & e-sign`
-              : `Your accounts & cover are synced with ${advisorName}`}
+              : 'Review your Hong Kong tax savings & protection coverage'}
           </div>
         </div>
 
@@ -128,7 +130,7 @@ export function ClientHomeSummaryCard({
             ? 'Update Now →'
             : pendingProposalsCount > 0
             ? 'Review & E-Sign →'
-            : 'Open Annual Review →'}
+            : 'Check Tax & Plan →'}
         </button>
       </div>
 
@@ -163,42 +165,60 @@ export function ClientHomeSummaryCard({
           </button>
 
           {openSection === 'wealth' ? (
-            <div className="px-4 sm:px-5 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-              <button
-                type="button"
-                onClick={() => onExplorePillar('investment')}
-                className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
-              >
-                <div className="text-[11px] font-semibold text-[#007A40]">{copy.pillars.investment}</div>
-                <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.liquidInvestmentsHkd)}
-                </div>
-                <div className="text-[11px] text-[#5B6172] mt-1">Liquid funds · Explore →</div>
-              </button>
+            <div className="px-4 sm:px-5 pb-4 space-y-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('investment')}
+                  className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-[#007A40]">{copy.pillars.investment}</div>
+                  <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
+                    {formatHkdCompact(aum.liquidInvestmentsHkd)}
+                  </div>
+                  <div className="text-[11px] text-[#5B6172] mt-1">Liquid funds · Explore →</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => onExplorePillar('ilp')}
-                className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
-              >
-                <div className="text-[11px] font-semibold text-[#282B3E]">{copy.pillars.ilp}</div>
-                <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.policyWrappedIlpHkd)}
-                </div>
-                <div className="text-[11px] text-[#5B6172] mt-1">Policy-linked · Explore →</div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('ilp')}
+                  className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-[#282B3E]">{copy.pillars.ilp}</div>
+                  <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
+                    {formatHkdCompact(aum.policyWrappedIlpHkd)}
+                  </div>
+                  <div className="text-[11px] text-[#5B6172] mt-1">Policy-linked · Explore →</div>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => onExplorePillar('retirement')}
-                className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
-              >
-                <div className="text-[11px] font-semibold text-[#006E67]">{copy.pillars.retirement}</div>
-                <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.preservedRetirementMpfHkd)}
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('retirement')}
+                  className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-[#006E67]">{copy.pillars.retirement}</div>
+                  <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
+                    {formatHkdCompact(aum.preservedRetirementMpfHkd)}
+                  </div>
+                  <div className="text-[11px] text-[#5B6172] mt-1">Preserved · eMPF Ready →</div>
+                </button>
+              </div>
+
+              {onAskAboutTopic ? (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAskAboutTopic(
+                        'Explain my current ILP, MPF, and iFUNDS holdings, what is driving my fees, and what needs attention first.'
+                      )
+                    }
+                    className="text-xs font-semibold text-[#007A40] hover:underline underline-offset-4 cursor-pointer py-1"
+                  >
+                    ✦ Ask Manulife about my portfolio →
+                  </button>
                 </div>
-                <div className="text-[11px] text-[#5B6172] mt-1">Preserved · eMPF Ready →</div>
-              </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -241,35 +261,62 @@ export function ClientHomeSummaryCard({
           {openSection === 'protection' ? (
             <div className="px-4 sm:px-5 pb-4 space-y-2.5 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 tabular-nums">
-                <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left cursor-pointer"
+                >
                   <div className="text-[11px] font-semibold text-[#5B6172]">Life Cover</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
                     {formatHkdCompact(prot.lifeSumAssuredHkd)}
                   </div>
-                </div>
-                <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left cursor-pointer"
+                >
                   <div className="text-[11px] font-semibold text-[#5B6172]">Critical Illness</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
                     {formatHkdCompact(prot.criticalIllnessSumAssuredHkd)}
                   </div>
-                </div>
-                <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left cursor-pointer"
+                >
                   <div className="text-[11px] font-semibold text-[#5B6172]">Medical / VHIS</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
                     {prot.medicalAnnualLimitHkd > 0
                       ? `${formatHkdCompact(prot.medicalAnnualLimitHkd)}/yr`
                       : 'Not linked'}
                   </div>
-                </div>
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onExplorePillar('protection')}
-                className="w-full min-h-[40px] px-3 py-2 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white font-semibold cursor-pointer"
-              >
-                Open Life Coverage &amp; Private Health Vault 🔒 →
-              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="flex-1 min-h-[40px] px-3 py-2 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white font-semibold cursor-pointer"
+                >
+                  Open Protection Check &amp; Private Health Vault 🔒 →
+                </button>
+                {onAskAboutTopic ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAskAboutTopic(
+                        'Explain my current Life, Critical Illness, and VHIS protection coverage and whether there are any notable gaps.'
+                      )
+                    }
+                    className="text-xs font-semibold text-[#007A40] hover:underline underline-offset-4 cursor-pointer px-2 py-1"
+                  >
+                    ✦ Ask about cover →
+                  </button>
+                ) : null}
+              </div>
             </div>
           ) : null}
         </div>

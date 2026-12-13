@@ -252,6 +252,10 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             }}
             onOpenLifeMilestone={() => goPlan('review_life', 'plan-life-events')}
             onOpenPolicyUpload={() => goPlan('protection')}
+            onAskAboutTopic={(prompt) => {
+              setPendingAskPrompt(prompt)
+              setPortalTab('ask')
+            }}
           />
         ) : null}
       </div>

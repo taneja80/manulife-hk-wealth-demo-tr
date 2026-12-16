@@ -383,6 +383,51 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     </>
   )
 
+  function switchActionSubView(next: 'cases' | 'policy-xray' | 'protection-review') {
+    setView(next)
+    if (typeof window !== 'undefined') {
+      const nextHash = `#${next}`
+      if (window.location.hash !== nextHash) {
+        window.history.pushState(null, '', `/advisor${nextHash}`)
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
+      }
+    }
+  }
+
+  const actionSubTabs = (
+    <div
+      role="tablist"
+      aria-label="Actions workbenches"
+      className="flex flex-wrap gap-2 mb-4 pb-3 border-b border-[#E2E6EA]"
+    >
+      {(
+        [
+          { id: 'cases', label: copy.navAdvisor.cases },
+          { id: 'policy-xray', label: copy.navAdvisor.policyXray },
+          { id: 'protection-review', label: copy.navAdvisor.protectionReview },
+        ] as const
+      ).map((item) => {
+        const active = view === item.id
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => switchActionSubView(item.id)}
+            className={`min-h-[38px] px-4 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+              active
+                ? 'bg-[#00A758] text-white'
+                : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
+            }`}
+          >
+            {item.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+
   if (view === 'knowledge') {
     return (
       <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
@@ -399,6 +444,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
         <div className="-mx-7 mb-3">{compactHeader}</div>
+        {actionSubTabs}
         <CasesHubView
           clients={clients}
           onOpenClientCase={(clientId, section) => openClient(clientId, section)}
@@ -413,6 +459,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
         <div className="-mx-7 mb-3">{compactHeader}</div>
+        {actionSubTabs}
         <PolicyXRayWorkbench
           clients={clients}
           initialClientId={workbenchClientId || selected || null}
@@ -435,6 +482,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
         <div className="-mx-7 mb-3">{compactHeader}</div>
+        {actionSubTabs}
         <ProtectionReviewWorkbench
           clients={clients}
           initialClientId={workbenchClientId || selected || null}

@@ -69,7 +69,15 @@ export function AppShell({
       return path.includes('/clients/') && !path.includes('co-browse')
     }
     if (id === 'library') return path === '/advisor' && hash === '#knowledge'
-    if (id === 'actions') return path === '/advisor' && (hash === '#cases' || hash === '#activity')
+    if (id === 'actions') {
+      return (
+        path === '/advisor' &&
+        (hash === '#cases' ||
+          hash === '#activity' ||
+          hash === '#policy-xray' ||
+          hash === '#protection-review')
+      )
+    }
     return false
   }
 

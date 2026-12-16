@@ -173,11 +173,19 @@ export function FourPillarGrid({
                 </span>
               </div>
 
-              {/* Authoritative Source & As-Of Timestamp (Principle 3) */}
+              {/* Authoritative Source & Honest Valuation Freshness */}
               <div className="mt-1 text-[11px] text-[#5B6172] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                 <span className="font-medium text-[#282B3E]">{card.sourceSystem}</span>
                 <span>·</span>
-                <span>As of {formatAsOf(card.asOf)}</span>
+                <span
+                  className={
+                    card.freshness?.status && card.freshness.status !== 'known'
+                      ? 'text-[#9A5B00] font-medium'
+                      : undefined
+                  }
+                >
+                  {card.freshness?.label ?? formatAsOf(card.asOf)}
+                </span>
               </div>
 
               {/* Primary Value vs Explicit Not Shared / Unlinked State (Principle 4) */}

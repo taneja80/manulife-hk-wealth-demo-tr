@@ -10,6 +10,7 @@ import {
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { hkd, hkdMillions } from '@/lib/format'
+import { computeNoChangeBaseline } from '@/lib/quant/holisticSummary'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
 import { AdvisorBattlecards } from './advisor-battlecards'
@@ -309,18 +310,15 @@ export function ClientWorkspace({
     ]
   }
 
+  const dynamicBaseline = computeNoChangeBaseline(person.holdings)
+
   function openDefaultCustomizeProposal() {
     openCustomizeModal({
       title: `${clientFullName.split(' ')[0]} Personalized Suitability Proposal`,
       coverNote: '',
       actions: defaultRecommendedActions(),
       gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
-      noChangeBaseline: {
-        currentAsiaConcentrationPct: 70,
-        currentWeightedTerPct: 2.02,
-        proposedAsiaConcentrationPct: 10,
-        proposedTerPct: 1.38,
-      },
+      noChangeBaseline: dynamicBaseline,
     })
   }
 
@@ -371,12 +369,7 @@ export function ClientWorkspace({
               whatsappDraft: prefill.whatsappDraft,
               emailBody: prefill.emailBody,
               gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
-              noChangeBaseline: {
-                currentAsiaConcentrationPct: 70,
-                currentWeightedTerPct: 2.02,
-                proposedAsiaConcentrationPct: 10,
-                proposedTerPct: 1.38,
-              },
+              noChangeBaseline: dynamicBaseline,
             })
           }
         />

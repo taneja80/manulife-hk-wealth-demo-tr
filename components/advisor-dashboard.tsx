@@ -90,7 +90,13 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [workbenchClientId, setWorkbenchClientId] = useState<string | null>(null)
   const [kpiFocus, setKpiFocus] = useState<'aum' | 'protection' | 'underwater' | 'proposals' | null>(null)
   const clients = demo.clients
-  const aum = clients.reduce((sum, client) => sum + client.health.totalAumHkd, 0)
+  const aum = clients.reduce(
+    (sum, client) =>
+      sum +
+      (client.computed?.holisticSummary?.managedWealthAum.totalConsentedAumHkd ??
+        client.health.totalAumHkd),
+    0,
+  )
   const protection = clients.reduce((sum, client) => sum + client.policies.reduce((inner, policy) => inner + policy.sum_assured_hkd, 0), 0)
   const underwater = clients.filter((client) => client.health.isUnderwaterAlert)
   const activeProposals = clients.reduce((sum, client) => sum + client.proposals.filter((proposal) => proposal.status !== 'Approved for Execution').length, 0)
@@ -126,7 +132,9 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         digital_intent_score: client.digital_intent_score,
         days_since_last_contact: client.days_since_last_contact,
         caseNumber: (client.cases?.[0]?.case_number as string | undefined) || null,
-        consentedAumHkd: client.health.totalAumHkd,
+        consentedAumHkd:
+          client.computed?.holisticSummary?.managedWealthAum.totalConsentedAumHkd ??
+          client.health.totalAumHkd,
         priority: closingOf(client),
       })),
     [clients],

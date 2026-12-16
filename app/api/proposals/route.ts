@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
-import { requireDemoMutationAccess } from '@/lib/demo-auth'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+} from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -16,13 +21,32 @@ async function boostClientDraft(clientId: string, initiatedBy: string) {
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
     const clientId = req.nextUrl.searchParams.get('clientId')
+    if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client proposals access denied' }, { status: 403 })
+    }
+    if (!clientId && !localBypass && session?.role === 'client' && !session.clientId) {
+      return NextResponse.json({ error: 'Forbidden: client session unbound' }, { status: 403 })
+    }
+
     const supabase = getSupabaseAdmin()
     let query = supabase.from('proposals').select('*, proposal_comments(*)').order('updated_at', { ascending: false })
-    if (clientId) query = query.eq('client_id', clientId)
+    if (clientId) {
+      query = query.eq('client_id', clientId)
+    } else if (!localBypass && session?.role === 'client' && session.clientId) {
+      query = query.eq('client_id', session.clientId)
+    }
     const { data, error } = await query
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ proposals: data || [] })
+    const rows = (data || []).filter((p) =>
+      isClientAuthorizedForId(session, String((p as { client_id?: string }).client_id || ''), localBypass),
+    )
+    return NextResponse.json({ proposals: rows })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to load proposals'
     return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
@@ -35,6 +59,11 @@ export async function POST(req: NextRequest) {
     if (authBlock) return authBlock
     const body = await req.json()
     if (!body.client_id || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, String(body.client_id), localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client proposal creation denied' }, { status: 403 })
+    }
     const initiatedBy = body.initiated_by === 'Client' ? 'Client' : 'Advisor'
     const supabase = getSupabaseAdmin()
     const row: Record<string, unknown> = {
@@ -97,6 +126,18 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json()
     if (!body.id) return NextResponse.json({ error: 'Proposal id is required' }, { status: 400 })
     const supabase = getSupabaseAdmin()
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    const { data: existingProposal, error: lookupError } = await supabase
+      .from('proposals')
+      .select('id, client_id')
+      .eq('id', body.id)
+      .maybeSingle()
+    if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 })
+    if (!existingProposal) return NextResponse.json({ error: 'Proposal not found' }, { status: 404 })
+    if (!isClientAuthorizedForId(session, String(existingProposal.client_id), localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client proposal update denied' }, { status: 403 })
+    }
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
     for (const key of ['title', 'status', 'initiated_by', 'recommended_actions', 'projected_impact', 'advisor_suitability_rationale', 'pdf_email_draft'] as const) {
       if (body[key] !== undefined) patch[key] = body[key]

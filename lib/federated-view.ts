@@ -1,22 +1,32 @@
-import { buildHolisticSummary, inferHoldingPillar, inferPolicyPillar, type ConsentRecord, type PillarKey } from '@/lib/quant/holisticSummary'
+import {
+  buildHolisticSummary,
+  inferHoldingPillar,
+  inferPolicyPillar,
+  isConsentActive,
+  type ConsentRecord,
+  type PillarKey,
+} from '@/lib/quant/holisticSummary'
 import { calculateProtection360 } from '@/lib/quant/protection360'
 import { calculateRetirementReadiness, generateContextualNudges } from '@/lib/quant/retirementReadiness'
 import { calculateClosingPriority } from '@/lib/quant/priorityScore'
+import { calculatePortfolioHealth } from '@/lib/quant/healthScore'
+import { calculateThreeForwardPaths } from '@/lib/quant/drawdownPaths'
+import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import { advisorHealthClaimSummary, type HealthClaimFlag } from '@/lib/health-claim-privacy'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { DemoSurface } from '@/lib/demo-surface'
 import type { EnrichedClient } from '@/lib/types'
 
-type CaseRow = {
+export type CaseRow = {
   id: string
   client_id: string
   risk_profile_expires_at: string | null
   [key: string]: unknown
 }
 
-type ConsentRow = ConsentRecord & {
+export type ConsentRow = ConsentRecord & {
   id?: string
-  client_id: string
+  client_id?: string
   pillar: PillarKey
 }
 
@@ -26,10 +36,221 @@ function hasDependants(summary: string | null) {
   return /son|daughter|child|dependant|spouse|married|wife|husband|family/i.test(summary || '')
 }
 
-function isShared(consents: ConsentRow[], pillar: PillarKey, surface: DemoSurface) {
-  if (surface === 'client') return true
-  const record = consents.find((consent) => consent.pillar === pillar)
-  return record ? record.shared_with_advisor : true
+function consentedOpportunity(
+  client: EnrichedClient,
+  health: EnrichedClient['health'],
+  tax: EnrichedClient['tax'],
+): string {
+  if (client.lapse_risk_flag) return 'CI policy is in grace period'
+  if (client.full_name === 'Kenneth Wong' && health.isUnderwaterAlert) return '-28.4% ILAS drawdown'
+  if (health.isUnderwaterAlert) return `${health.unrealizedPnlPct}% unrealized vs cost`
+  if (tax.remainingQdapTvcCapHkd >= 60000) return `HK$${tax.remainingQdapTvcCapHkd.toLocaleString('en-HK')} QDAP/TVC headroom`
+  const maturity = health.diagnostics.find((item) => item.status === 'Alert')
+  return maturity?.detail || 'Routine planning review'
+}
+
+function consentedNextAction(
+  client: EnrichedClient,
+  health: EnrichedClient['health'],
+  priorityTag: string,
+): string {
+  if (client.lapse_risk_flag) return 'Prepare the retention call before grace ends'
+  if (health.isUnderwaterAlert) return 'Open the drawdown workbench before the meeting'
+  if (priorityTag.startsWith('Policy Maturing')) return 'Discuss reinvestment before maturity'
+  if (client.digital_intent_score >= 80) return 'Review the client draft today'
+  if (health.cashDragPct > 35) return 'Show how SHK125 over-allocation loses purchasing power'
+  return 'Schedule a routine review'
+}
+
+/**
+ * Pure server-side allowlist projection for a single client.
+ * Physically strips unconsented holdings, policies, CRM notes, and recomputes all
+ * derived metrics (health, tax, drawdown, pillars, closingPriority) strictly from
+ * active, non-expired consented data.
+ */
+export function projectFederatedClient(
+  client: EnrichedClient,
+  params: {
+    cases: CaseRow[]
+    consents: ConsentRow[]
+    claims: Array<HealthClaimFlag & { client_id?: string }>
+    hasWarmHandoff: boolean
+    surface: DemoSurface
+    nowMs?: number
+  },
+): EnrichedClient {
+  const { cases, consents, claims, hasWarmHandoff, surface, nowMs = Date.now() } = params
+
+  const clientCases = cases
+    .slice()
+    .sort((a, b) => {
+      const aTs = new Date(String(a.updated_at || a.created_at || 0)).getTime()
+      const bTs = new Date(String(b.updated_at || b.created_at || 0)).getTime()
+      return bTs - aTs
+    })
+
+  const healthAllowed = isConsentActive(consents, 'health', surface, nowMs)
+  const mpfAllowed = isConsentActive(consents, 'mpf', surface, nowMs)
+  const summary = advisorHealthClaimSummary(healthAllowed ? claims : [])
+  const hasOpenHealthRequest = healthAllowed && summary.hasOpenHealthRequest
+
+  const sharedHoldings = client.holdings.filter((holding) =>
+    isConsentActive(consents, inferHoldingPillar(holding), surface, nowMs),
+  )
+  const sharedPolicies = client.policies.filter((policy) =>
+    isConsentActive(consents, inferPolicyPillar(policy), surface, nowMs),
+  )
+  const unsharedPillars =
+    surface === 'client'
+      ? []
+      : PILLARS.filter((pillar) => !isConsentActive(consents, pillar, surface, nowMs))
+
+  const riskProfileExpiresAt =
+    clientCases.find((row) => row.risk_profile_expires_at)?.risk_profile_expires_at || null
+  const riskProfileExpired = clientCases.some(
+    (row) =>
+      row.risk_profile_expires_at &&
+      new Date(row.risk_profile_expires_at).getTime() < nowMs,
+  )
+
+  const retirementMonthly = client.goals
+    .filter((goal) => /retire/i.test(goal.title))
+    .reduce((sum, goal) => sum + Number(goal.monthly_contribution_hkd), 0)
+
+  const ilpAccountValueHkd = sharedHoldings
+    .filter((holding) => inferHoldingPillar(holding) === 'ilp')
+    .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
+
+  const consentedHealth = calculatePortfolioHealth(sharedHoldings, sharedPolicies)
+  const consentedDrawdown = calculateThreeForwardPaths(consentedHealth.totalAumHkd)
+  const joint = client.full_name.includes('&')
+  const existingVhis = sharedPolicies
+    .filter((policy) => policy.policy_type === 'VHIS')
+    .reduce((sum, policy) => sum + Number(policy.annual_premium_hkd || 0), 0)
+  const existingQdap = sharedPolicies
+    .filter((policy) => policy.policy_type === 'QDAP Annuity')
+    .reduce((sum, policy) => sum + Number(policy.annual_premium_hkd || 0), 0)
+  const existingTvc = mpfAllowed
+    ? client.goals
+        .filter((item) => /tvc/i.test(item.title))
+        .reduce((sum, item) => sum + Number(item.monthly_contribution_hkd || 0) * 12, 0)
+    : 0
+  const consentedTax = calculateHkTaxOptimization({
+    annualIncomeHkd: client.annual_income_hkd,
+    isJointHousehold: joint,
+    eligibleVhisMembers: joint ? 2 : 1,
+    existingTvcContributionHkd: existingTvc,
+    existingQdapPremiumHkd: existingQdap,
+    existingVhisPremiumHkd: existingVhis,
+  })
+  const consentedPillars = {
+    wealth: sharedHoldings
+      .filter((holding) => holding.category !== 'MPF')
+      .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0),
+    retirement: sharedHoldings
+      .filter((holding) => holding.category === 'MPF')
+      .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0),
+    health: sharedPolicies
+      .filter((policy) => policy.policy_type === 'VHIS')
+      .reduce((sum, policy) => sum + Number(policy.sum_assured_hkd || 0), 0),
+    protection: sharedPolicies
+      .filter((policy) => policy.policy_type !== 'VHIS')
+      .reduce((sum, policy) => sum + Number(policy.sum_assured_hkd || 0), 0),
+  }
+
+  // Strictly use sharedHoldings & sharedPolicies so unconsented balances never leak into priority score or opportunity value.
+  const closingPriority = calculateClosingPriority({
+    id: client.id,
+    full_name: client.full_name,
+    age: client.age,
+    annual_income_hkd: client.annual_income_hkd,
+    risk_profile: client.risk_profile,
+    digital_intent_score: client.digital_intent_score,
+    days_since_last_contact: client.days_since_last_contact,
+    holdings: sharedHoldings,
+    policies: sharedPolicies,
+    consents,
+    riskProfileExpiresAt,
+    hasWarmHandoff,
+    hasExternalPolicyScan:
+      surface === 'client' ? false : (client.external_policy_scans || []).length > 0,
+  })
+
+  return {
+    id: client.id,
+    slug: client.slug,
+    full_name: client.full_name,
+    age: client.age,
+    age_label: client.age_label,
+    initials: client.initials,
+    cohort: client.cohort,
+    cohort_label: client.cohort_label,
+    occupation: client.occupation,
+    household_summary: client.household_summary,
+    annual_income_hkd: client.annual_income_hkd,
+    risk_profile: client.risk_profile,
+    preferred_currency: client.preferred_currency,
+    days_since_last_contact: client.days_since_last_contact,
+    digital_intent_score: client.digital_intent_score,
+    lapse_risk_flag: client.lapse_risk_flag,
+    is_seed_data: client.is_seed_data,
+    intent_label: client.intent_label,
+    last_activity: client.last_activity,
+    opportunity: consentedOpportunity(client, consentedHealth, consentedTax),
+    next_action: consentedNextAction(client, consentedHealth, closingPriority.primaryTrigger),
+    color: client.color,
+    holdings: sharedHoldings,
+    policies: sharedPolicies,
+    goals: client.goals,
+    proposals: client.proposals,
+    // Advisor discussion notes never leave the advisor surface via the clients API.
+    crm_notes: surface === 'advisor' ? client.crm_notes || [] : [],
+    // External policy scan payloads stay advisor/co-browse only.
+    external_policy_scans:
+      surface === 'client' ? [] : client.external_policy_scans || [],
+    health: consentedHealth,
+    tax: consentedTax,
+    drawdown: consentedDrawdown,
+    pillars: consentedPillars,
+    cases: clientCases,
+    consents,
+    priority: {
+      ...closingPriority,
+      urgencyTag: closingPriority.primaryTrigger,
+    },
+    // Boolean flag is advisor / co-browse only — never leak claim payload, only the flag
+    ...(surface !== 'client' ? { hasOpenHealthRequest } : {}),
+    computed: {
+      holisticSummary: buildHolisticSummary({
+        holdings: client.holdings,
+        policies: client.policies,
+        consents,
+        surface,
+        hasOpenHealthRequest,
+        nowMs,
+      }),
+      protection360: calculateProtection360({
+        annualIncomeHkd: client.annual_income_hkd,
+        hasDependants: hasDependants(client.household_summary),
+        policies: sharedPolicies,
+        ilpAccountValueHkd,
+      }),
+      retirementReadiness: calculateRetirementReadiness({
+        age: client.age,
+        annualIncomeHkd: client.annual_income_hkd,
+        holdings: sharedHoldings,
+        mpfShared: mpfAllowed,
+        ...(retirementMonthly > 0 ? { monthlyRetirementContributionHkd: retirementMonthly } : {}),
+      }),
+      contextualNudges: generateContextualNudges({
+        holdings: sharedHoldings,
+        goals: client.goals,
+        unsharedPillars,
+        riskProfileExpired,
+      }),
+      closingPriority,
+    },
+  }
 }
 
 export async function withFederatedView(clients: EnrichedClient[], surface: DemoSurface) {
@@ -56,92 +277,16 @@ export async function withFederatedView(clients: EnrichedClient[], surface: Demo
   const cases = (casesRes.data || []) as CaseRow[]
   const consents = (consentsRes.data || []) as ConsentRow[]
   const claims = (claimsRes.data || []) as Array<HealthClaimFlag & { client_id: string }>
+  const nowMs = Date.now()
 
-  return clients.map((client) => {
-    const clientCases = cases
-      .filter((row) => row.client_id === client.id)
-      .slice()
-      .sort((a, b) => {
-        const aTs = new Date(String(a.updated_at || a.created_at || 0)).getTime()
-        const bTs = new Date(String(b.updated_at || b.created_at || 0)).getTime()
-        return bTs - aTs
-      })
-    const clientConsents = consents.filter((row) => row.client_id === client.id)
-    const summary = advisorHealthClaimSummary(claims.filter((row) => row.client_id === client.id))
-    const sharedHoldings = client.holdings.filter((holding) => isShared(clientConsents, inferHoldingPillar(holding), surface))
-    const sharedPolicies = client.policies.filter((policy) => isShared(clientConsents, inferPolicyPillar(policy), surface))
-    const unsharedPillars = surface === 'client'
-      ? []
-      : PILLARS.filter((pillar) => !isShared(clientConsents, pillar, surface))
-    const riskProfileExpiresAt = clientCases.find((row) => row.risk_profile_expires_at)?.risk_profile_expires_at || null
-    const riskProfileExpired = clientCases.some((row) => row.risk_profile_expires_at && new Date(row.risk_profile_expires_at).getTime() < Date.now())
-    const retirementMonthly = client.goals
-      .filter((goal) => /retire/i.test(goal.title))
-      .reduce((sum, goal) => sum + Number(goal.monthly_contribution_hkd), 0)
-    const ilpAccountValueHkd = sharedHoldings
-      .filter((holding) => inferHoldingPillar(holding) === 'ilp')
-      .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
-
-    const closingPriority = calculateClosingPriority({
-      id: client.id,
-      full_name: client.full_name,
-      age: client.age,
-      annual_income_hkd: client.annual_income_hkd,
-      risk_profile: client.risk_profile,
-      digital_intent_score: client.digital_intent_score,
-      days_since_last_contact: client.days_since_last_contact,
-      holdings: client.holdings,
-      policies: client.policies,
-      consents: clientConsents,
-      riskProfileExpiresAt,
+  return clients.map((client) =>
+    projectFederatedClient(client, {
+      cases: cases.filter((row) => row.client_id === client.id),
+      consents: consents.filter((row) => row.client_id === client.id),
+      claims: claims.filter((row) => row.client_id === client.id),
       hasWarmHandoff: warmHandoffIds.has(client.id),
-      hasExternalPolicyScan: (client.external_policy_scans || []).length > 0,
-    })
-
-    return {
-      ...client,
-      // Advisor discussion notes never leave the advisor surface via the clients API.
-      crm_notes: surface === 'advisor' ? client.crm_notes || [] : [],
-      // External policy scan payloads stay advisor/co-browse only (masked downstream where needed).
-      external_policy_scans:
-        surface === 'client' ? [] : client.external_policy_scans || [],
-      cases: clientCases,
-      consents: clientConsents,
-      priority: {
-        ...closingPriority,
-        urgencyTag: closingPriority.primaryTrigger,
-      },
-      // Boolean flag is advisor / co-browse only — never leak claim payload, only the flag
-      ...(surface !== 'client' ? { hasOpenHealthRequest: summary.hasOpenHealthRequest } : {}),
-      computed: {
-        holisticSummary: buildHolisticSummary({
-          holdings: client.holdings,
-          policies: client.policies,
-          consents: clientConsents,
-          surface,
-          hasOpenHealthRequest: summary.hasOpenHealthRequest,
-        }),
-        protection360: calculateProtection360({
-          annualIncomeHkd: client.annual_income_hkd,
-          hasDependants: hasDependants(client.household_summary),
-          policies: sharedPolicies,
-          ilpAccountValueHkd,
-        }),
-        retirementReadiness: calculateRetirementReadiness({
-          age: client.age,
-          annualIncomeHkd: client.annual_income_hkd,
-          holdings: sharedHoldings,
-          mpfShared: isShared(clientConsents, 'mpf', surface),
-          ...(retirementMonthly > 0 ? { monthlyRetirementContributionHkd: retirementMonthly } : {}),
-        }),
-        contextualNudges: generateContextualNudges({
-          holdings: sharedHoldings,
-          goals: client.goals,
-          unsharedPillars,
-          riskProfileExpired,
-        }),
-        closingPriority,
-      },
-    }
-  })
+      surface,
+      nowMs,
+    }),
+  )
 }

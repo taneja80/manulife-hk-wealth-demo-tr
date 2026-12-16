@@ -28,6 +28,11 @@ import {
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import {
+  ILLUSTRATIVE_FX_RATES,
+  normalizeDisplayCurrency,
+  type DisplayCurrency,
+} from '@/lib/format'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
 type PortalTab = 'home' | 'plan' | 'approvals' | 'ask' | 'health' | 'consent'
@@ -57,7 +62,9 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       || demo.clients.find((client) => client.id === demo.selected)
       || demo.clients[0]
   const [portalTab, setPortalTab] = useState<PortalTab>('home')
-  const [currency, setCurrency] = useState(person?.preferred_currency || 'HKD')
+  const [currency, setCurrency] = useState<DisplayCurrency>(
+    normalizeDisplayCurrency(person?.preferred_currency),
+  )
   const [pendingAskPrompt, setPendingAskPrompt] = useState<string | null>(null)
   const [planSegment, setPlanSegment] = useState<PlanSegment>('review_life')
   const [activityMode, setActivityMode] = useState<ActivityMode>('approvals')
@@ -166,13 +173,22 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
           <p className="hidden sm:block">A clearer view of your finances. A more confident way forward.</p>
         </div>
-        <div className="heading-actions">
+        <div className="heading-actions flex flex-col items-end gap-1">
           <label className="currency-label">
             <span className="sr-only">Currency</span>
-            <select value={currency} onChange={(event) => setCurrency(event.target.value)}>
-              {['HKD', 'USD', 'CNY'].map((item) => <option key={item}>{item}</option>)}
+            <select
+              aria-label="Display currency"
+              value={currency}
+              onChange={(event) => setCurrency(normalizeDisplayCurrency(event.target.value))}
+            >
+              {(['HKD', 'USD', 'CNY'] as const).map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
+          {currency !== 'HKD' ? (
+            <span className="text-[11px] text-[#5B6172]">
+              {ILLUSTRATIVE_FX_RATES[currency].basisLabel}
+            </span>
+          ) : null}
         </div>
       </div>
     )}
@@ -232,6 +248,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             clientId={person.id}
             clientName={person.full_name}
             summary={holistic}
+            currency={currency}
             caseRecord={caseRecord}
             pendingProposalsCount={pendingApprovalsCount}
             hasOpenHealthRequest={hasOpenHealthRequest}

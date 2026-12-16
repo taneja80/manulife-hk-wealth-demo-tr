@@ -1,7 +1,21 @@
 import type { PortfolioHealthResult, QuantHolding, QuantPolicy } from '@/lib/types'
+import { calculateReconciledAum, type HoldingRow } from '@/lib/quant/holisticSummary'
 
-export function calculatePortfolioHealth(holdings: QuantHolding[], policies: QuantPolicy[]): PortfolioHealthResult {
-  const totalAumHkd = holdings.reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
+export function calculatePortfolioHealth(
+  holdings: Array<QuantHolding & Partial<HoldingRow>>,
+  policies: QuantPolicy[],
+): PortfolioHealthResult {
+  const { totalAumHkd } = calculateReconciledAum(
+    holdings.map((h) => ({
+      category: h.category || '',
+      product_name: h.product_name || '',
+      market_value_hkd: Number(h.market_value_hkd || 0),
+      cost_basis_hkd: Number(h.cost_basis_hkd || 0),
+      annual_fee_pct: Number(h.annual_fee_pct || 0),
+      asset_class: h.asset_class || '',
+      pillar: h.pillar ?? null,
+    })),
+  )
   const totalCostHkd = holdings.reduce((sum, holding) => sum + Number(holding.cost_basis_hkd), 0)
   const totalUnrealizedPnlHkd = totalAumHkd - totalCostHkd
   const unrealizedPnlPct = totalCostHkd > 0 ? (totalUnrealizedPnlHkd / totalCostHkd) * 100 : 0

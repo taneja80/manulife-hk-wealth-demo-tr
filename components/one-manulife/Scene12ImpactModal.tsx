@@ -70,20 +70,20 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
     {
       metric: 'Advisor Annual Review Prep Time',
       legacy: '~45 minutes (manual cross-checking)',
-      unified: `${formattedPrep} (Target: < 5 min)`,
-      delta: '~90% faster',
+      unified: `${formattedPrep} observed in demo (Pilot target: < 5 min)`,
+      delta: 'Demo observation (validate in pilot)',
     },
     {
       metric: 'App & Login Switches per Review',
       legacy: '4 separate apps & logins (Life, ILP, MPF, iFUNDS)',
-      unified: `${summary?.appAndLoginSwitches ?? 0} switches (Two Doors, One House)`,
-      delta: 'Zero switching',
+      unified: `${summary?.appAndLoginSwitches ?? 0} switches in unified shell`,
+      delta: '1 unified demo shell (validate in pilot)',
     },
     {
       metric: 'Re-Keyed Verified Client Fields',
       legacy: '14+ repeated fields across forms',
-      unified: `${summary?.rekeyedFields ?? 0} fields (Pre-filled 1-tap confirm)`,
-      delta: 'Zero re-keying',
+      unified: `${summary?.rekeyedFields ?? 0} fields re-keyed via pre-filled fact-find`,
+      delta: 'Pre-filled in demo (validate in pilot)',
     },
     {
       metric: 'Suitability & Privacy Controls',
@@ -213,8 +213,8 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E6EA] text-[11px] text-[#5B6172]">
             <span>
-              Usability targets (≥80% task completion, comprehension &amp; trust) are proposed demo-testing benchmarks,
-              not production KPIs.
+              Synthetic demonstration observations only — no live ROI, conversion, or return uplift is claimed prior to
+              moderated HK pilots (proposed usability benchmarks: ≥80% task completion &amp; comprehension).
             </span>
             <button
               type="button"

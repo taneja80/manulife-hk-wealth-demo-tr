@@ -3,11 +3,20 @@ import type {
   PillarCardSummary,
   PillarKey,
   ConsentRecord,
+  FreshnessStatus,
+  FreshnessMeta,
 } from '@/lib/quant/holisticSummary';
 
 export type DemoSurface = 'client' | 'advisor' | 'co_browse';
 
-export type { HolisticFinancialSummary, PillarCardSummary, PillarKey, ConsentRecord };
+export type {
+  HolisticFinancialSummary,
+  PillarCardSummary,
+  PillarKey,
+  ConsentRecord,
+  FreshnessStatus,
+  FreshnessMeta,
+};
 
 export interface ConsentEventRecord {
   id: string;
@@ -45,9 +54,9 @@ export function formatHkdCompact(value: number | null | undefined): string {
 }
 
 export function formatAsOf(iso?: string | null): string {
-  if (!iso) return 'Just now';
+  if (!iso) return 'Valuation date unknown';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Today';
+  if (Number.isNaN(d.getTime())) return 'Valuation date unknown';
   return d.toLocaleDateString('en-HK', {
     day: '2-digit',
     month: 'short',

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
 import {
+  getDemoSession,
   hasClientPrivateAccess,
+  localPinBypassEnabled,
   requireDemoMutationAccess,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
@@ -34,19 +36,29 @@ export async function GET(req: NextRequest) {
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
 
     const surface = await resolveDemoSurface(req)
-    const privateOk = await hasClientPrivateAccess(req)
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    const privateOk = await hasClientPrivateAccess(req, clientId)
     const supabase = getSupabaseAdmin()
 
-    // Full diagnosis / provider rows require a client-role session — spoofing
-    // x-demo-surface alone is not enough (advisor cookies must never see vault data).
-    if (surface === 'client' && privateOk) {
-      const { data, error } = await supabase
-        .from('health_claims')
-        .select('*')
-        .eq('client_id', clientId)
-        .order('submitted_at', { ascending: false })
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      return NextResponse.json({ claims: data || [] })
+    // Full diagnosis / provider rows require a subject-bound client-role session — spoofing
+    // x-demo-surface or requesting another clientId is rejected (IDOR & advisor isolation).
+    if (surface === 'client') {
+      if (privateOk) {
+        const { data, error } = await supabase
+          .from('health_claims')
+          .select('*')
+          .eq('client_id', clientId)
+          .order('submitted_at', { ascending: false })
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ claims: data || [] })
+      }
+      if (!localBypass && session?.role === 'client') {
+        return NextResponse.json(
+          { error: 'Forbidden: cross-client private health access denied' },
+          { status: 403 },
+        )
+      }
     }
 
     const { data, error } = await supabase
@@ -65,12 +77,6 @@ export async function POST(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    if ((await resolveDemoSurface(req)) !== 'client' || !(await hasClientPrivateAccess(req))) {
-      return NextResponse.json(
-        { error: 'Private health claims can only be submitted from the client surface' },
-        { status: 403 },
-      )
-    }
 
     const body = await req.json() as Record<string, unknown>
     const clientId = String(body.clientId || body.client_id || '')
@@ -81,6 +87,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'client_id, diagnosis_or_treatment_private, provider_name, and amount_hkd are required' },
         { status: 400 },
+      )
+    }
+
+    if ((await resolveDemoSurface(req)) !== 'client' || !(await hasClientPrivateAccess(req, clientId))) {
+      return NextResponse.json(
+        { error: 'Private health claims can only be submitted for the authenticated client' },
+        { status: 403 },
       )
     }
 

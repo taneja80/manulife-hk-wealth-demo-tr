@@ -4,6 +4,12 @@ import {
   buildSanitizedAiContext,
   checkDeterministicAiRefusal,
 } from '@/lib/guardrails/aiContextFilter';
+import {
+  inferHoldingPillar,
+  inferPolicyPillar,
+  isConsentActive,
+  type PillarKey,
+} from '@/lib/quant/holisticSummary';
 import { formatAdvisorNotesXmlBlock } from '@/lib/guardrails/advisorNotesGuard';
 import { searchHkFundCatalog } from '@/data/hk-fund-catalog';
 import { APPROVED_MODEL_PORTFOLIOS } from '@/data/model-portfolios';
@@ -204,7 +210,7 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
         supabase.from('holdings').select('*'),
         supabase.from('policies').select('*'),
         supabase.from('cases').select('client_id, case_number, status, risk_profile_expires_at'),
-        supabase.from('consents').select('client_id, pillar, shared_with_advisor'),
+        supabase.from('consents').select('client_id, pillar, shared_with_advisor, expires_at'),
         supabase.from('external_policy_scans').select('client_id'),
       ]);
 
@@ -214,19 +220,20 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
       const cases = casesRes.data || [];
       const consents = consentsRes.data || [];
       const scanClientIds = new Set((scansRes.data || []).map((s) => s.client_id));
+      const allPillars: PillarKey[] = ['life', 'health', 'ilp', 'mpf', 'investment'];
 
       const bookDigest = clients
         .map((c) => {
           const cConsents = consents.filter((x) => x.client_id === c.id);
-          const unshared = cConsents.filter((x) => !x.shared_with_advisor).map((x) => x.pillar);
+          const unshared = allPillars.filter((p) => !isConsentActive(cConsents, p, 'advisor'));
           const cHoldings = holdings.filter((h) => {
             if (h.client_id !== c.id) return false;
-            if (h.category === 'MPF' && unshared.includes('mpf')) return false;
-            if (h.category === 'ILAS' && unshared.includes('ilp')) return false;
-            if (h.category !== 'MPF' && h.category !== 'ILAS' && unshared.includes('investment')) return false;
-            return true;
+            return isConsentActive(cConsents, inferHoldingPillar(h), 'advisor');
           });
-          const cPolicies = policies.filter((p) => p.client_id === c.id);
+          const cPolicies = policies.filter((p) => {
+            if (p.client_id !== c.id) return false;
+            return isConsentActive(cConsents, inferPolicyPillar(p), 'advisor');
+          });
           const cCase = cases.find((k) => k.client_id === c.id);
           const priority = calculateClosingPriority({
             id: c.id,

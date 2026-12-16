@@ -1,7 +1,9 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
+import { deterministicUuid } from '@/data/ids'
 import {
   demoRoleFromNextPath,
+  extractClientIdFromNextPath,
   safeInternalNextPath,
   type DemoAuthRole,
 } from '@/lib/demo-auth-shared'
@@ -9,9 +11,79 @@ import type { DemoSurface } from '@/lib/demo-surface'
 
 export const DEMO_AUTH_COOKIE = 'manulife_demo_auth'
 export type { DemoAuthRole }
-export { demoRoleFromNextPath, safeInternalNextPath }
+export type DemoSession = { role: DemoAuthRole; clientId?: string }
+export { demoRoleFromNextPath, extractClientIdFromNextPath, safeInternalNextPath }
 
 const SESSION_MESSAGE = 'one-manulife-demo-session-v1'
+
+const EXPLICIT_SLUG_UUID_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['kelvin-wong', '11111111-1111-4111-8111-000000000000'],
+  ['catherine-leung', '11111111-1111-4111-8111-000000000016'],
+  ['patrick-cheung', '11111111-1111-4111-8111-000000000017'],
+  ['marcus-ho', '11111111-1111-4111-8111-000000000018'],
+  ['vivian-kwok', '11111111-1111-4111-8111-000000000019'],
+]
+
+const SEED_SLUGS = [
+  'kenneth-wong',
+  'grace-cheung',
+  'victor-leung',
+  'raymond-michelle-chan',
+  'mei-ling-ho',
+  'david-lin',
+  'chloe-tam',
+  'jason-sarah-lam',
+  'marcus-yeung',
+  'priya-nair',
+  'sophia-lau',
+  'arjun-mehta',
+  'catherine-kwok',
+  'peter-chan',
+  'daniel-wu',
+] as const
+
+const UUID_TO_SLUG = new Map<string, string>()
+const SLUG_TO_UUID = new Map<string, string>()
+
+for (const [slug, id] of EXPLICIT_SLUG_UUID_PAIRS) {
+  UUID_TO_SLUG.set(id.toLowerCase(), slug)
+  SLUG_TO_UUID.set(slug.toLowerCase(), id.toLowerCase())
+}
+for (const slug of SEED_SLUGS) {
+  const id = deterministicUuid(`client:${slug}`).toLowerCase()
+  UUID_TO_SLUG.set(id, slug)
+  SLUG_TO_UUID.set(slug, id)
+}
+
+export function resolveCanonicalClientIdentifiers(
+  idOrSlug: string,
+  knownSlug?: string | null,
+): Set<string> {
+  const ids = new Set<string>()
+  const normalized = idOrSlug.trim().toLowerCase()
+  if (!normalized) return ids
+
+  ids.add(normalized)
+  const slugFromUuid = UUID_TO_SLUG.get(normalized)
+  if (slugFromUuid) ids.add(slugFromUuid)
+
+  const uuidFromSlug = SLUG_TO_UUID.get(normalized)
+  if (uuidFromSlug) ids.add(uuidFromSlug)
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalized)) {
+    ids.add(deterministicUuid(`client:${normalized}`).toLowerCase())
+  }
+
+  if (knownSlug && knownSlug.trim()) {
+    const cleanSlug = knownSlug.trim().toLowerCase()
+    ids.add(cleanSlug)
+    const mapped = SLUG_TO_UUID.get(cleanSlug)
+    if (mapped) ids.add(mapped)
+    ids.add(deterministicUuid(`client:${cleanSlug}`).toLowerCase())
+  }
+
+  return ids
+}
 
 function toHex(bytes: ArrayBuffer): string {
   return Array.from(new Uint8Array(bytes))
@@ -32,8 +104,17 @@ async function hmacHex(secret: string, message: string): Promise<string> {
   return toHex(sig)
 }
 
-/** Opaque role-bound session token — never store the raw PIN in the cookie. */
-export async function createDemoAuthCookieValue(pin: string, role: DemoAuthRole): Promise<string> {
+/** Opaque role-bound (and optionally client-subject-bound) session token — never store the raw PIN in the cookie. */
+export async function createDemoAuthCookieValue(
+  pin: string,
+  role: DemoAuthRole,
+  clientId?: string,
+): Promise<string> {
+  const cleanClientId = role === 'client' ? clientId?.trim() : undefined
+  if (cleanClientId) {
+    const token = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:client:${cleanClientId}`)
+    return `client.${encodeURIComponent(cleanClientId)}.${token}`
+  }
   const token = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:${role}`)
   return `${role}.${token}`
 }
@@ -41,14 +122,55 @@ export async function createDemoAuthCookieValue(pin: string, role: DemoAuthRole)
 export async function parseDemoAuthCookie(
   cookieValue: string | undefined,
   pin: string | undefined,
-): Promise<{ role: DemoAuthRole } | null> {
+): Promise<DemoSession | null> {
   if (!cookieValue || !pin) return null
-  const [role, token] = cookieValue.split('.')
-  if (role !== 'advisor' && role !== 'client') return null
-  if (!token) return null
-  const expected = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:${role}`)
-  if (token !== expected) return null
-  return { role }
+  const parts = cookieValue.split('.')
+  if (parts.length === 2) {
+    const [role, token] = parts
+    if (role !== 'advisor' && role !== 'client') return null
+    if (!token) return null
+    const expected = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:${role}`)
+    if (token !== expected) return null
+    return { role }
+  }
+  if (parts.length === 3) {
+    const [role, encodedClientId, token] = parts
+    if (role !== 'client' || !encodedClientId || !token) return null
+    let clientId = ''
+    try {
+      clientId = decodeURIComponent(encodedClientId).trim()
+    } catch {
+      return null
+    }
+    if (!clientId) return null
+    const expected = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:client:${clientId}`)
+    if (token !== expected) return null
+    return { role: 'client', clientId }
+  }
+  return null
+}
+
+export async function getDemoSession(req: NextRequest): Promise<DemoSession | null> {
+  const pin = process.env.DEMO_ACCESS_PIN
+  return parseDemoAuthCookie(req.cookies.get(DEMO_AUTH_COOKIE)?.value, pin)
+}
+
+export function isClientAuthorizedForId(
+  session: DemoSession | null,
+  requestedClientId: string,
+  localBypass: boolean,
+  knownSlug?: string | null,
+): boolean {
+  if (localBypass) return true
+  if (!session) return false
+  if (session.role === 'advisor') return true
+  if (!session.clientId) return false
+  const allowed = resolveCanonicalClientIdentifiers(session.clientId)
+  const target = resolveCanonicalClientIdentifiers(requestedClientId, knownSlug)
+  for (const id of target) {
+    if (allowed.has(id)) return true
+  }
+  return false
 }
 
 export function isLocalDemoHost(req: NextRequest): boolean {
@@ -99,7 +221,10 @@ export async function resolveDemoSurface(req: NextRequest): Promise<DemoSurface>
     if (localBypass || session?.role === 'advisor') return 'advisor'
     return 'client'
   }
-  if (claimed === 'co_browse') return 'co_browse'
+  if (claimed === 'co_browse') {
+    if (localBypass || session?.role === 'advisor') return 'co_browse'
+    return 'client'
+  }
   if (claimed === 'client') return 'client'
   // No header: bind to the authenticated role instead of defaulting to client
   // (which would leak client-only payloads to advisor sessions).
@@ -107,12 +232,25 @@ export async function resolveDemoSurface(req: NextRequest): Promise<DemoSurface>
   return 'client'
 }
 
-/** True when the caller may read client-private vault fields (not just claim client surface). */
-export async function hasClientPrivateAccess(req: NextRequest): Promise<boolean> {
+/** True when the caller may read/write client-private vault fields for the target client. */
+export async function hasClientPrivateAccess(
+  req: NextRequest,
+  requestedClientId?: string,
+  knownSlug?: string | null,
+): Promise<boolean> {
   if (localPinBypassEnabled(req)) return true
-  const pin = process.env.DEMO_ACCESS_PIN
-  const session = await parseDemoAuthCookie(req.cookies.get(DEMO_AUTH_COOKIE)?.value, pin)
-  return session?.role === 'client'
+  const session = await getDemoSession(req)
+  if (session?.role !== 'client') return false
+  if (requestedClientId !== undefined) {
+    if (!session.clientId) return false
+    const allowed = resolveCanonicalClientIdentifiers(session.clientId)
+    const target = resolveCanonicalClientIdentifiers(requestedClientId, knownSlug)
+    for (const id of target) {
+      if (allowed.has(id)) return true
+    }
+    return false
+  }
+  return true
 }
 
 /** Block mutating demo APIs when the PIN gate is active and the caller is unauthenticated. */

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { KELVIN_WONG_ID } from '@/data/seed-kelvin-wong'
 import {
   DEMO_AUTH_COOKIE,
   createDemoAuthCookieValue,
   demoRoleFromNextPath,
+  extractClientIdFromNextPath,
   safeInternalNextPath,
   type DemoAuthRole,
 } from '@/lib/demo-auth'
@@ -26,8 +28,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid executive demo PIN.' }, { status: 401 })
   }
 
-  const sessionValue = await createDemoAuthCookieValue(expectedPin, role)
-  const res = NextResponse.json({ ok: true, role })
+  const rawClientId = (body as { clientId?: unknown }).clientId
+  const boundClientId =
+    role === 'client'
+      ? (typeof rawClientId === 'string' && rawClientId.trim()) ||
+        extractClientIdFromNextPath(nextPath) ||
+        KELVIN_WONG_ID
+      : undefined
+
+  const sessionValue = await createDemoAuthCookieValue(expectedPin, role, boundClientId)
+  const res = NextResponse.json({
+    ok: true,
+    role,
+    ...(boundClientId ? { clientId: boundClientId } : {}),
+  })
   res.cookies.set(DEMO_AUTH_COOKIE, sessionValue, {
     httpOnly: true,
     sameSite: 'lax',

@@ -12,3 +12,14 @@ export function demoRoleFromNextPath(nextPath: string): DemoAuthRole {
   const safe = safeInternalNextPath(nextPath, '/advisor')
   return safe.startsWith('/client') ? 'client' : 'advisor'
 }
+
+export function extractClientIdFromNextPath(nextPath: string): string | null {
+  const safe = safeInternalNextPath(nextPath, '/advisor')
+  try {
+    const url = new URL(safe, 'http://localhost')
+    const clientId = url.searchParams.get('clientId')?.trim()
+    return clientId || null
+  } catch {
+    return null
+  }
+}

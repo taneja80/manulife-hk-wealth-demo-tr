@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { requireDemoMutationAccess } from '@/lib/demo-auth'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+} from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -15,8 +20,16 @@ function apiError(error: unknown, fallback: string) {
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     const clientId = req.nextUrl.searchParams.get('clientId')
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client consent access denied' }, { status: 403 })
+    }
     const supabase = getSupabaseAdmin()
     const [consentsRes, eventsRes] = await Promise.all([
       supabase.from('consents').select('*').eq('client_id', clientId).order('pillar', { ascending: true }),
@@ -39,6 +52,11 @@ export async function PATCH(req: NextRequest) {
     const clientId = String(body.clientId || body.client_id || '')
     const pillar = String(body.pillar || '')
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client consent mutation denied' }, { status: 403 })
+    }
     if (!PILLARS.includes(pillar as (typeof PILLARS)[number])) return NextResponse.json({ error: 'pillar must be life, health, ilp, mpf, or investment' }, { status: 400 })
 
     const toggling = body.shared_with_advisor !== undefined || body.sharedWithAdvisor !== undefined

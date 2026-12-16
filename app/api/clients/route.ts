@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
 import { isCohort } from '@/data/seed-hk-personas'
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth'
 import { getEnrichedClient, listEnrichedClients } from '@/lib/enrich-client'
 import { withFederatedView } from '@/lib/federated-view'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -13,16 +19,32 @@ const DEFAULT_CONSENT_PILLARS = ['life', 'health', 'ilp', 'mpf', 'investment'] a
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     // Consent filtering uses auth-bound surface resolution — header alone cannot elevate to advisor.
     const surface = await resolveDemoSurface(req)
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
     const id = req.nextUrl.searchParams.get('id')
     if (id) {
+      if (!isClientAuthorizedForId(session, id, localBypass)) {
+        return NextResponse.json({ error: 'Forbidden: cross-client access denied' }, { status: 403 })
+      }
       const client = await getEnrichedClient(id)
       if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+      if (!isClientAuthorizedForId(session, client.id, localBypass, client.slug)) {
+        return NextResponse.json({ error: 'Forbidden: cross-client access denied' }, { status: 403 })
+      }
       const [view] = await withFederatedView([client], surface)
       return NextResponse.json({ client: view })
     }
-    const clients = await withFederatedView(await listEnrichedClients(), surface)
+    const rawClients = await listEnrichedClients()
+    const visibleClients =
+      !localBypass && session?.role === 'client'
+        ? rawClients.filter((c) => isClientAuthorizedForId(session, c.id, false, c.slug))
+        : rawClients
+    const clients = await withFederatedView(visibleClients, surface)
     return NextResponse.json({ clients })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to load clients'

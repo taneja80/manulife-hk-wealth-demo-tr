@@ -135,6 +135,13 @@ export function ClientCommandHeader({
                 <span className="text-[10px] font-semibold text-[#9A5B00] ml-1.5">(Excl. MPF)</span>
               ) : null}
             </div>
+            <div
+              className={`text-[10px] ${
+                aum.freshness.status === 'known' ? 'text-[#5B6172]' : 'text-[#9A5B00] font-medium'
+              }`}
+            >
+              {aum.freshness.label}
+            </div>
           </button>
 
           <button
@@ -198,7 +205,11 @@ export function ClientCommandHeader({
 
       {/* Expandable Progressive-Disclosure Breakdown */}
       {expandedDetail === 'aum' ? (
-        <div className="px-4 py-3 bg-[#F8F9FB] border-t border-[#E8ECF0] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+        <div
+          className={`px-4 py-3 bg-[#F8F9FB] border-t border-[#E8ECF0] grid grid-cols-1 gap-2.5 text-xs ${
+            aum.endowmentSavingsHkd > 0 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+          }`}
+        >
           <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
             <div className="text-[11px] font-semibold text-[#007A40]">Liquid Investments (iFUNDS)</div>
             <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
@@ -228,6 +239,15 @@ export function ClientCommandHeader({
                 : 'Preserved to age 65 · executes via eMPF'}
             </div>
           </div>
+          {aum.endowmentSavingsHkd > 0 ? (
+            <div className="bg-white border border-[#E8ECF0] rounded-md p-3">
+              <div className="text-[11px] font-semibold text-[#5B6172]">Endowment / Savings</div>
+              <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
+                {formatHkdCompact(aum.endowmentSavingsHkd)}
+              </div>
+              <div className="text-[11px] text-[#5B6172]">LifeCo policy savings / maturity</div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

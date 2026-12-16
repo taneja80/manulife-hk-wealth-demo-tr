@@ -2,7 +2,11 @@
 
 import React, { useState } from 'react';
 import type { HolisticFinancialSummary } from '@/lib/types/one-manulife';
-import { formatHkdCompact } from '@/lib/types/one-manulife';
+import {
+  formatCurrencyCompact,
+  ILLUSTRATIVE_FX_RATES,
+  type DisplayCurrency,
+} from '@/lib/format';
 import {
   isRiskProfileExpired,
   emitCaseSync,
@@ -15,6 +19,7 @@ interface ClientHomeSummaryCardProps {
   clientId: string;
   clientName: string;
   summary: HolisticFinancialSummary;
+  currency?: DisplayCurrency;
   caseRecord?: SharedCaseRecord | null;
   pendingProposalsCount?: number;
   hasOpenHealthRequest?: boolean;
@@ -31,6 +36,7 @@ export function ClientHomeSummaryCard({
   clientId,
   clientName,
   summary,
+  currency = 'HKD',
   caseRecord,
   pendingProposalsCount = 0,
   hasOpenHealthRequest = false,
@@ -53,6 +59,7 @@ export function ClientHomeSummaryCard({
   const stage = formatPlanStageLabel(caseRecord?.plan_version, caseRecord?.status);
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
   const totalProt = prot.lifeSumAssuredHkd + prot.criticalIllnessSumAssuredHkd;
+  const fmt = (val: number | null | undefined) => formatCurrencyCompact(val, currency);
 
   async function requestDirectCallback() {
     setReachSending(true);
@@ -142,19 +149,29 @@ export function ClientHomeSummaryCard({
             className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left hover:bg-[#FAFBFD] transition-colors cursor-pointer"
           >
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-[#5B6172]">
                   {copy.pillars.subLabels.totalWealthAum}
                 </span>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#F2F7F4] text-[#007A40] border border-[#CFE8DA]">
                   {copy.badges.fact}
                 </span>
+                <span
+                  className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${
+                    aum.freshness.status === 'known'
+                      ? 'bg-[#F5F7F8] text-[#5B6172] border-[#E2E6EA]'
+                      : 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]'
+                  }`}
+                >
+                  {aum.freshness.label}
+                </span>
               </div>
               <div className="text-2xl sm:text-3xl font-bold text-[#282B3E] tracking-tight tabular-nums mt-1">
-                {formatHkdCompact(aum.totalConsentedAumHkd)}
+                {fmt(aum.totalConsentedAumHkd)}
               </div>
               <div className="text-xs text-[#5B6172] mt-0.5">
-                Grouped by access &amp; liquidity · Insurance cover is never added here
+                Manulife-linked assets grouped by access &amp; liquidity · External assets &amp; insurance cover excluded
+                {currency !== 'HKD' ? ` · ${ILLUSTRATIVE_FX_RATES[currency].basisLabel}` : ''}
               </div>
             </div>
             <span className="text-xs font-semibold text-[#007A40] shrink-0">
@@ -163,7 +180,11 @@ export function ClientHomeSummaryCard({
           </button>
 
           {openSection === 'wealth' ? (
-            <div className="px-4 sm:px-5 pb-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div
+              className={`px-4 sm:px-5 pb-4 grid grid-cols-1 gap-2.5 text-xs ${
+                aum.endowmentSavingsHkd > 0 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => onExplorePillar('investment')}
@@ -171,7 +192,7 @@ export function ClientHomeSummaryCard({
               >
                 <div className="text-[11px] font-semibold text-[#007A40]">{copy.pillars.investment}</div>
                 <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.liquidInvestmentsHkd)}
+                  {fmt(aum.liquidInvestmentsHkd)}
                 </div>
                 <div className="text-[11px] text-[#5B6172] mt-1">Liquid funds · Explore →</div>
               </button>
@@ -183,7 +204,7 @@ export function ClientHomeSummaryCard({
               >
                 <div className="text-[11px] font-semibold text-[#282B3E]">{copy.pillars.ilp}</div>
                 <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.policyWrappedIlpHkd)}
+                  {fmt(aum.policyWrappedIlpHkd)}
                 </div>
                 <div className="text-[11px] text-[#5B6172] mt-1">Policy-linked · Explore →</div>
               </button>
@@ -195,10 +216,24 @@ export function ClientHomeSummaryCard({
               >
                 <div className="text-[11px] font-semibold text-[#006E67]">{copy.pillars.retirement}</div>
                 <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
-                  {formatHkdCompact(aum.preservedRetirementMpfHkd)}
+                  {fmt(aum.preservedRetirementMpfHkd)}
                 </div>
                 <div className="text-[11px] text-[#5B6172] mt-1">Preserved · eMPF Ready →</div>
               </button>
+
+              {aum.endowmentSavingsHkd > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="p-3.5 rounded-md bg-[#F8F9FB] border border-[#E8ECF0] hover:border-[#00A758] text-left transition-colors cursor-pointer"
+                >
+                  <div className="text-[11px] font-semibold text-[#5B6172]">Endowment / Savings</div>
+                  <div className="text-base font-bold text-[#282B3E] tabular-nums mt-1">
+                    {fmt(aum.endowmentSavingsHkd)}
+                  </div>
+                  <div className="text-[11px] text-[#5B6172] mt-1">Policy savings · View →</div>
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -220,10 +255,10 @@ export function ClientHomeSummaryCard({
                 </span>
               </div>
               <div className="text-xl sm:text-2xl font-bold text-[#282B3E] tracking-tight tabular-nums mt-1">
-                {formatHkdCompact(totalProt)}
+                {fmt(totalProt)}
                 {prot.medicalAnnualLimitHkd > 0 ? (
                   <span className="text-xs font-semibold text-[#007A40] ml-2">
-                    + {formatHkdCompact(prot.medicalAnnualLimitHkd)}/yr VHIS
+                    + {fmt(prot.medicalAnnualLimitHkd)}/yr VHIS
                   </span>
                 ) : null}
               </div>
@@ -244,20 +279,20 @@ export function ClientHomeSummaryCard({
                 <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
                   <div className="text-[11px] font-semibold text-[#5B6172]">Life Cover</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
-                    {formatHkdCompact(prot.lifeSumAssuredHkd)}
+                    {fmt(prot.lifeSumAssuredHkd)}
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
                   <div className="text-[11px] font-semibold text-[#5B6172]">Critical Illness</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
-                    {formatHkdCompact(prot.criticalIllnessSumAssuredHkd)}
+                    {fmt(prot.criticalIllnessSumAssuredHkd)}
                   </div>
                 </div>
                 <div className="p-3 rounded-md bg-[#F8F9FB] border border-[#E8ECF0]">
                   <div className="text-[11px] font-semibold text-[#5B6172]">Medical / VHIS</div>
                   <div className="text-sm font-bold text-[#282B3E] mt-0.5">
                     {prot.medicalAnnualLimitHkd > 0
-                      ? `${formatHkdCompact(prot.medicalAnnualLimitHkd)}/yr`
+                      ? `${fmt(prot.medicalAnnualLimitHkd)}/yr`
                       : 'Not linked'}
                   </div>
                 </div>

@@ -24,7 +24,16 @@ export function HolisticSummaryStrip({
 
   const liquidPct = aum.totalConsentedAumHkd > 0 ? Math.round((aum.liquidInvestmentsHkd / total) * 100) : 0;
   const ilpPct = aum.totalConsentedAumHkd > 0 ? Math.round((aum.policyWrappedIlpHkd / total) * 100) : 0;
-  const mpfPct = aum.totalConsentedAumHkd > 0 ? Math.max(0, 100 - liquidPct - ilpPct) : 0;
+  const endowmentPct =
+    aum.totalConsentedAumHkd > 0 && aum.endowmentSavingsHkd > 0
+      ? Math.round((aum.endowmentSavingsHkd / total) * 100)
+      : 0;
+  const mpfPct =
+    aum.totalConsentedAumHkd > 0
+      ? Math.max(0, 100 - liquidPct - ilpPct - endowmentPct)
+      : 0;
+  const showEndowment = aum.endowmentSavingsHkd > 0;
+  const protFreshness = summary.pillars.find((p) => p.key === 'protection')?.freshness;
 
   return (
     <section
@@ -41,6 +50,15 @@ export function HolisticSummaryStrip({
               </span>
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
                 {copy.badges.fact}
+              </span>
+              <span
+                className={`text-[10px] font-medium px-2 py-0.5 border ${
+                  aum.freshness.status === 'known'
+                    ? 'bg-[#F5F7F8] text-[#5B6172] border-[#E2E6EA]'
+                    : 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]'
+                }`}
+              >
+                {aum.freshness.label}
               </span>
             </div>
             {aum.excludedPillars.length > 0 ? (
@@ -67,7 +85,7 @@ export function HolisticSummaryStrip({
           <div
             className="w-full h-2.5 bg-[#EBEEF2] flex overflow-hidden"
             role="img"
-            aria-label={`Liquidity breakdown: ${liquidPct}% liquid investments, ${ilpPct}% policy-wrapped ILP, ${mpfPct}% preserved MPF`}
+            aria-label={`Liquidity breakdown: ${liquidPct}% liquid investments, ${ilpPct}% policy-wrapped ILP, ${mpfPct}% preserved MPF${showEndowment ? `, ${endowmentPct}% endowment savings` : ''}`}
           >
             {liquidPct > 0 ? (
               <div style={{ width: `${liquidPct}%` }} className="bg-[#00A758] h-full" />
@@ -78,9 +96,16 @@ export function HolisticSummaryStrip({
             {mpfPct > 0 ? (
               <div style={{ width: `${mpfPct}%` }} className="bg-[#06C7BA] h-full" />
             ) : null}
+            {endowmentPct > 0 ? (
+              <div style={{ width: `${endowmentPct}%` }} className="bg-[#7A8499] h-full" />
+            ) : null}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 text-xs">
+          <div
+            className={`grid grid-cols-1 gap-2 mt-3 text-xs ${
+              showEndowment ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'
+            }`}
+          >
             <div className="bg-[#F5F7F8] px-2.5 py-2 border border-[#E2E6EA]">
               <div className="flex items-center gap-1.5 text-[#5B6172]">
                 <span className="w-2 h-2 bg-[#00A758] inline-block shrink-0" />
@@ -119,6 +144,19 @@ export function HolisticSummaryStrip({
               </div>
               <div className="text-[10px] text-[#5B6172]">{copy.pillars.subLabels.retirementLiquidity}</div>
             </div>
+
+            {showEndowment ? (
+              <div className="bg-[#F5F7F8] px-2.5 py-2 border border-[#E2E6EA]">
+                <div className="flex items-center gap-1.5 text-[#5B6172]">
+                  <span className="w-2 h-2 bg-[#7A8499] inline-block shrink-0" />
+                  <span>Endowment / Savings</span>
+                </div>
+                <div className="font-semibold text-[#1E202B] tabular-nums mt-0.5">
+                  {formatHkdCompact(aum.endowmentSavingsHkd)}
+                </div>
+                <div className="text-[10px] text-[#5B6172]">Guaranteed / maturity policy</div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
@@ -134,6 +172,17 @@ export function HolisticSummaryStrip({
               <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
                 {copy.badges.fact}
               </span>
+              {protFreshness ? (
+                <span
+                  className={`text-[10px] font-medium px-2 py-0.5 border ${
+                    protFreshness.status === 'known'
+                      ? 'bg-[#F5F7F8] text-[#5B6172] border-[#E2E6EA]'
+                      : 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]'
+                  }`}
+                >
+                  {protFreshness.label}
+                </span>
+              ) : null}
             </div>
             <span className="text-[11px] font-medium text-[#5B6172]">
               {copy.pillars.subLabels.shownSeparately}

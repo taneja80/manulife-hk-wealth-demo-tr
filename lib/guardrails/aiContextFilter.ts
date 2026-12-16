@@ -1,5 +1,9 @@
 import type { ConsentRecord, HoldingRow, PolicyRow, PillarKey } from '@/lib/quant/holisticSummary';
-import { inferHoldingPillar, inferPolicyPillar } from '@/lib/quant/holisticSummary';
+import {
+  inferHoldingPillar,
+  inferPolicyPillar,
+  isConsentActive,
+} from '@/lib/quant/holisticSummary';
 import {
   filterAdvisorNotesForAi,
   type AdvisorCrmNote,
@@ -71,15 +75,10 @@ export function buildSanitizedAiContext(params: {
   const excludedPillars: PillarKey[] = [];
 
   for (const p of allPillars) {
-    if (surface === 'client') {
+    if (isConsentActive(consents, p, surface)) {
       sharedPillars.push(p);
     } else {
-      const rec = consents.find((c) => c.pillar === p);
-      if (!rec || rec.shared_with_advisor) {
-        sharedPillars.push(p);
-      } else {
-        excludedPillars.push(p);
-      }
+      excludedPillars.push(p);
     }
   }
 

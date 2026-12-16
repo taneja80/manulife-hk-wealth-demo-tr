@@ -1,7 +1,45 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { HK_COPY, type HkDictionary, type HkLocale, type TextScale } from '@/lib/i18n/hkCopy';
+
+export function isHkLocale(val: unknown): val is HkLocale {
+  return val === 'en' || val === 'zh-HK' || val === 'yue-HK';
+}
+
+export function isTextScale(val: unknown): val is TextScale {
+  return val === 'normal' || val === 'large' || val === 'xlarge';
+}
+
+export function broadcastLocaleSync(patch: {
+  locale?: HkLocale;
+  textScale?: TextScale;
+}): void {
+  if (typeof window === 'undefined') return;
+  const payload = {
+    type: 'STAGE_LOCALE_CHANGE',
+    ...patch,
+    timestamp: Date.now(),
+  };
+  if ('BroadcastChannel' in window) {
+    try {
+      const ch = new BroadcastChannel('one-manulife-sync');
+      ch.postMessage(payload);
+      ch.close();
+    } catch {
+      // ignore BroadcastChannel restrictions
+    }
+  }
+  const envelope = { channel: 'one-manulife-sync', payload };
+  try {
+    window.postMessage(envelope, window.location.origin);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage(envelope, window.location.origin);
+    }
+  } catch {
+    // ignore cross-frame postMessage errors
+  }
+}
 
 interface LanguageAndA11yContextValue {
   locale: HkLocale;
@@ -22,18 +60,83 @@ const LanguageAndA11yContext = createContext<LanguageAndA11yContextValue>({
 export function LanguageAndA11yProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<HkLocale>('en');
   const [textScale, setTextScaleState] = useState<TextScale>('normal');
+  const localeRef = useRef<HkLocale>('en');
+  const textScaleRef = useRef<TextScale>('normal');
 
   useEffect(() => {
-    try {
-      const savedLocale = window.localStorage.getItem('one-manulife-locale') as HkLocale | null;
-      const savedScale = window.localStorage.getItem('one-manulife-text-scale') as TextScale | null;
-      if (savedLocale && HK_COPY[savedLocale]) setLocaleState(savedLocale);
-      if (savedScale === 'normal' || savedScale === 'large' || savedScale === 'xlarge') {
-        setTextScaleState(savedScale);
+    localeRef.current = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    textScaleRef.current = textScale;
+  }, [textScale]);
+
+  useEffect(() => {
+    function applySyncPatch(nextLocale: unknown, nextScale: unknown) {
+      if (isHkLocale(nextLocale) && nextLocale !== localeRef.current) {
+        localeRef.current = nextLocale;
+        setLocaleState(nextLocale);
       }
+      if (isTextScale(nextScale) && nextScale !== textScaleRef.current) {
+        textScaleRef.current = nextScale;
+        setTextScaleState(nextScale);
+      }
+    }
+
+    try {
+      const savedLocale = window.localStorage.getItem('one-manulife-locale');
+      const savedScale = window.localStorage.getItem('one-manulife-text-scale');
+      applySyncPatch(savedLocale, savedScale);
     } catch {
       // ignore storage errors
     }
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'one-manulife-locale') {
+        applySyncPatch(event.newValue, null);
+      } else if (event.key === 'one-manulife-text-scale') {
+        applySyncPatch(null, event.newValue);
+      }
+    };
+
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.channel !== 'one-manulife-sync') return;
+      const payload = event.data?.payload as
+        | { type?: string; locale?: unknown; textScale?: unknown }
+        | undefined;
+      if (payload?.type !== 'STAGE_LOCALE_CHANGE') return;
+      applySyncPatch(payload.locale, payload.textScale);
+    };
+
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('message', onMessage);
+
+    let channel: BroadcastChannel | null = null;
+    if ('BroadcastChannel' in window) {
+      try {
+        channel = new BroadcastChannel('one-manulife-sync');
+        channel.onmessage = (event) => {
+          const payload = event?.data as
+            | { type?: string; locale?: unknown; textScale?: unknown }
+            | undefined;
+          if (payload?.type !== 'STAGE_LOCALE_CHANGE') return;
+          applySyncPatch(payload.locale, payload.textScale);
+        };
+      } catch {
+        // ignore BroadcastChannel errors
+      }
+    }
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('message', onMessage);
+      try {
+        channel?.close();
+      } catch {
+        // ignore
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -44,21 +147,25 @@ export function LanguageAndA11yProvider({ children }: { children: React.ReactNod
   }, [locale, textScale]);
 
   const setLocale = (l: HkLocale) => {
+    localeRef.current = l;
     setLocaleState(l);
     try {
       window.localStorage.setItem('one-manulife-locale', l);
     } catch {
       // ignore
     }
+    broadcastLocaleSync({ locale: l });
   };
 
   const setTextScale = (s: TextScale) => {
+    textScaleRef.current = s;
     setTextScaleState(s);
     try {
       window.localStorage.setItem('one-manulife-text-scale', s);
     } catch {
       // ignore
     }
+    broadcastLocaleSync({ textScale: s });
   };
 
   return (

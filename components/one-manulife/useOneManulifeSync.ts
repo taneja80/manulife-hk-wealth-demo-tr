@@ -9,10 +9,13 @@ export interface OneManulifeSyncMessage {
     | 'CLIENT_REFRESH'
     | 'STAGE_SELECT_CLIENT'
     | 'STAGE_SELECT_TAB'
-    | 'STAGE_RESET_DEMO';
+    | 'STAGE_RESET_DEMO'
+    | 'STAGE_LOCALE_CHANGE';
   clientId?: string;
   tab?: string;
   surface?: 'advisor' | 'client';
+  locale?: string;
+  textScale?: string;
   reason?: string;
   timestamp?: number;
 }

@@ -172,7 +172,7 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
 export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   {
     sceneNumber: 1,
-    title: 'Consent & Single Client View',
+    title: 'Consent & 360',
     durationHint: '45 sec',
     targetAdvisorTab: 'today',
     targetClientTab: 'home',
@@ -185,7 +185,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 2,
-    title: 'Four-Lane Today Intelligence',
+    title: 'Today Cockpit',
     durationHint: '1 min',
     targetAdvisorTab: 'today',
     targetClientTab: 'home',
@@ -198,7 +198,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 3,
-    title: 'Drillable Wealth & ILP Split',
+    title: 'Wealth Drilldown',
     durationHint: '1 min',
     targetAdvisorTab: 'review',
     targetClientTab: 'wealth',
@@ -211,7 +211,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 4,
-    title: 'Persistent Goals & What-If',
+    title: 'Persistent Goals',
     durationHint: '1 min',
     targetAdvisorTab: 'review',
     targetClientTab: 'goals',
@@ -224,7 +224,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 5,
-    title: 'External Policy & Protection Gaps',
+    title: 'Policy Compare',
     durationHint: '45 sec',
     targetAdvisorTab: 'xray',
     targetClientTab: 'wealth',
@@ -237,7 +237,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 6,
-    title: 'Co-Browse Shared Decision Room',
+    title: 'Co-Browse Room',
     durationHint: '1 min',
     targetAdvisorTab: 'cobrowse',
     targetClientTab: 'wealth',
@@ -250,7 +250,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 7,
-    title: 'Approval & Closed-Loop Confirmation',
+    title: 'Approval & Shift',
     durationHint: '1 min',
     targetAdvisorTab: 'rails',
     targetClientTab: 'activity',
@@ -263,7 +263,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 8,
-    title: 'Bilingual Ask Manulife & Handoff',
+    title: 'Bilingual AI',
     durationHint: '1 min',
     targetAdvisorTab: 'copilot',
     targetClientTab: 'ask',
@@ -276,7 +276,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 9,
-    title: 'Pilot Validation & Governance Close',
+    title: 'Pilot & Close',
     durationHint: '45 sec',
     targetAdvisorTab: 'today',
     targetClientTab: 'home',

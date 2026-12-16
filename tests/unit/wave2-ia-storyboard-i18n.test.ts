@@ -5,6 +5,7 @@ import {
 } from '@/data/demo-storyboard';
 import { HK_COPY, type HkLocale } from '@/lib/i18n/hkCopy';
 import { resolveClientPortalTab } from '@/components/one-manulife/ClientMobileBottomNav';
+import { isHkLocale, isTextScale } from '@/components/one-manulife/LanguageAndA11yProvider';
 import { findProhibitedBankingTerms } from '@/lib/quant/bankingScrubGuard';
 
 const LOCALES: HkLocale[] = ['en', 'zh-HK', 'yue-HK'];
@@ -70,5 +71,18 @@ describe('Wave 2: Simplified 4-Destination IA, Trilingual Dictionary & 9-Scene S
     expect(resolveClientPortalTab('profile')).toBe('privacyHealth');
     expect(resolveClientPortalTab('consent')).toBe('privacyHealth');
     expect(resolveClientPortalTab('health')).toBe('health');
+  });
+
+  it('validates HkLocale and TextScale guards for cross-frame language sync', () => {
+    expect(isHkLocale('en')).toBe(true);
+    expect(isHkLocale('zh-HK')).toBe(true);
+    expect(isHkLocale('yue-HK')).toBe(true);
+    expect(isHkLocale('fr-FR')).toBe(false);
+    expect(isHkLocale(null)).toBe(false);
+
+    expect(isTextScale('normal')).toBe(true);
+    expect(isTextScale('large')).toBe(true);
+    expect(isTextScale('xlarge')).toBe(true);
+    expect(isTextScale('huge')).toBe(false);
   });
 });

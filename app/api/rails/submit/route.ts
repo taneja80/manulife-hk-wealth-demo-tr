@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
@@ -15,6 +21,15 @@ export async function POST(request: NextRequest) {
 
     if (!client_id || !action) {
       return NextResponse.json({ error: 'client_id and action are required' }, { status: 400 });
+    }
+
+    const session = await getDemoSession(request);
+    const localBypass = localPinBypassEnabled(request);
+    if (!isClientAuthorizedForId(session, String(client_id), localBypass)) {
+      return NextResponse.json(
+        { error: 'Forbidden: cross-client rail submission denied' },
+        { status: 403 },
+      );
     }
 
     const surface = await resolveDemoSurface(request);

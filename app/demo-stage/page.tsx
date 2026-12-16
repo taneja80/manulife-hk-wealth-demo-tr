@@ -145,10 +145,10 @@ export default function ExecutiveDemoStagePage() {
   return (
     <div className="min-h-screen bg-[#1B1E2B] text-white flex flex-col">
       {/* Slim Top Control Bar */}
-      <header className="bg-[#282B3E] border-b border-white/10 px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="bg-[#282B3E] border-b border-white/10 px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-1.5">
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           <div className="border-l-4 border-l-[#00A758] pl-2">
-            <h1 className="text-xs sm:text-sm font-bold text-white leading-tight whitespace-nowrap">
+            <h1 className="!text-[13px] !m-0 font-bold text-white leading-tight whitespace-nowrap">
               One Manulife HK · Stage
             </h1>
           </div>
@@ -162,7 +162,7 @@ export default function ExecutiveDemoStagePage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5">
           <div className="inline-flex border border-white/20 text-[11px] overflow-hidden shrink-0" role="group" aria-label="Storyboard mode">
             <button
               type="button"

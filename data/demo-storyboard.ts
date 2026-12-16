@@ -164,7 +164,7 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     momentToLand:
       'Quantified reduction in review prep time, app switches, and re-keyed fields — paired with an honest HK discovery roadmap.',
     presenterCue:
-      'Click "Scene 12: One Manulife Impact" in the top bar to display this live session’s measured telemetry alongside the Legacy vs. Unified comparison.',
+      'Click "Pilot & Governance" in the top bar to display this live session’s measured telemetry alongside the Legacy vs. Unified comparison.',
     blueprintPrinciples: ['P14 Measurable by Design'],
   },
 ];
@@ -174,7 +174,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
     sceneNumber: 1,
     title: 'Consent & 360',
     durationHint: '45 sec',
-    targetAdvisorTab: 'today',
+    targetAdvisorTab: 'review',
     targetClientTab: 'home',
     screensLabel: 'Client Home (1-Tap Consent) <-> Advisor Reconciled Scope',
     momentToLand:

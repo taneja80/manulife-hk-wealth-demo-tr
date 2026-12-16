@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { deterministicUuid } from '@/data/ids'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
-import { KELVIN_INITIAL_CASE, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
+import { KELVIN_INITIAL_CASE, KELVIN_PROPOSAL_ID, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
 import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
+import { inferHoldingPillar } from '@/lib/quant/holisticSummary'
 import { ensureVelocityPersonas } from '@/lib/seed/ensure-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -28,21 +30,76 @@ export async function POST(request: NextRequest) {
     if (notesError) return NextResponse.json({ error: notesError.message }, { status: 500 })
 
     const restored = await Promise.all(
-      SEED_PERSONAS.map((person) =>
-        supabase
+      SEED_PERSONAS.map(async (person) => {
+        const { error: cErr } = await supabase
           .from('clients')
           .update({
             digital_intent_score: person.digital_intent_score,
             annual_income_hkd: person.annual_income_hkd,
             household_summary: person.household_summary ?? null,
           })
-          .eq('id', person.id),
-      ),
+          .eq('id', person.id)
+        if (cErr) return { error: cErr }
+
+        await Promise.all([
+          supabase.from('holdings').delete().eq('client_id', person.id),
+          supabase.from('goals').delete().eq('client_id', person.id),
+        ])
+
+        if (person.holdings.length > 0) {
+          const { error: hErr } = await supabase.from('holdings').insert(
+            person.holdings.map((h) => {
+              const pillar = inferHoldingPillar(h)
+              const sourceSystem =
+                pillar === 'mpf'
+                  ? 'HK Retirement / eMPF'
+                  : pillar === 'ilp'
+                  ? 'LifeCo ILAS Policy Admin'
+                  : pillar === 'life'
+                  ? 'LifeCo Policy Admin'
+                  : 'GWAM iFUNDS / InvestChoice'
+              return {
+                id: h.id,
+                client_id: person.id,
+                category: h.category,
+                product_name: h.product_name,
+                currency: h.currency || 'HKD',
+                market_value_hkd: h.market_value_hkd,
+                cost_basis_hkd: h.cost_basis_hkd,
+                annual_fee_pct: h.annual_fee_pct,
+                asset_class: h.asset_class,
+                maturity_date: h.maturity_date ?? null,
+                pillar,
+                source_system: sourceSystem,
+                as_of_at: new Date().toISOString(),
+              }
+            }),
+          )
+          if (hErr) return { error: hErr }
+        }
+
+        if (person.goals.length > 0) {
+          const { error: gErr } = await supabase.from('goals').insert(
+            person.goals.map((g) => ({
+              id: g.id,
+              client_id: person.id,
+              title: g.title,
+              target_amount_hkd: g.target_amount_hkd,
+              current_allocated_hkd: g.current_allocated_hkd,
+              target_year: g.target_year,
+              monthly_contribution_hkd: g.monthly_contribution_hkd,
+            })),
+          )
+          if (gErr) return { error: gErr }
+        }
+
+        return { error: null }
+      }),
     )
     const restoreError = restored.find((result) => result.error)?.error
     if (restoreError) return NextResponse.json({ error: restoreError.message }, { status: 500 })
 
-    // Restore Kelvin Wong baseline (all 5 consents shared so 12-scene storyboard Beat 1-4 starts cleanly)
+    // Restore Kelvin Wong baseline (holdings, goals, case, initial proposal & consents)
     const { error: kelvinClientError } = await supabase
       .from('clients')
       .update({
@@ -52,6 +109,48 @@ export async function POST(request: NextRequest) {
       })
       .eq('id', KELVIN_WONG_PERSONA.id)
     if (kelvinClientError) return NextResponse.json({ error: kelvinClientError.message }, { status: 500 })
+
+    await Promise.all([
+      supabase.from('holdings').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
+      supabase.from('goals').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
+    ])
+
+    const { error: kelvinHoldingsErr } = await supabase.from('holdings').insert(
+      KELVIN_WONG_PERSONA.holdings.map((h, i) => ({
+        id: deterministicUuid(`kelvin-holding:${i}`),
+        ...h,
+        ...KELVIN_WONG_PERSONA.holding_meta[i],
+        client_id: KELVIN_WONG_PERSONA.id,
+        as_of_at: new Date().toISOString(),
+      })),
+    )
+    if (kelvinHoldingsErr) return NextResponse.json({ error: kelvinHoldingsErr.message }, { status: 500 })
+
+    const { error: kelvinGoalsErr } = await supabase.from('goals').insert(
+      KELVIN_WONG_PERSONA.goals.map((g, i) => ({
+        id: deterministicUuid(`kelvin-goal:${i}`),
+        ...g,
+        client_id: KELVIN_WONG_PERSONA.id,
+      })),
+    )
+    if (kelvinGoalsErr) return NextResponse.json({ error: kelvinGoalsErr.message }, { status: 500 })
+
+    if (KELVIN_WONG_PERSONA.initial_proposals?.[0]) {
+      const kp = KELVIN_WONG_PERSONA.initial_proposals[0]
+      await supabase.from('proposals').upsert(
+        {
+          ...kp,
+          id: KELVIN_PROPOSAL_ID,
+          client_id: KELVIN_WONG_PERSONA.id,
+          case_id: KELVIN_INITIAL_CASE.id,
+          plan_version: 1,
+          pillar: 'ilp',
+          rail_status: 'Draft',
+          external_rail_name: 'LifeCo ILAS Policy Admin',
+        },
+        { onConflict: 'id' },
+      )
+    }
 
     const { error: kelvinError } = await supabase.from('cases').upsert(
       { ...KELVIN_INITIAL_CASE, annual_review_acknowledged_at: null, updated_at: new Date().toISOString() },

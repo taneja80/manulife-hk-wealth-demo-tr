@@ -30,6 +30,8 @@ export interface ProposalSummaryItem {
   created_at?: string;
 }
 
+import type { ConfirmedOutcomeSummary } from '@/lib/quant/confirmOutcome';
+
 export interface TimelineEventItem {
   id: string;
   pillar: string;
@@ -39,6 +41,7 @@ export interface TimelineEventItem {
   status_badge: string;
   source_system: string;
   next_actor?: string | null;
+  payload?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -214,6 +217,14 @@ export function ApprovalsAndRailsTimeline({
             const channelLabel = formatProcessingChannelName(rawChannel);
             const isException = railState === 'Ops Exception';
             const stage = formatPlanStageLabel(prop.plan_version, railState);
+            const confirmedEvent = timeline.find(
+              (ev) =>
+                ev.event_type === 'rail_confirmed' &&
+                ev.payload?.proposal_id === prop.id &&
+                ev.payload?.confirmedOutcome,
+            );
+            const confirmedOutcome = confirmedEvent?.payload
+              ?.confirmedOutcome as ConfirmedOutcomeSummary | undefined;
 
             return (
               <div
@@ -265,6 +276,55 @@ export function ApprovalsAndRailsTimeline({
 
                 {/* Clean Horizontal Visual Stepper */}
                 <ProposalProgressStepper railState={railState} processingChannel={channelLabel} />
+
+                {railState === 'Confirmed' && confirmedOutcome ? (
+                  <div className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] rounded-md p-3.5 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#007A40]">
+                        ✓ Confirmed Outcome Applied (Holdings &amp; Goals Refreshed)
+                      </span>
+                      {confirmedOutcome.modelCode ? (
+                        <span className="font-mono text-[10px] font-bold px-2 py-0.5 bg-white border border-[#BFE8D3] text-[#007A40]">
+                          {confirmedOutcome.modelCode}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="font-semibold text-[#1E202B]">
+                      {confirmedOutcome.headlineDelta}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 tabular-nums">
+                      <div className="bg-white border border-[#CFE8DA] rounded p-2">
+                        <div className="text-[10px] text-[#5B6172]">HK/China Exposure</div>
+                        <div className="font-bold text-[#282B3E]">
+                          {confirmedOutcome.before.asiaConcentrationPct}% →{' '}
+                          <span className="text-[#007A40]">
+                            {confirmedOutcome.after.asiaConcentrationPct}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="bg-white border border-[#CFE8DA] rounded p-2">
+                        <div className="text-[10px] text-[#5B6172]">Weighted Fee</div>
+                        <div className="font-bold text-[#282B3E]">
+                          {confirmedOutcome.before.weightedFeePct.toFixed(2)}% →{' '}
+                          <span className="text-[#007A40]">
+                            {confirmedOutcome.after.weightedFeePct.toFixed(2)}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="bg-white border border-[#CFE8DA] rounded p-2">
+                        <div className="text-[10px] text-[#5B6172]">Goals On Track</div>
+                        <div className="font-bold text-[#282B3E]">
+                          {confirmedOutcome.before.fundedGoalsCount}/
+                          {confirmedOutcome.before.totalGoalsCount} →{' '}
+                          <span className="text-[#007A40]">
+                            {confirmedOutcome.after.fundedGoalsCount}/
+                            {confirmedOutcome.after.totalGoalsCount}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
 
                 {prop.custom_cover_note && String(prop.custom_cover_note).trim() ? (
                   <div className="bg-[#F2F7F4] border border-[#CFE8DA] border-l-4 border-l-[#00A758] rounded-md p-3.5 space-y-1">

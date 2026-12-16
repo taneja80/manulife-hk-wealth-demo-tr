@@ -9,6 +9,7 @@ import { downloadBookOverviewCsv } from '@/lib/export/bookOverviewCsv'
 import { bookMillions } from '@/lib/format'
 import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore'
+import { buildTodayIntelligenceCockpit } from '@/lib/quant/todayIntelligence'
 import { AdvisorCompactHeader } from '@/components/one-manulife/AdvisorCompactHeader'
 import { CasesHubView } from '@/components/one-manulife/CasesHubView'
 import {
@@ -21,6 +22,7 @@ import { PolicyXRayWorkbench } from '@/components/one-manulife/PolicyXRayWorkben
 import { PriorityQueueTable } from '@/components/one-manulife/PriorityQueueTable'
 import { ProtectionReviewWorkbench } from '@/components/one-manulife/ProtectionReviewWorkbench'
 import { TodayActionQueueDrawer } from '@/components/one-manulife/TodayActionQueueDrawer'
+import { TodayIntelligenceCockpit } from '@/components/one-manulife/TodayIntelligenceCockpit'
 import type { XRayProposalSeed } from '@/components/one-manulife/ExternalPolicyXRayPanel'
 import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase } from '@/lib/active-case'
@@ -76,7 +78,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const demo = useDemoState()
   const router = useRouter()
   const { copy } = useHkLocale()
-  const [tab, setTab] = useState<'queue' | 'autopilot'>('queue')
+  const [tab, setTab] = useState<'cockpit' | 'queue' | 'autopilot'>('cockpit')
   const [view, setView] = useState<AdvisorView>('workbench')
   const [handoffs, setHandoffs] = useState<WarmHandoff[]>([])
   const [queueOpen, setQueueOpen] = useState(false)
@@ -148,6 +150,10 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const longTailDigital = useMemo(
     () => priorityRows.filter((row) => row.priority.score < 65),
     [priorityRows],
+  )
+  const cockpit = useMemo(
+    () => buildTodayIntelligenceCockpit(clients, handoffs),
+    [clients, handoffs],
   )
 
   async function loadHandoffs() {
@@ -529,10 +535,20 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         </div>
       ) : null}
       <div className="tabs queue-tabs boardroom-queue-tabs overflow-x-auto">
+        <button className={tab === 'cockpit' ? 'active' : ''} onClick={() => setTab('cockpit')}>
+          Intelligence Cockpit <span>4 lanes</span>
+        </button>
         <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
         <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
       </div>
-      {tab === 'queue' ? (
+      {tab === 'cockpit' ? (
+          <div className="p-3">
+            <TodayIntelligenceCockpit
+              cockpit={cockpit}
+              onOpenClient={(clientId, section) => openClient(clientId, section || 'review')}
+            />
+          </div>
+        ) : tab === 'queue' ? (
           <div className="px-3 pb-2 pt-1.5">
             <PriorityQueueTable
               clients={priorityRows}

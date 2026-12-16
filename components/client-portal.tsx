@@ -8,6 +8,8 @@ import { ConsentCentre } from '@/components/one-manulife/ConsentCentre'
 import { ConsentRequestToast } from '@/components/one-manulife/ConsentRequestToast'
 import { InlineConsentStrip } from '@/components/one-manulife/InlineConsentStrip'
 import { ClientHomeSummaryCard } from '@/components/one-manulife/ClientHomeSummaryCard'
+import { GoalsWorkspace } from '@/components/one-manulife/GoalsWorkspace'
+import { HoldingsDrilldownPanel } from '@/components/one-manulife/HoldingsDrilldownPanel'
 import { PrivateHealthVault } from '@/components/one-manulife/PrivateHealthVault'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
@@ -28,6 +30,7 @@ import {
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import { evaluateGoalTrajectory } from '@/lib/quant/goalTracker'
 import {
   ILLUSTRATIVE_FX_RATES,
   normalizeDisplayCurrency,
@@ -271,6 +274,55 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             onOpenPolicyUpload={() => goPlan('protection')}
           />
         ) : null}
+        <div id="my-wealth-drilldown">
+          <HoldingsDrilldownPanel
+            holdings={person.holdings}
+            riskProfile={person.risk_profile}
+            surface="client"
+            currency={currency}
+            onActionCta={() => goPlan('retirement_models', 'plan-portfolio-builder')}
+            actionCtaLabel="Explore Model Portfolios →"
+          />
+        </div>
+        {person.goals.length > 0 ? (
+          <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="space-y-1">
+              <div className="font-bold text-[#282B3E] text-[13px]">
+                Your Financial Goals ({person.goals.length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {person.goals.map((g) => {
+                  const res = evaluateGoalTrajectory({
+                    goal: g,
+                    holdings: person.holdings,
+                    mpfShared,
+                  })
+                  return (
+                    <span
+                      key={g.id}
+                      className={`px-2 py-0.5 rounded-full border font-semibold ${
+                        res.status === 'On Track'
+                          ? 'bg-[#E9F7F0] text-[#007A40] border-[#BFE8D3]'
+                          : res.status === 'Needs Attention'
+                          ? 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]'
+                          : 'bg-[#FFF3F1] text-[#C63D2F] border-[#F5C2BB]'
+                      }`}
+                    >
+                      {g.title}: {res.status} ({res.fundedRatioPct}%)
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => goPlan('review_life', 'plan-goals-workspace')}
+              className="min-h-[38px] px-3.5 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white font-semibold shrink-0 cursor-pointer"
+            >
+              Open Goals &amp; What-If →
+            </button>
+          </div>
+        ) : null}
       </div>
     ) : null}
 
@@ -294,6 +346,18 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
 
         {planSegment === 'review_life' ? (
           <div className="space-y-4">
+            <div id="plan-goals-workspace">
+              <GoalsWorkspace
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                goals={person.goals}
+                holdings={person.holdings}
+                mpfShared={mpfShared}
+                surface="client"
+                currency={currency}
+                onMutated={refreshClient}
+              />
+            </div>
             <AnnualReviewAndFactFind
               clientId={person.id}
               clientName={person.full_name}

@@ -17,6 +17,8 @@ import { AdvisorBattlecards } from './advisor-battlecards'
 import { FinancialChart } from './financial-chart'
 import { SAMPLE_TRANSCRIPTS } from '@/data/cached-ai-fallbacks'
 import { FourPillarGrid } from '@/components/one-manulife/FourPillarGrid'
+import { GoalsWorkspace } from '@/components/one-manulife/GoalsWorkspace'
+import { HoldingsDrilldownPanel } from '@/components/one-manulife/HoldingsDrilldownPanel'
 import { isRiskProfileExpired } from '@/components/one-manulife/EpistemicPrimitives'
 import { ClientCommandHeader } from '@/components/one-manulife/ClientCommandHeader'
 import { AdvisorMpfConsentBanner } from '@/components/one-manulife/AdvisorMpfConsentBanner'
@@ -444,6 +446,40 @@ export function ClientWorkspace({
                   }}
                 />
               </div>
+              <HoldingsDrilldownPanel
+                holdings={person.holdings}
+                riskProfile={person.risk_profile}
+                surface="advisor"
+                excludedPillars={holistic.managedWealthAum.excludedPillars}
+                onActionCta={() => {
+                  setProposalsMode('Build Proposal')
+                  selectReviewTab('Proposals & Tracking')
+                }}
+              />
+              <GoalsWorkspace
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                goals={person.goals}
+                holdings={person.holdings}
+                mpfShared={mpfShared}
+                surface="advisor"
+                onMutated={refreshAdvisor}
+                onModelGoalProposal={(goal) => {
+                  openCustomizeModal({
+                    title: `Goal Funding Plan: ${goal.title}`,
+                    coverNote: `Tailored funding plan to close the projected gap on ${goal.title} (target ${goal.target_year}).`,
+                    actions: [
+                      {
+                        actionType: 'New Policy',
+                        description: `Monthly RSP toward ${goal.title}`,
+                        amountHkd: Math.max(60000, Number(goal.monthly_contribution_hkd || 8000) * 12),
+                      },
+                    ],
+                    gl27Mode: 'none',
+                    noChangeBaseline: dynamicBaseline,
+                  })
+                }}
+              />
               <FourPillarGrid
                 clientId={person.id}
                 pillars={holistic.pillars}
@@ -492,7 +528,16 @@ export function ClientWorkspace({
               ) : null}
 
               {diagnosticsSegment === 'Retirement & MPF' ? (
-                <div id="retirement-readiness">
+                <div id="retirement-readiness" className="space-y-4">
+                  <GoalsWorkspace
+                    clientId={person.id}
+                    caseId={caseRecord?.id}
+                    goals={person.goals}
+                    holdings={person.holdings}
+                    mpfShared={mpfShared}
+                    surface="advisor"
+                    onMutated={refreshAdvisor}
+                  />
                   <RetirementReadinessCard
                     clientId={person.id}
                     caseId={caseRecord?.id}

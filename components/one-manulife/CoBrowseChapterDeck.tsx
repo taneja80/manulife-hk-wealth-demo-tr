@@ -5,6 +5,8 @@ import type { EnrichedClient } from '@/lib/types';
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case';
 import { hkdMillions } from '@/lib/format';
 import { HolisticSummaryStrip } from './HolisticSummaryStrip';
+import { HoldingsDrilldownPanel } from './HoldingsDrilldownPanel';
+import { GoalsWorkspace } from './GoalsWorkspace';
 import { FourPillarGrid } from './FourPillarGrid';
 import { SharedCaseBanner } from './EpistemicPrimitives';
 import { Protection360Wheel } from './Protection360Wheel';
@@ -117,6 +119,12 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
               surface="co_browse"
               hasOpenHealthRequest={hasOpenHealthRequest}
             />
+            <HoldingsDrilldownPanel
+              holdings={person.holdings}
+              riskProfile={person.risk_profile}
+              surface="co_browse"
+              excludedPillars={holistic.managedWealthAum.excludedPillars}
+            />
             <FourPillarGrid
               clientId={person.id}
               pillars={holistic.pillars}
@@ -138,16 +146,27 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
         ) : null}
 
         {currentChapter.id === 'retirement' ? (
-          <RetirementReadinessCard
-            clientId={person.id}
-            caseId={caseRecord?.id}
-            age={person.age}
-            annualIncomeHkd={person.annual_income_hkd}
-            holdings={person.holdings}
-            mpfShared={mpfShared}
-            surface="co_browse"
-            onTimelineMutated={onRefresh}
-          />
+          <div className="space-y-4">
+            <GoalsWorkspace
+              clientId={person.id}
+              caseId={caseRecord?.id}
+              goals={person.goals}
+              holdings={person.holdings}
+              mpfShared={mpfShared}
+              surface="co_browse"
+              onMutated={onRefresh}
+            />
+            <RetirementReadinessCard
+              clientId={person.id}
+              caseId={caseRecord?.id}
+              age={person.age}
+              annualIncomeHkd={person.annual_income_hkd}
+              holdings={person.holdings}
+              mpfShared={mpfShared}
+              surface="co_browse"
+              onTimelineMutated={onRefresh}
+            />
+          </div>
         ) : null}
 
         {currentChapter.id === 'scenarios' ? (

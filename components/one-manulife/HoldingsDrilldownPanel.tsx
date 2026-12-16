@@ -8,6 +8,7 @@ import {
 import type { PillarKey } from '@/lib/quant/holisticSummary';
 import { formatAsOf, type DemoSurface } from '@/lib/types/one-manulife';
 import { formatCurrencyCompact, type DisplayCurrency } from '@/lib/format';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 import type { Holding } from '@/lib/types';
 
 interface HoldingsDrilldownPanelProps {
@@ -20,12 +21,12 @@ interface HoldingsDrilldownPanelProps {
   actionCtaLabel?: string;
 }
 
-const DIMENSION_TABS: Array<{ id: PortfolioDimension; label: string }> = [
-  { id: 'asset_class', label: 'Asset Class' },
-  { id: 'product', label: 'Product Wrapper' },
-  { id: 'fund', label: 'Fund' },
-  { id: 'account', label: 'Account' },
-  { id: 'currency', label: 'Currency' },
+const DIMENSION_IDS: PortfolioDimension[] = [
+  'asset_class',
+  'product',
+  'fund',
+  'account',
+  'currency',
 ];
 
 export function HoldingsDrilldownPanel({
@@ -37,6 +38,11 @@ export function HoldingsDrilldownPanel({
   onActionCta,
   actionCtaLabel,
 }: HoldingsDrilldownPanelProps) {
+  const { copy } = useHkLocale();
+  const dimensionTabs = DIMENSION_IDS.map((id) => ({
+    id,
+    label: copy.wave1Copy.holdings.dimensions[id],
+  }));
   const [dimension, setDimension] = useState<PortfolioDimension>('asset_class');
   const [selectedSliceKey, setSelectedSliceKey] = useState<string | null>(null);
   const [showContext, setShowContext] = useState(true);
@@ -61,10 +67,10 @@ export function HoldingsDrilldownPanel({
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5B6172]">
-              Portfolio Composition &amp; Drill-Down
+              {copy.wave1Copy.holdings.title}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3]">
-              Reconciled Total
+              {copy.wave1Copy.holdings.reconciledBadge}
             </span>
             <span
               className={`text-[10px] font-medium px-2 py-0.5 border ${
@@ -101,7 +107,7 @@ export function HoldingsDrilldownPanel({
           </div>
 
           <p className="text-[11px] text-[#5B6172]">
-            Scope: Consented Manulife-linked wealth holdings only. External property, debt, and insurance sum assured are excluded.
+            {copy.wave1Copy.holdings.scopeNote}
           </p>
         </div>
 
@@ -144,9 +150,9 @@ export function HoldingsDrilldownPanel({
         <div
           className="flex flex-wrap gap-1.5"
           role="tablist"
-          aria-label="Holdings breakdown dimension"
+          aria-label={copy.wave1Copy.holdings.dimensionLabel}
         >
-          {DIMENSION_TABS.map((t) => {
+          {dimensionTabs.map((t) => {
             const active = dimension === t.id;
             return (
               <button
@@ -180,11 +186,14 @@ export function HoldingsDrilldownPanel({
       </div>
 
       {holdings.length === 0 ? (
-        <div className="p-5 bg-[#F8F9FB] border border-dashed border-[#C7CFD9] text-xs text-[#5B6172]">
-          No consented holdings are currently linked to display a portfolio breakdown.
+        <div
+          aria-live="polite"
+          className="p-5 bg-[#F8F9FB] border border-dashed border-[#C7CFD9] text-xs text-[#5B6172]"
+        >
+          {copy.wave1Copy.holdings.noHoldings}
         </div>
       ) : (
-        <>
+        <div aria-live="polite" className="space-y-4">
           {/* Layer 2: Horizontal Stacked Allocation Bar + Clickable Breakdown Table */}
           <div className="space-y-3">
             <div
@@ -216,7 +225,7 @@ export function HoldingsDrilldownPanel({
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="bg-[#F8F9FB] text-left text-[#5B6172] border-b border-[#E8ECF0]">
-                    <th className="py-2 px-3 font-semibold">Category ({DIMENSION_TABS.find((t) => t.id === dimension)?.label})</th>
+                    <th className="py-2 px-3 font-semibold">{copy.wave1Copy.holdings.dimensionLabel} ({dimensionTabs.find((t) => t.id === dimension)?.label})</th>
                     <th className="py-2 px-3 font-semibold text-right">Weight</th>
                     <th className="py-2 px-3 font-semibold text-right">Market Value</th>
                     <th className="py-2 px-3 font-semibold text-right">Movement vs. Cost</th>
@@ -407,7 +416,7 @@ export function HoldingsDrilldownPanel({
               </div>
             </div>
           ) : null}
-        </>
+        </div>
       )}
     </section>
   );

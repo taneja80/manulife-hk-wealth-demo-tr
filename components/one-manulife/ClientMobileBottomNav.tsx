@@ -3,14 +3,40 @@
 import React from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 
-export type ClientNavTab = 'home' | 'plan' | 'activity' | 'ask' | 'profile';
+export type ClientNavTab = 'home' | 'wealth' | 'goals' | 'activity';
+
+export type ResolvedClientPortalTab = 'home' | 'wealth' | 'goals' | 'activity' | 'ask' | 'privacyHealth' | 'health';
+
+export function resolveClientPortalTab(tab?: string): ResolvedClientPortalTab {
+  switch (tab) {
+    case 'wealth':
+      return 'wealth';
+    case 'goals':
+    case 'plan':
+      return 'goals';
+    case 'activity':
+    case 'approvals':
+      return 'activity';
+    case 'ask':
+      return 'ask';
+    case 'privacyHealth':
+    case 'privacy_health':
+    case 'profile':
+    case 'consent':
+      return 'privacyHealth';
+    case 'health':
+      return 'health';
+    case 'home':
+    default:
+      return 'home';
+  }
+}
 
 interface ClientMobileBottomNavProps {
   activeTab: ClientNavTab;
   onSelectTab: (tab: ClientNavTab) => void;
   forceShow?: boolean; // True when rendered inside /demo-stage mobile phone frame
   pendingApprovalsCount?: number;
-  unsharedPillarsCount?: number;
 }
 
 export function ClientMobileBottomNav({
@@ -18,16 +44,14 @@ export function ClientMobileBottomNav({
   onSelectTab,
   forceShow = false,
   pendingApprovalsCount = 0,
-  unsharedPillarsCount = 0,
 }: ClientMobileBottomNavProps) {
   const { copy } = useHkLocale();
 
   const items: Array<{ id: ClientNavTab; label: string; icon: string; badge?: number }> = [
     { id: 'home', label: copy.navClient.home, icon: '⌂' },
-    { id: 'plan', label: copy.navClient.plan, icon: '◎' },
+    { id: 'wealth', label: copy.navClient.wealth, icon: '◧' },
+    { id: 'goals', label: copy.navClient.goals, icon: '◎' },
     { id: 'activity', label: copy.navClient.activity, icon: '≡', badge: pendingApprovalsCount },
-    { id: 'ask', label: copy.navClient.ask, icon: '✦' },
-    { id: 'profile', label: copy.navClient.profile, icon: '⚙', badge: unsharedPillarsCount },
   ];
 
   return (
@@ -37,7 +61,7 @@ export function ClientMobileBottomNav({
         forceShow ? 'fixed' : 'fixed md:hidden'
       } bottom-0 left-0 right-0 z-40 bg-white border-t border-[#E2E6EA] shadow-[0_-2px_10px_rgba(0,0,0,0.06)]`}
     >
-      <div className="grid grid-cols-5 max-w-lg mx-auto">
+      <div className="grid grid-cols-4 max-w-lg mx-auto">
         {items.map((item) => {
           const active = activeTab === item.id;
           return (

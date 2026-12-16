@@ -98,14 +98,14 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
       className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
-      aria-label="Scene 12: One Manulife Impact Summary"
+      aria-label="Pilot & Governance: One Manulife Impact Summary"
     >
       <div className="bg-white max-w-4xl w-full border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-2xl my-8 overflow-hidden">
         {/* Header */}
         <div className="bg-[#282B3E] text-white p-5 sm:p-6 flex items-start justify-between gap-4">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
-              Scene 12 · Executive Close · Principle 14 Telemetry
+              Executive Close · Pilot Validation &amp; Session Telemetry
             </div>
             <h2 className="text-xl font-bold mt-1">
               The One Manulife Difference — Federated Experience, Local Controls

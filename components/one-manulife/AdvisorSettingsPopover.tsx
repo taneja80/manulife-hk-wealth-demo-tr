@@ -112,7 +112,7 @@ export function AdvisorSettingsPopover({
               }}
               className="w-full min-h-[36px] px-3 py-1.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-left font-semibold text-[#282B3E] cursor-pointer"
             >
-              Restart Scene 12 Prep Timer
+              Restart Session Prep Timer
             </button>
 
             <Link

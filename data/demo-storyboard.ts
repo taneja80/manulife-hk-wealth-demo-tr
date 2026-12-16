@@ -2,8 +2,8 @@ export interface StoryboardScene {
   sceneNumber: number;
   title: string;
   durationHint: string;
-  targetAdvisorTab: 'today' | 'review' | 'builder' | 'rails' | 'cobrowse' | 'copilot';
-  targetClientTab: 'home' | 'plan' | 'activity' | 'ask' | 'profile';
+  targetAdvisorTab: 'today' | 'review' | 'builder' | 'rails' | 'cobrowse' | 'copilot' | 'xray';
+  targetClientTab: 'home' | 'wealth' | 'goals' | 'plan' | 'activity' | 'ask' | 'profile' | 'privacyHealth';
   screensLabel: string;
   momentToLand: string;
   presenterCue: string;
@@ -166,5 +166,125 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     presenterCue:
       'Click "Scene 12: One Manulife Impact" in the top bar to display this live session’s measured telemetry alongside the Legacy vs. Unified comparison.',
     blueprintPrinciples: ['P14 Measurable by Design'],
+  },
+];
+
+export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
+  {
+    sceneNumber: 1,
+    title: 'Consent & Single Client View',
+    durationHint: '45 sec',
+    targetAdvisorTab: 'today',
+    targetClientTab: 'home',
+    screensLabel: 'Client Home (1-Tap Consent) <-> Advisor Reconciled Scope',
+    momentToLand:
+      'Consent governs what enters the advisor view in real time. Unshared private health claims stay strictly isolated in the client Private Health Vault.',
+    presenterCue:
+      'In the phone frame, tap "Share MPF with Alex Cheung" on the Home consent strip and watch Advisor Today intelligence and holdings scope reconcile immediately.',
+    blueprintPrinciples: ['Client Control', 'Consent Allowlist'],
+  },
+  {
+    sceneNumber: 2,
+    title: 'Four-Lane Today Intelligence',
+    durationHint: '1 min',
+    targetAdvisorTab: 'today',
+    targetClientTab: 'home',
+    screensLabel: 'Advisor Intelligence Cockpit -> Priority Signals & Market Exposure',
+    momentToLand:
+      'Advisors start with who needs help and why: goals at risk, house-view exposure across consented books, service exceptions, and review obligations.',
+    presenterCue:
+      'Walk across the 4 Intelligence Cockpit lanes, then expand the first Market Briefing to show affected consented clients with direct drill-in links.',
+    blueprintPrinciples: ['Signal-to-Action', 'Suitability Scope'],
+  },
+  {
+    sceneNumber: 3,
+    title: 'Drillable Wealth & ILP Split',
+    durationHint: '1 min',
+    targetAdvisorTab: 'review',
+    targetClientTab: 'wealth',
+    screensLabel: 'My Wealth Drilldown <-> Advisor Holdings Composition',
+    momentToLand:
+      'Consented Manulife holdings reconcile cleanly across Asset Class, Product Type, Fund, Account, and Currency — surfacing ILP existing units vs. future premium drift.',
+    presenterCue:
+      'Switch breakdown dimensions on either pane and click an equity or ILP row to inspect underlying funds, cost basis movement, and future premium split.',
+    blueprintPrinciples: ['Reconciled Totals', 'Honest Scope'],
+  },
+  {
+    sceneNumber: 4,
+    title: 'Persistent Goals & What-If',
+    durationHint: '1 min',
+    targetAdvisorTab: 'review',
+    targetClientTab: 'goals',
+    screensLabel: 'My Goals (Versioned Tracker) <-> Advisor Goal Plan Assumptions',
+    momentToLand:
+      'Financial goals persist across sessions with transparent fee and return assumptions, allowing client and advisor to test contribution or timeline changes without executing trades.',
+    presenterCue:
+      'Adjust Monthly Funding or Target Year on Kelvin Wong’s retirement goal to compare dashed vs. solid trajectory lines, then click "Save Goal Plan".',
+    blueprintPrinciples: ['Goal Clarity', 'Illustration Boundary'],
+  },
+  {
+    sceneNumber: 5,
+    title: 'External Policy & Protection Gaps',
+    durationHint: '45 sec',
+    targetAdvisorTab: 'xray',
+    targetClientTab: 'wealth',
+    screensLabel: 'Protection & Policy Compare <-> External Policy X-Ray',
+    momentToLand:
+      'Side-by-side policy comparison reveals protection shortfalls and overlapping fees while keeping Manulife coverage boundaries explicit.',
+    presenterCue:
+      'Inspect the uploaded policy comparison in Advisor X-Ray alongside Kelvin’s Protection tab inside My Wealth.',
+    blueprintPrinciples: ['Holistic Context', 'Explicit Scope'],
+  },
+  {
+    sceneNumber: 6,
+    title: 'Co-Browse Shared Decision Room',
+    durationHint: '1 min',
+    targetAdvisorTab: 'cobrowse',
+    targetClientTab: 'wealth',
+    screensLabel: '4-Chapter Co-Browse Deck (Client-Safe Projection)',
+    momentToLand:
+      'One calm shared presentation room covering reconciled wealth, goals against baseline, and model options — automatically stripping internal advisor scores and private health notes.',
+    presenterCue:
+      'Step through Chapters 1 to 4 in Co-Browse; point out the neutral baseline framing and verified privacy boundary banner.',
+    blueprintPrinciples: ['Shared Transparency', 'Privacy by Design'],
+  },
+  {
+    sceneNumber: 7,
+    title: 'Approval & Closed-Loop Confirmation',
+    durationHint: '1 min',
+    targetAdvisorTab: 'rails',
+    targetClientTab: 'activity',
+    screensLabel: 'Client Approval -> Provider Submission -> Confirmed Shift',
+    momentToLand:
+      'From client sign-off to provider rail update and verified post-settlement change, both client Activity and advisor Submissions track the same live outcome.',
+    presenterCue:
+      'Publish or open an in-review proposal, approve it from the phone Activity tab, trigger the provider settlement update, and show the confirmed holding shift.',
+    blueprintPrinciples: ['Closed-Loop Audit', 'Zero Re-Keying'],
+  },
+  {
+    sceneNumber: 8,
+    title: 'Bilingual Ask Manulife & Handoff',
+    durationHint: '1 min',
+    targetAdvisorTab: 'copilot',
+    targetClientTab: 'ask',
+    screensLabel: 'Ask Manulife (EN / 繁體 / 粵語) <-> Advisor Copilot',
+    momentToLand:
+      'Natural Hong Kong Cantonese, Traditional Chinese, and English answers grounded in statements — refusing personal fund picking and handing full context to the licensed advisor.',
+    presenterCue:
+      'Switch locale to 粵語 or 繁體中文, ask a TVC or ILP question, then trigger a personal fund-picking question to demonstrate the compliant guardrail and warm advisor handoff.',
+    blueprintPrinciples: ['HK Trilingual First', 'Human-in-the-Loop'],
+  },
+  {
+    sceneNumber: 9,
+    title: 'Pilot Validation & Governance Close',
+    durationHint: '45 sec',
+    targetAdvisorTab: 'today',
+    targetClientTab: 'home',
+    screensLabel: 'Pilot Targets, Measured Session Telemetry & Production Boundary',
+    momentToLand:
+      'Clear separation between live prototype capabilities, pilot validation metrics to test with Manulife HK advisors, and phased enterprise integration milestones.',
+    presenterCue:
+      'Click "Pilot & Governance" in the top bar to review the measured session flow alongside the honest production architecture boundary.',
+    blueprintPrinciples: ['Honest Framing', 'Measurable Pilot'],
   },
 ];

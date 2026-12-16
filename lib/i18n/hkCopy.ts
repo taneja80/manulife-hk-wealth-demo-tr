@@ -9,6 +9,8 @@ export interface HkDictionary {
   navAdvisor: {
     today: string;
     clients: string;
+    actions: string;
+    library: string;
     reviews: string;
     cases: string;
     knowledge: string;
@@ -17,7 +19,97 @@ export interface HkDictionary {
     clientPortal: string;
     copilot: string;
   };
-  navClient: { home: string; plan: string; activity: string; ask: string; profile: string };
+  navClient: {
+    home: string;
+    wealth: string;
+    goals: string;
+    activity: string;
+    ask: string;
+    privacyHealth: string;
+    plan: string;
+    profile: string;
+  };
+  wave1Copy: {
+    holdings: {
+      title: string;
+      reconciledBadge: string;
+      scopeNote: string;
+      totalConsentedAum: string;
+      holdingsTracked: string;
+      currencyLabel: string;
+      dimensionLabel: string;
+      dimensions: {
+        asset_class: string;
+        product: string;
+        fund: string;
+        account: string;
+        currency: string;
+      };
+      noHoldings: string;
+      liveFilterPrefix: string;
+    };
+    goals: {
+      title: string;
+      subtitle: string;
+      addGoalBtn: string;
+      cancelBtn: string;
+      summaryOnTrack: string;
+      summaryNeedsAttention: string;
+      summaryOffTrack: string;
+      statusOnTrack: string;
+      statusNeedsAttention: string;
+      statusOffTrack: string;
+      targetAgeLabel: string;
+      monthlyContributionLabel: string;
+      targetIncomeLabel: string;
+      projectedGapLabel: string;
+      formTitle: string;
+      formGoalTitle: string;
+      formCategory: string;
+      formTargetAge: string;
+      formMonthlyContribution: string;
+      formTargetMonthlyIncome: string;
+      formPriority: string;
+      saveGoalBtn: string;
+      savingBtn: string;
+      savedNotice: string;
+      simulatorTitle: string;
+      retirementAgeSliderLabel: string;
+      extraMonthlySliderLabel: string;
+      projectedMonthlyIncomeLabel: string;
+      fundedRatioLabel: string;
+    };
+    cockpit: {
+      tabTitle: string;
+      tabCountLabel: string;
+      lane1Title: string;
+      lane2Title: string;
+      lane3Title: string;
+      lane4Title: string;
+      impactAlertTitle: string;
+      affectedClientsPrefix: string;
+      openClientBtn: string;
+      markReviewedBtn: string;
+      noItemsInLane: string;
+      severityPrefixes: {
+        high: string;
+        medium: string;
+        info: string;
+      };
+      railUpdatedNotice: string;
+    };
+    navigation: {
+      pilotGovernanceBtn: string;
+      wealthSubHoldings: string;
+      wealthSubProtection: string;
+      goalsSubRetirement: string;
+      goalsSubReview: string;
+      activitySubApprovals: string;
+      activitySubDocs: string;
+      privacySubConsent: string;
+      privacySubHealth: string;
+    };
+  };
   badges: { fact: string; illustration: string; recommendation: string; instruction: string };
   pillars: {
     protection: string;
@@ -122,6 +214,8 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     navAdvisor: {
       today: 'Today',
       clients: 'Clients',
+      actions: 'Actions',
+      library: 'Library',
       reviews: 'Annual Reviews',
       cases: 'Submissions & Cases',
       knowledge: 'Fund & Rule Shelf',
@@ -132,10 +226,96 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     },
     navClient: {
       home: 'Home',
-      plan: 'Plan',
+      wealth: 'My Wealth',
+      goals: 'My Goals',
       activity: 'Activity',
-      ask: 'Ask',
+      ask: 'Ask Manulife',
+      privacyHealth: 'Privacy & Health',
+      plan: 'Plan',
       profile: 'Profile',
+    },
+    wave1Copy: {
+      holdings: {
+        title: 'Portfolio Composition & Drill-Down',
+        reconciledBadge: 'Reconciled Total',
+        scopeNote:
+          'Scope: Consented Manulife-linked wealth holdings only. External property, debt, and insurance sum assured are excluded.',
+        totalConsentedAum: 'Total Consented Holdings',
+        holdingsTracked: 'holdings tracked',
+        currencyLabel: 'Display Currency',
+        dimensionLabel: 'Breakdown Dimension',
+        dimensions: {
+          asset_class: 'Asset Class',
+          product: 'Product Type',
+          fund: 'Fund House & Holdings',
+          account: 'Account',
+          currency: 'Currency',
+        },
+        noHoldings: 'No consented wealth holdings match this breakdown.',
+        liveFilterPrefix: 'Showing breakdown by',
+      },
+      goals: {
+        title: 'Persistent Financial Goals',
+        subtitle:
+          'Track retirement, education, and tax-relief targets against your consented Manulife holdings.',
+        addGoalBtn: '+ Add Goal',
+        cancelBtn: 'Cancel',
+        summaryOnTrack: 'On Track',
+        summaryNeedsAttention: 'Needs Attention',
+        summaryOffTrack: 'Off Track',
+        statusOnTrack: '✓ On Track',
+        statusNeedsAttention: '▲ Needs Attention',
+        statusOffTrack: '! Off Track',
+        targetAgeLabel: 'Target Age',
+        monthlyContributionLabel: 'Monthly Contribution',
+        targetIncomeLabel: 'Target Monthly Income',
+        projectedGapLabel: 'Monthly Income Gap',
+        formTitle: 'Create a Financial Goal',
+        formGoalTitle: 'Goal Name',
+        formCategory: 'Category',
+        formTargetAge: 'Target Age',
+        formMonthlyContribution: 'Monthly Contribution (HKD)',
+        formTargetMonthlyIncome: 'Target Monthly Income (HKD)',
+        formPriority: 'Priority',
+        saveGoalBtn: 'Save Goal Plan',
+        savingBtn: 'Saving…',
+        savedNotice: 'Goal saved to your persistent plan.',
+        simulatorTitle: 'What-If Contribution & Age Explorer',
+        retirementAgeSliderLabel: 'Target retirement age',
+        extraMonthlySliderLabel: 'Additional monthly contribution in HKD',
+        projectedMonthlyIncomeLabel: 'Projected Monthly Income',
+        fundedRatioLabel: 'Goal Funded Ratio',
+      },
+      cockpit: {
+        tabTitle: 'Intelligence Cockpit',
+        tabCountLabel: '4 lanes',
+        lane1Title: '1. Client Impact & Goals at Risk',
+        lane2Title: '2. Market Briefing -> Affected Consented Clients',
+        lane3Title: '3. Service Exceptions & Compliance Blocks',
+        lane4Title: '4. Meetings & Review Obligations',
+        impactAlertTitle: 'Priority Client Action Signals',
+        affectedClientsPrefix: 'Affected consented clients',
+        openClientBtn: 'Open Client Workspace',
+        markReviewedBtn: 'Review Plan',
+        noItemsInLane: 'No open items in this lane.',
+        severityPrefixes: {
+          high: '! High',
+          medium: '▲ Medium',
+          info: 'i Info',
+        },
+        railUpdatedNotice: 'Updated rail status reflected in client book.',
+      },
+      navigation: {
+        pilotGovernanceBtn: 'Pilot & Governance',
+        wealthSubHoldings: 'Holdings & Models',
+        wealthSubProtection: 'Protection & Policy Compare',
+        goalsSubRetirement: 'Goals & Retirement',
+        goalsSubReview: 'Annual Review & Life Events',
+        activitySubApprovals: 'Approvals & Status',
+        activitySubDocs: 'Documents & Tax',
+        privacySubConsent: 'Sharing & Consent',
+        privacySubHealth: 'Private Health Vault 🔒',
+      },
     },
     badges: {
       fact: 'Verified',
@@ -267,6 +447,8 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     navAdvisor: {
       today: '今日事項',
       clients: '客戶名單',
+      actions: '跟進行動',
+      library: '產品及規則庫',
       reviews: '年度檢討',
       cases: '遞交及進度',
       knowledge: '產品及規則庫',
@@ -277,10 +459,94 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     },
     navClient: {
       home: '主頁',
-      plan: '規劃',
+      wealth: '我的財富',
+      goals: '我的目標',
       activity: '進度',
-      ask: '查詢',
+      ask: '問宏利',
+      privacyHealth: '私隱與健康',
+      plan: '規劃',
       profile: '帳戶',
+    },
+    wave1Copy: {
+      holdings: {
+        title: '投資組合分佈及明細透視',
+        reconciledBadge: '已對帳總額',
+        scopeNote: '計算範圍：僅涵蓋已授權共享的宏利財富資產；不包括物業、負債及人壽保障保額。',
+        totalConsentedAum: '已授權財富總資產',
+        holdingsTracked: '項持倉追蹤中',
+        currencyLabel: '顯示貨幣',
+        dimensionLabel: '分析維度',
+        dimensions: {
+          asset_class: '資產類別',
+          product: '產品種類',
+          fund: '基金公司及持倉',
+          account: '帳戶類別',
+          currency: '計價貨幣',
+        },
+        noHoldings: '此維度暫無已授權共享的財富持倉。',
+        liveFilterPrefix: '目前顯示分析維度：',
+      },
+      goals: {
+        title: '持續追蹤理財目標',
+        subtitle: '配合已授權的宏利持倉，實時追蹤退休、教育及可扣稅供款目標進度。',
+        addGoalBtn: '+ 新增目標',
+        cancelBtn: '取消',
+        summaryOnTrack: '進度理想',
+        summaryNeedsAttention: '需留意調整',
+        summaryOffTrack: '進度落後',
+        statusOnTrack: '✓ 進度理想',
+        statusNeedsAttention: '▲ 需留意調整',
+        statusOffTrack: '! 進度落後',
+        targetAgeLabel: '目標年齡',
+        monthlyContributionLabel: '每月供款額',
+        targetIncomeLabel: '目標每月收入',
+        projectedGapLabel: '每月收入缺口',
+        formTitle: '建立新理財目標',
+        formGoalTitle: '目標名稱',
+        formCategory: '目標類別',
+        formTargetAge: '目標達成年齡',
+        formMonthlyContribution: '每月供款額（港元）',
+        formTargetMonthlyIncome: '目標每月入息（港元）',
+        formPriority: '優先次序',
+        saveGoalBtn: '儲存目標計劃',
+        savingBtn: '正在儲存…',
+        savedNotice: '目標已儲存至您的個人理財計劃。',
+        simulatorTitle: '供款及退休年齡模擬試算',
+        retirementAgeSliderLabel: '目標退休年齡',
+        extraMonthlySliderLabel: '額外每月供款（港元）',
+        projectedMonthlyIncomeLabel: '估算每月入息',
+        fundedRatioLabel: '目標資金覆蓋率',
+      },
+      cockpit: {
+        tabTitle: '智能行動中心',
+        tabCountLabel: '4 大分類',
+        lane1Title: '1. 客戶影響及目標風險警示',
+        lane2Title: '2. 市場簡報 -> 受影響已授權客戶',
+        lane3Title: '3. 服務異常及合規待辦事項',
+        lane4Title: '4. 會面及年度檢討責任',
+        impactAlertTitle: '優先客戶跟進訊號',
+        affectedClientsPrefix: '受影響的已授權客戶',
+        openClientBtn: '開啟客戶工作區',
+        markReviewedBtn: '檢視計劃',
+        noItemsInLane: '此分類暫時沒有待處理事項。',
+        severityPrefixes: {
+          high: '! 高優先',
+          medium: '▲ 中優先',
+          info: 'i 資訊',
+        },
+        railUpdatedNotice: '最新提交與跟進狀態已同步至客戶組合。',
+      },
+      navigation: {
+        pilotGovernanceBtn: '試點成效及管治',
+        wealthSubHoldings: '持倉明細及組合模型',
+        wealthSubProtection: '保障缺口及保單透視',
+        goalsSubRetirement: '目標追蹤及退休規劃',
+        goalsSubReview: '年度檢討及人生階段',
+        activitySubApprovals: '待批指示及進度',
+        activitySubDocs: '文件及扣稅紀錄',
+        privacySubConsent: '資料共享及授權',
+        privacySubHealth: '私人健康保險庫 🔒',
+      },
     },
     badges: {
       fact: '已核實',
@@ -412,6 +678,8 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     navAdvisor: {
       today: '今日清單',
       clients: '客戶名單',
+      actions: '跟進行動',
+      library: '基金規則庫',
       reviews: '年度覆檢',
       cases: '遞交及進度',
       knowledge: '基金規則庫',
@@ -422,10 +690,94 @@ export const HK_COPY: Record<HkLocale, HkDictionary> = {
     },
     navClient: {
       home: '主頁',
-      plan: '理財計劃',
+      wealth: '我嘅財富',
+      goals: '我嘅目標',
       activity: '進度紀錄',
       ask: '問宏利',
+      privacyHealth: '私隱同健康',
+      plan: '理財計劃',
       profile: '帳戶設定',
+    },
+    wave1Copy: {
+      holdings: {
+        title: '投資組合分佈同明細透視',
+        reconciledBadge: '已對帳總數',
+        scopeNote: '計算範圍：只計你有授權共享嘅宏利財富資產；唔包括物業、欠款同人壽保額。',
+        totalConsentedAum: '已授權財富總資產',
+        holdingsTracked: '項持倉追蹤緊',
+        currencyLabel: '顯示貨幣',
+        dimensionLabel: '分析維度',
+        dimensions: {
+          asset_class: '資產類別',
+          product: '產品種類',
+          fund: '基金公司同持倉',
+          account: '戶口類別',
+          currency: '計價貨幣',
+        },
+        noHoldings: '呢個分類暫時未有已授權共享嘅財富持倉。',
+        liveFilterPrefix: '而家睇緊嘅維度：',
+      },
+      goals: {
+        title: '持續追蹤理財目標',
+        subtitle: '配合你已授權嘅宏利持倉，一路睇實退休、升學同埋扣稅供款進度。',
+        addGoalBtn: '+ 加新目標',
+        cancelBtn: '取消',
+        summaryOnTrack: '進度理想',
+        summaryNeedsAttention: '要留意調整',
+        summaryOffTrack: '進度落後',
+        statusOnTrack: '✓ 進度理想',
+        statusNeedsAttention: '▲ 要留意調整',
+        statusOffTrack: '! 進度落後',
+        targetAgeLabel: '目標歲數',
+        monthlyContributionLabel: '每月供款額',
+        targetIncomeLabel: '目標每月入息',
+        projectedGapLabel: '每月入息差額',
+        formTitle: '設定新理財目標',
+        formGoalTitle: '目標名',
+        formCategory: '目標類別',
+        formTargetAge: '目標歲數',
+        formMonthlyContribution: '每月供款（港元）',
+        formTargetMonthlyIncome: '目標每月入息（港元）',
+        formPriority: '優先次序',
+        saveGoalBtn: '儲存目標計劃',
+        savingBtn: '儲存緊…',
+        savedNotice: '已經幫你將目標存入去理財計劃度。',
+        simulatorTitle: '供款同埋退休歲數試算',
+        retirementAgeSliderLabel: '目標退休年齡',
+        extraMonthlySliderLabel: '額外每月供款（港元）',
+        projectedMonthlyIncomeLabel: '估算每月入息',
+        fundedRatioLabel: '目標資金覆蓋率',
+      },
+      cockpit: {
+        tabTitle: '智能行動中心',
+        tabCountLabel: '4 個分類',
+        lane1Title: '1. 客戶影響同目標風險提示',
+        lane2Title: '2. 市場簡報 -> 受影響已授權客戶',
+        lane3Title: '3. 服務異常同合規攔截',
+        lane4Title: '4. 會面同年度覆檢責任',
+        impactAlertTitle: '優先跟進客戶訊號',
+        affectedClientsPrefix: '受影響已授權客戶',
+        openClientBtn: '打開客戶工作區',
+        markReviewedBtn: '睇下個計劃',
+        noItemsInLane: '呢個分類暫時無待跟進事項。',
+        severityPrefixes: {
+          high: '! 急須處理',
+          medium: '▲ 需留意',
+          info: 'i 參考資訊',
+        },
+        railUpdatedNotice: '最新提交同跟進狀態已經同步返入客戶組合。',
+      },
+      navigation: {
+        pilotGovernanceBtn: '試點成效及管治',
+        wealthSubHoldings: '持倉明細及組合模型',
+        wealthSubProtection: '保障缺口同保單透視',
+        goalsSubRetirement: '目標追蹤同退休規劃',
+        goalsSubReview: '年度覆檢同人生大事',
+        activitySubApprovals: '待批指示同進度',
+        activitySubDocs: '文件同扣稅紀錄',
+        privacySubConsent: '資料共享同授權',
+        privacySubHealth: '私人健康保險庫 🔒',
+      },
     },
     badges: {
       fact: '已核實',

@@ -30,6 +30,31 @@ export function AdvisorHost({ embedStage = false, clientId }: AdvisorHostProps) 
       setWorkspaceClientId(clientId)
       setView('workspace')
     }
+    if (typeof window !== 'undefined') {
+      const urlTab = new URLSearchParams(window.location.search).get('tab')
+      if (urlTab === 'today') {
+        setView('today')
+      } else if (urlTab === 'rails') {
+        setReviewTab('Proposals & Tracking')
+        setProposalsMode('Submission & Tracking')
+        setView('workspace')
+      } else if (urlTab === 'builder') {
+        setReviewTab('Proposals & Tracking')
+        setProposalsMode('Build Proposal')
+        setView('workspace')
+      } else if (urlTab === 'xray') {
+        setReviewTab('Policy X-Ray')
+        setForceOpenXray(true)
+        setView('workspace')
+      } else if (urlTab === 'review') {
+        setReviewTab('Overview')
+        setView('workspace')
+      } else if (urlTab === 'copilot') {
+        window.setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('one-manulife:open-copilot'))
+        }, 80)
+      }
+    }
   }, [clientId])
 
   useEffect(() => {

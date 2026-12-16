@@ -23,6 +23,7 @@ import { ExternalPolicyXRayPanel } from '@/components/one-manulife/ExternalPolic
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import {
   ClientMobileBottomNav,
+  resolveClientPortalTab,
   type ClientNavTab,
 } from '@/components/one-manulife/ClientMobileBottomNav'
 import {
@@ -38,21 +39,17 @@ import {
 } from '@/lib/format'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
-type PortalTab = 'home' | 'plan' | 'approvals' | 'ask' | 'health' | 'consent'
-type PlanSegment = 'review_life' | 'protection' | 'retirement_models'
+type PortalTab = 'home' | 'wealth' | 'goals' | 'activity' | 'ask' | 'health' | 'consent'
+type WealthSegment = 'holdings_models' | 'protection'
+type GoalsSegment = 'goals_retirement' | 'review_life'
 type ActivityMode = 'approvals' | 'documents'
 type ProfileMode = 'consent' | 'health'
 
-function navTabToPortal(tab: ClientNavTab): PortalTab {
-  if (tab === 'activity') return 'approvals'
-  if (tab === 'profile') return 'consent'
-  return tab
-}
-
 function portalToNavTab(tab: PortalTab): ClientNavTab {
-  if (tab === 'approvals') return 'activity'
-  if (tab === 'consent' || tab === 'health') return 'profile'
-  return tab
+  if (tab === 'wealth') return 'wealth'
+  if (tab === 'goals') return 'goals'
+  if (tab === 'activity') return 'activity'
+  return 'home'
 }
 
 export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMobile?: boolean }) {
@@ -69,7 +66,8 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     normalizeDisplayCurrency(person?.preferred_currency),
   )
   const [pendingAskPrompt, setPendingAskPrompt] = useState<string | null>(null)
-  const [planSegment, setPlanSegment] = useState<PlanSegment>('review_life')
+  const [wealthSegment, setWealthSegment] = useState<WealthSegment>('holdings_models')
+  const [goalsSegment, setGoalsSegment] = useState<GoalsSegment>('goals_retirement')
   const [activityMode, setActivityMode] = useState<ActivityMode>('approvals')
   const [profileMode, setProfileMode] = useState<ProfileMode>('consent')
 
@@ -84,12 +82,25 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       void refreshClients('client')
     }
     if (msg.type === 'STAGE_SELECT_TAB' && msg.surface === 'client') {
-      const tab = (msg.tab || 'home') as ClientNavTab
-      const next = navTabToPortal(tab)
-      setPortalTab(next)
-      if (next === 'approvals') setActivityMode('approvals')
-      if (next === 'consent' || next === 'health') setProfileMode('consent')
-      if (next === 'plan') setPlanSegment('review_life')
+      const resolved = resolveClientPortalTab(msg.tab)
+      if (resolved === 'wealth') {
+        setPortalTab('wealth')
+        setWealthSegment('holdings_models')
+      } else if (resolved === 'goals') {
+        setPortalTab('goals')
+        setGoalsSegment(msg.tab === 'plan' ? 'review_life' : 'goals_retirement')
+      } else if (resolved === 'activity') {
+        setPortalTab('activity')
+        setActivityMode('approvals')
+      } else if (resolved === 'privacyHealth') {
+        setPortalTab('consent')
+        setProfileMode('consent')
+      } else if (resolved === 'health') {
+        setPortalTab('health')
+        setProfileMode('health')
+      } else {
+        setPortalTab(resolved)
+      }
     }
   }, [])
 
@@ -118,22 +129,31 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     .filter((holding) => holding.category === 'ILAS' || (holding as { pillar?: string }).pillar === 'ilp')
     .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
 
-  const tabs: Array<{ id: PortalTab; label: string }> = [
-    { id: 'home', label: copy.navClient.home },
-    { id: 'plan', label: copy.navClient.plan },
-    { id: 'approvals', label: copy.navClient.activity },
-    { id: 'ask', label: copy.navClient.ask },
-    { id: 'consent', label: 'Profile' },
-  ]
-
   const pendingApprovalsCount = person.proposals.filter(
     (proposal) => proposal.status !== 'Approved for Execution' && !demo.approved[proposal.id],
   ).length
   const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
 
-  function goPlan(segment: PlanSegment, scrollId?: string) {
-    setPlanSegment(segment)
-    setPortalTab('plan')
+  const primaryTabs: Array<{ id: ClientNavTab; label: string; badge?: number }> = [
+    { id: 'home', label: copy.navClient.home },
+    { id: 'wealth', label: copy.navClient.wealth },
+    { id: 'goals', label: copy.navClient.goals },
+    { id: 'activity', label: copy.navClient.activity, badge: pendingApprovalsCount },
+  ]
+
+  function goWealth(segment: WealthSegment, scrollId?: string) {
+    setWealthSegment(segment)
+    setPortalTab('wealth')
+    if (scrollId) {
+      window.setTimeout(() => {
+        document.getElementById(scrollId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 50)
+    }
+  }
+
+  function goGoals(segment: GoalsSegment, scrollId?: string) {
+    setGoalsSegment(segment)
+    setPortalTab('goals')
     if (scrollId) {
       window.setTimeout(() => {
         document.getElementById(scrollId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -148,7 +168,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
 
   function goActivity(mode: ActivityMode) {
     setActivityMode(mode)
-    setPortalTab('approvals')
+    setPortalTab('activity')
   }
 
   const segmentBtn = (active: boolean) =>
@@ -196,37 +216,103 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       </div>
     )}
     {embedMobile && (
-      <div className="mb-3">
-        <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
-        <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
+          <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPortalTab('ask')}
+            className={`min-h-[34px] px-2.5 py-1 text-[11px] font-semibold rounded-full transition-colors cursor-pointer ${
+              portalTab === 'ask'
+                ? 'bg-[#282B3E] text-white'
+                : 'bg-[#F4F6F9] text-[#282B3E] border border-[#E2E6EA]'
+            }`}
+          >
+            ✦ {copy.navClient.ask}
+          </button>
+          <button
+            type="button"
+            onClick={() => goProfile('consent')}
+            className={`min-h-[34px] px-2.5 py-1 text-[11px] font-semibold rounded-full transition-colors cursor-pointer inline-flex items-center gap-1 ${
+              portalTab === 'consent' || portalTab === 'health'
+                ? 'bg-[#00A758] text-white'
+                : 'bg-white text-[#282B3E] border border-[#E2E6EA]'
+            }`}
+          >
+            <span>⚙ {copy.navClient.privacyHealth}</span>
+            {unsharedPillarsCount > 0 ? (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#EC6453] text-white text-[9px] font-bold">
+                {unsharedPillarsCount}
+              </span>
+            ) : null}
+          </button>
+        </div>
       </div>
     )}
 
     {!embedMobile && (
       <nav
         aria-label="Client portal sections"
-        className="hidden md:flex flex-wrap gap-2 mb-5 border-b border-[#E2E6EA] pb-3"
+        className="hidden md:flex flex-wrap items-center justify-between gap-2 mb-5 border-b border-[#E2E6EA] pb-3"
       >
-        {tabs.map((tab) => (
+        <div className="flex flex-wrap gap-2">
+          {primaryTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                if (tab.id === 'wealth') goWealth('holdings_models')
+                else if (tab.id === 'goals') goGoals('goals_retirement')
+                else if (tab.id === 'activity') goActivity('approvals')
+                else setPortalTab('home')
+              }}
+              className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                portalTab === tab.id
+                  ? 'bg-[#00A758] text-white'
+                  : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
+              }`}
+            >
+              <span>{tab.label}</span>
+              {tab.badge && tab.badge > 0 ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EC6453] text-white text-[10px] font-bold tabular-nums">
+                  {tab.badge}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            key={tab.id}
             type="button"
-            onClick={() => {
-              if (tab.id === 'consent') goProfile('consent')
-              else if (tab.id === 'approvals') goActivity('approvals')
-              else if (tab.id === 'plan') goPlan('review_life')
-              else setPortalTab(tab.id)
-            }}
-            className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-              (tab.id === 'consent' && (portalTab === 'consent' || portalTab === 'health'))
-              || (tab.id !== 'consent' && portalTab === tab.id)
+            onClick={() => setPortalTab('ask')}
+            className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
+              portalTab === 'ask'
+                ? 'bg-[#282B3E] text-white'
+                : 'bg-[#F4F6F9] border border-[#E2E6EA] text-[#282B3E] hover:border-[#282B3E]'
+            }`}
+          >
+            ✦ {copy.navClient.ask}
+          </button>
+          <button
+            type="button"
+            onClick={() => goProfile('consent')}
+            className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              portalTab === 'consent' || portalTab === 'health'
                 ? 'bg-[#00A758] text-white'
                 : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
             }`}
           >
-            {tab.label}
+            <span>⚙ {copy.navClient.privacyHealth}</span>
+            {unsharedPillarsCount > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#EC6453] text-white text-[10px] font-bold tabular-nums">
+                {unsharedPillarsCount}
+              </span>
+            ) : null}
           </button>
-        ))}
+        </div>
       </nav>
     )}
 
@@ -257,21 +343,21 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             hasOpenHealthRequest={hasOpenHealthRequest}
             advisorName="Alex Cheung"
             onAdvisorReachLogged={refreshClient}
-            onActionRenewOrReview={() => goPlan('review_life')}
+            onActionRenewOrReview={() => goGoals('review_life')}
             onActionViewApprovals={() => goActivity('approvals')}
             onExplorePillar={(pillar) => {
               if (pillar === 'protection') {
-                goPlan('protection')
+                goWealth('protection')
                 return
               }
               if (pillar === 'retirement') {
-                goPlan('retirement_models', 'plan-retirement-readiness')
+                goGoals('goals_retirement', 'plan-retirement-readiness')
                 return
               }
-              goPlan('retirement_models', 'plan-portfolio-builder')
+              goWealth('holdings_models', 'plan-portfolio-builder')
             }}
-            onOpenLifeMilestone={() => goPlan('review_life', 'plan-life-events')}
-            onOpenPolicyUpload={() => goPlan('protection')}
+            onOpenLifeMilestone={() => goGoals('review_life', 'plan-life-events')}
+            onOpenPolicyUpload={() => goWealth('protection')}
           />
         ) : null}
         <div id="my-wealth-drilldown">
@@ -280,7 +366,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             riskProfile={person.risk_profile}
             surface="client"
             currency={currency}
-            onActionCta={() => goPlan('retirement_models', 'plan-portfolio-builder')}
+            onActionCta={() => goWealth('holdings_models', 'plan-portfolio-builder')}
             actionCtaLabel="Explore Model Portfolios →"
           />
         </div>
@@ -288,7 +374,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div className="space-y-1">
               <div className="font-bold text-[#282B3E] text-[13px]">
-                Your Financial Goals ({person.goals.length})
+                {copy.wave1Copy.goals.title} ({person.goals.length})
               </div>
               <div className="flex flex-wrap gap-2">
                 {person.goals.map((g) => {
@@ -316,7 +402,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             </div>
             <button
               type="button"
-              onClick={() => goPlan('review_life', 'plan-goals-workspace')}
+              onClick={() => goGoals('goals_retirement', 'plan-goals-workspace')}
               className="min-h-[38px] px-3.5 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white font-semibold shrink-0 cursor-pointer"
             >
               Open Goals &amp; What-If →
@@ -326,25 +412,100 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       </div>
     ) : null}
 
-    {portalTab === 'plan' ? (
+    {portalTab === 'wealth' ? (
       <div className="space-y-4 mb-6">
         <div
-          className="grid grid-cols-3 gap-1.5"
+          className="grid grid-cols-2 gap-1.5"
           role="tablist"
-          aria-label="Plan sections"
+          aria-label="Wealth sections"
         >
-          <button type="button" role="tab" aria-selected={planSegment === 'review_life'} className={segmentBtn(planSegment === 'review_life')} onClick={() => setPlanSegment('review_life')}>
-            Review &amp; Life
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wealthSegment === 'holdings_models'}
+            className={segmentBtn(wealthSegment === 'holdings_models')}
+            onClick={() => setWealthSegment('holdings_models')}
+          >
+            {copy.wave1Copy.navigation.wealthSubHoldings}
           </button>
-          <button type="button" role="tab" aria-selected={planSegment === 'protection'} className={segmentBtn(planSegment === 'protection')} onClick={() => setPlanSegment('protection')}>
-            Protection
-          </button>
-          <button type="button" role="tab" aria-selected={planSegment === 'retirement_models'} className={segmentBtn(planSegment === 'retirement_models')} onClick={() => setPlanSegment('retirement_models')}>
-            Retirement &amp; Models
+          <button
+            type="button"
+            role="tab"
+            aria-selected={wealthSegment === 'protection'}
+            className={segmentBtn(wealthSegment === 'protection')}
+            onClick={() => setWealthSegment('protection')}
+          >
+            {copy.wave1Copy.navigation.wealthSubProtection}
           </button>
         </div>
 
-        {planSegment === 'review_life' ? (
+        {wealthSegment === 'holdings_models' ? (
+          <div className="space-y-4">
+            <HoldingsDrilldownPanel
+              holdings={person.holdings}
+              riskProfile={person.risk_profile}
+              surface="client"
+              currency={currency}
+              onActionCta={() => {
+                document.getElementById('plan-portfolio-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }}
+              actionCtaLabel="Compare Model Portfolios ↓"
+            />
+            <div id="plan-portfolio-builder">
+              <PortfolioBuilderAndComparator
+                clientId={person.id}
+                clientName={person.full_name}
+                riskProfile={person.risk_profile}
+                holdings={person.holdings}
+                caseRecord={caseRecord}
+                surface="client"
+                onProposalPublished={refreshClient}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {protection360 ? <Protection360Wheel report={protection360} /> : null}
+            <ExternalPolicyXRayPanel
+              clientId={person.id}
+              clientName={person.full_name}
+              caseId={caseRecord?.id}
+              surface="client"
+              zeroManulifeProtection={person.policies.length === 0}
+            />
+          </div>
+        )}
+      </div>
+    ) : null}
+
+    {portalTab === 'goals' ? (
+      <div className="space-y-4 mb-6">
+        <div
+          className="grid grid-cols-2 gap-1.5"
+          role="tablist"
+          aria-label="Goals sections"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={goalsSegment === 'goals_retirement'}
+            className={segmentBtn(goalsSegment === 'goals_retirement')}
+            onClick={() => setGoalsSegment('goals_retirement')}
+          >
+            {copy.wave1Copy.navigation.goalsSubRetirement}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={goalsSegment === 'review_life'}
+            className={segmentBtn(goalsSegment === 'review_life')}
+            onClick={() => setGoalsSegment('review_life')}
+          >
+            {copy.wave1Copy.navigation.goalsSubReview}
+          </button>
+        </div>
+
+        {goalsSegment === 'goals_retirement' ? (
           <div className="space-y-4">
             <div id="plan-goals-workspace">
               <GoalsWorkspace
@@ -358,6 +519,22 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
                 onMutated={refreshClient}
               />
             </div>
+            <div id="plan-retirement-readiness">
+              <RetirementReadinessCard
+                clientId={person.id}
+                caseId={caseRecord?.id}
+                age={person.age}
+                annualIncomeHkd={person.annual_income_hkd}
+                holdings={person.holdings}
+                mpfShared={mpfShared}
+                surface="client"
+                onOpenConsentCentre={() => goProfile('consent')}
+                onTimelineMutated={refreshClient}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
             <AnnualReviewAndFactFind
               clientId={person.id}
               clientName={person.full_name}
@@ -374,20 +551,14 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
                   return
                 }
                 if (pillar === 'protection') {
-                  setPlanSegment('protection')
+                  goWealth('protection')
                   return
                 }
                 if (pillar === 'retirement') {
-                  setPlanSegment('retirement_models')
-                  window.setTimeout(() => {
-                    document.getElementById('plan-retirement-readiness')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }, 50)
+                  goGoals('goals_retirement', 'plan-retirement-readiness')
                   return
                 }
-                setPlanSegment('retirement_models')
-                window.setTimeout(() => {
-                  document.getElementById('plan-portfolio-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }, 50)
+                goWealth('holdings_models', 'plan-portfolio-builder')
               }}
             />
             <div id="plan-life-events">
@@ -402,60 +573,18 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
               />
             </div>
           </div>
-        ) : null}
-
-        {planSegment === 'protection' ? (
-          <div className="space-y-4">
-            {protection360 ? <Protection360Wheel report={protection360} /> : null}
-            <ExternalPolicyXRayPanel
-              clientId={person.id}
-              clientName={person.full_name}
-              caseId={caseRecord?.id}
-              surface="client"
-              zeroManulifeProtection={person.policies.length === 0}
-            />
-          </div>
-        ) : null}
-
-        {planSegment === 'retirement_models' ? (
-          <div className="space-y-4">
-            <div id="plan-retirement-readiness">
-              <RetirementReadinessCard
-                clientId={person.id}
-                caseId={caseRecord?.id}
-                age={person.age}
-                annualIncomeHkd={person.annual_income_hkd}
-                holdings={person.holdings}
-                mpfShared={mpfShared}
-                surface="client"
-                onOpenConsentCentre={() => goProfile('consent')}
-                onTimelineMutated={refreshClient}
-              />
-            </div>
-            <div id="plan-portfolio-builder">
-              <PortfolioBuilderAndComparator
-                clientId={person.id}
-                clientName={person.full_name}
-                riskProfile={person.risk_profile}
-                holdings={person.holdings}
-                caseRecord={caseRecord}
-                surface="client"
-                onProposalPublished={refreshClient}
-              />
-            </div>
-          </div>
-        ) : null}
+        )}
       </div>
     ) : null}
 
-    {portalTab === 'approvals' ? (
+    {portalTab === 'activity' ? (
       <div className="mb-6 space-y-4">
         <div className="grid grid-cols-2 gap-1.5" role="tablist" aria-label="Activity sections">
           <button type="button" role="tab" aria-selected={activityMode === 'approvals'} className={segmentBtn(activityMode === 'approvals')} onClick={() => setActivityMode('approvals')}>
-            Approvals &amp; Status
+            {copy.wave1Copy.navigation.activitySubApprovals}
           </button>
           <button type="button" role="tab" aria-selected={activityMode === 'documents'} className={segmentBtn(activityMode === 'documents')} onClick={() => setActivityMode('documents')}>
-            Documents &amp; Tax
+            {copy.wave1Copy.navigation.activitySubDocs}
           </button>
         </div>
         {activityMode === 'approvals' ? (
@@ -505,7 +634,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             className={segmentBtn(portalTab === 'consent' && profileMode === 'consent')}
             onClick={() => goProfile('consent')}
           >
-            Sharing &amp; Consent
+            {copy.wave1Copy.navigation.privacySubConsent}
           </button>
           <button
             type="button"
@@ -514,7 +643,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
             className={segmentBtn(portalTab === 'health' || profileMode === 'health')}
             onClick={() => goProfile('health')}
           >
-            Private Health Vault 🔒
+            {copy.wave1Copy.navigation.privacySubHealth}
           </button>
         </div>
         {portalTab === 'consent' ? (
@@ -539,15 +668,13 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     <ClientMobileBottomNav
       activeTab={portalToNavTab(portalTab)}
       onSelectTab={(tab) => {
-        const next = navTabToPortal(tab)
-        if (next === 'approvals') goActivity('approvals')
-        else if (next === 'consent') goProfile('consent')
-        else if (next === 'plan') goPlan('review_life')
-        else setPortalTab(next)
+        if (tab === 'activity') goActivity('approvals')
+        else if (tab === 'wealth') goWealth('holdings_models')
+        else if (tab === 'goals') goGoals('goals_retirement')
+        else setPortalTab('home')
       }}
       forceShow={embedMobile}
       pendingApprovalsCount={pendingApprovalsCount}
-      unsharedPillarsCount={unsharedPillarsCount}
     />
   </main>
 }

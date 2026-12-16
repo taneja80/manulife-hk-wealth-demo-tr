@@ -25,7 +25,21 @@ export function CoBrowse({ id }: { id: string }) {
       if (msg.type === 'STAGE_RESET_DEMO') resetLocalDemo()
       void refreshClients('co_browse')
     }
-  }, [])
+    if (msg.type === 'STAGE_SELECT_TAB' && msg.surface === 'advisor' && msg.tab !== 'cobrowse') {
+      const targetId = msg.clientId || id
+      const nextTab = msg.tab || 'today'
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search)
+        const embed = params.get('embed')
+        const query = new URLSearchParams({
+          ...(embed ? { embed } : {}),
+          clientId: targetId,
+          tab: nextTab,
+        })
+        window.location.href = `/advisor?${query.toString()}`
+      }
+    }
+  }, [id])
   useOneManulifeSync(onSync)
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   if (!demo.loaded) return <main className="cobrowse"><p className="empty-state">Loading the presentation…</p></main>

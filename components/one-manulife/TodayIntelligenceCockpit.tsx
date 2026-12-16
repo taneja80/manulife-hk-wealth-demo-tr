@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
+import type { HkDictionary } from '@/lib/i18n/hkCopy';
 import type {
   InsightRecord,
   TodayCockpitData,
@@ -25,10 +27,21 @@ function severityBadge(severity: InsightRecord['severity']) {
   return 'bg-[#F5F7F8] text-[#5B6172] border-[#E2E6EA]';
 }
 
+function severityText(
+  severity: InsightRecord['severity'],
+  prefixes: HkDictionary['wave1Copy']['cockpit']['severityPrefixes'],
+) {
+  if (severity === 'High') return prefixes.high;
+  if (severity === 'Medium') return prefixes.medium;
+  return prefixes.info;
+}
+
 export function TodayIntelligenceCockpit({
   cockpit,
   onOpenClient,
 }: TodayIntelligenceCockpitProps) {
+  const { copy } = useHkLocale();
+  const cCopy = copy.wave1Copy.cockpit;
   const [expandedBriefingId, setExpandedBriefingId] = useState<string | null>(
     cockpit.marketBriefings[0]?.briefing.id ?? null,
   );
@@ -43,7 +56,7 @@ export function TodayIntelligenceCockpit({
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8ECF0]">
           <div>
             <h3 className="text-sm font-bold text-[#282B3E]">
-              1. Client Impact &amp; Goals at Risk
+              {cCopy.lane1Title}
             </h3>
             <p className="text-[11px] text-[#5B6172]">
               Clients ranked by goal shortfall, maturity cutoff, or protection gap (consented data only)
@@ -68,7 +81,7 @@ export function TodayIntelligenceCockpit({
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${severityBadge(item.severity)}`}
                   >
-                    {item.severity}
+                    {severityText(item.severity, cCopy.severityPrefixes)}
                   </span>
                   <span className="text-[10px] text-[#5B6172]">
                     {item.goalEffect}
@@ -108,7 +121,7 @@ export function TodayIntelligenceCockpit({
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8ECF0]">
           <div>
             <h3 className="text-sm font-bold text-[#282B3E]">
-              2. Market Briefing → Affected Consented Clients
+              {cCopy.lane2Title}
             </h3>
             <p className="text-[11px] text-[#5B6172]">
               Approved Manulife HK house views matched strictly against consented holdings
@@ -152,7 +165,10 @@ export function TodayIntelligenceCockpit({
                 </p>
 
                 {expanded ? (
-                  <div className="pt-2 border-t border-[#E8ECF0] space-y-2">
+                  <div
+                    aria-live="polite"
+                    className="pt-2 border-t border-[#E8ECF0] space-y-2"
+                  >
                     <div className="bg-[#F8F9FB] p-2 rounded text-[11px] text-[#282B3E] space-y-1">
                       <div className="font-bold">Permitted Talking Points:</div>
                       {briefing.permittedTalkingPoints.map((tp) => (
@@ -202,7 +218,7 @@ export function TodayIntelligenceCockpit({
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8ECF0]">
           <div>
             <h3 className="text-sm font-bold text-[#282B3E]">
-              3. Service Exceptions &amp; Compliance Blocks
+              {cCopy.lane3Title}
             </h3>
             <p className="text-[11px] text-[#5B6172]">
               Expired risk profiles, pending provider callbacks, Ops exceptions, and client callback requests
@@ -215,7 +231,7 @@ export function TodayIntelligenceCockpit({
 
         {cockpit.serviceExceptions.length === 0 ? (
           <div className="p-4 bg-[#F8F9FB] text-xs text-[#5B6172]">
-            No active service exceptions or expired risk profiles.
+            {cCopy.noItemsInLane}
           </div>
         ) : (
           <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
@@ -230,6 +246,7 @@ export function TodayIntelligenceCockpit({
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${severityBadge(item.severity)}`}
                     >
+                      {item.severity === 'High' ? '! ' : item.severity === 'Medium' ? '▲ ' : 'i '}
                       {item.dueLabel}
                     </span>
                   </div>
@@ -254,7 +271,7 @@ export function TodayIntelligenceCockpit({
         <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8ECF0]">
           <div>
             <h3 className="text-sm font-bold text-[#282B3E]">
-              4. Meetings &amp; Review Obligations
+              {cCopy.lane4Title}
             </h3>
             <p className="text-[11px] text-[#5B6172]">
               Annual reviews due, unconfirmed fact-finds, and client-approved proposals ready to dispatch
@@ -277,6 +294,7 @@ export function TodayIntelligenceCockpit({
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${severityBadge(item.severity)}`}
                   >
+                    {item.severity === 'High' ? '! ' : item.severity === 'Medium' ? '▲ ' : 'i '}
                     {item.dueLabel}
                   </span>
                   <span className="text-[10px] text-[#5B6172]">{item.owner}</span>

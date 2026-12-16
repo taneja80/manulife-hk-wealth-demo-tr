@@ -18,6 +18,8 @@ import {
 import type { HoldingRow } from '@/lib/quant/holisticSummary';
 import { formatCurrencyCompact, type DisplayCurrency } from '@/lib/format';
 import { emitCaseSync } from '@/components/one-manulife/EpistemicPrimitives';
+import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
+import type { HkDictionary } from '@/lib/i18n/hkCopy';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import type { Goal } from '@/lib/types';
 
@@ -39,24 +41,27 @@ type ScenarioOverrides = {
   targetAmountHkd?: number;
 };
 
-function statusBadgeMeta(status: GoalTrackStatus): {
+function statusBadgeMeta(
+  status: GoalTrackStatus,
+  goalsCopy: HkDictionary['wave1Copy']['goals'],
+): {
   label: string;
   className: string;
 } {
   if (status === 'On Track') {
     return {
-      label: '✓ On Track',
+      label: goalsCopy.statusOnTrack,
       className: 'bg-[#E9F7F0] text-[#007A40] border-[#BFE8D3]',
     };
   }
   if (status === 'Needs Attention') {
     return {
-      label: '▲ Needs Attention',
+      label: goalsCopy.statusNeedsAttention,
       className: 'bg-[#FFF6EB] text-[#9A5B00] border-[#F5D3A1]',
     };
   }
   return {
-    label: '! Off Track',
+    label: goalsCopy.statusOffTrack,
     className: 'bg-[#FFF3F1] text-[#C63D2F] border-[#F5C2BB]',
   };
 }
@@ -72,6 +77,8 @@ export function GoalsWorkspace({
   onMutated,
   onModelGoalProposal,
 }: GoalsWorkspaceProps) {
+  const { copy } = useHkLocale();
+  const gCopy = copy.wave1Copy.goals;
   const [overridesByGoal, setOverridesByGoal] = useState<
     Record<string, ScenarioOverrides>
   >({});
@@ -152,8 +159,7 @@ export function GoalsWorkspace({
       });
       setStatusNotice((prev) => ({
         ...prev,
-        [goal.id]:
-          'Saved to shared goal plan (illustration only — no order executed).',
+        [goal.id]: gCopy.savedNotice,
       }));
       emitCaseSync(clientId, 'goal_plan_saved');
       await onMutated?.();
@@ -208,17 +214,17 @@ export function GoalsWorkspace({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-[#5B6172]">
-              Persistent Financial Goals
+              {gCopy.title}
             </span>
             <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1]">
               Illustration · Versioned Plan
             </span>
             <span className="text-xs font-semibold text-[#282B3E] tabular-nums">
-              {onTrackCount}/{goals.length} on track
+              {onTrackCount}/{goals.length} {gCopy.summaryOnTrack}
             </span>
           </div>
           <p className="text-xs text-[#5B6172] mt-0.5">
-            Track each goal against agreed funding, test what-if changes alongside baseline, and save plan assumptions cleanly.
+            {gCopy.subtitle}
           </p>
         </div>
 
@@ -227,7 +233,7 @@ export function GoalsWorkspace({
           onClick={() => setAddOpen((v) => !v)}
           className="min-h-[36px] px-3 py-1.5 rounded border border-[#D4DAE2] bg-white hover:border-[#00A758] text-xs font-semibold text-[#282B3E] cursor-pointer"
         >
-          {addOpen ? 'Cancel' : '+ Add Goal'}
+          {addOpen ? gCopy.cancelBtn : gCopy.addGoalBtn}
         </button>
       </div>
 
@@ -299,7 +305,7 @@ export function GoalsWorkspace({
       ) : (
         <div className="space-y-3">
           {evaluations.map(({ goal, evalResult }) => {
-            const badge = statusBadgeMeta(evalResult.status);
+            const badge = statusBadgeMeta(evalResult.status, gCopy);
             const isExpanded = expandedGoalId === goal.id;
             const currentOv = overridesByGoal[goal.id] || {};
 
@@ -526,6 +532,7 @@ export function GoalsWorkspace({
                         </div>
                         <input
                           type="range"
+                          aria-label={`${goal.title}: ${gCopy.monthlyContributionLabel}`}
                           min={0}
                           max={40000}
                           step={1000}
@@ -551,6 +558,7 @@ export function GoalsWorkspace({
                         </div>
                         <input
                           type="range"
+                          aria-label={`${goal.title}: ${gCopy.formTargetAge}`}
                           min={2028}
                           max={2055}
                           step={1}
@@ -576,6 +584,7 @@ export function GoalsWorkspace({
                         </div>
                         <input
                           type="range"
+                          aria-label={`${goal.title}: ${gCopy.targetIncomeLabel}`}
                           min={500000}
                           max={15000000}
                           step={250000}
@@ -593,7 +602,11 @@ export function GoalsWorkspace({
                     </div>
 
                     {statusNotice[goal.id] ? (
-                      <div className="p-2.5 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40] font-medium">
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="p-2.5 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40] font-medium"
+                      >
                         {statusNotice[goal.id]}
                       </div>
                     ) : null}
@@ -629,8 +642,8 @@ export function GoalsWorkspace({
                               className="min-h-[36px] px-3.5 py-1.5 rounded bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                             >
                               {savingGoalId === goal.id
-                                ? 'Saving...'
-                                : 'Save Goal Plan'}
+                                ? gCopy.savingBtn
+                                : gCopy.saveGoalBtn}
                             </button>
                           </>
                         ) : null}

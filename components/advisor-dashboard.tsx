@@ -536,7 +536,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       ) : null}
       <div className="tabs queue-tabs boardroom-queue-tabs overflow-x-auto">
         <button className={tab === 'cockpit' ? 'active' : ''} onClick={() => setTab('cockpit')}>
-          Intelligence Cockpit <span>4 lanes</span>
+          {copy.wave1Copy.cockpit.tabTitle} <span>{copy.wave1Copy.cockpit.tabCountLabel}</span>
         </button>
         <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
         <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>

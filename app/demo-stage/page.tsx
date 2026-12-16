@@ -2,7 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ONE_MANULIFE_STORYBOARD } from '@/data/demo-storyboard';
+import {
+  LEADERSHIP_9_SCENE_STORYBOARD,
+  ONE_MANULIFE_STORYBOARD,
+} from '@/data/demo-storyboard';
 import { KELVIN_WONG_ID } from '@/data/seed-kelvin-wong';
 import { LanguageAndA11yControls } from '@/components/one-manulife/LanguageAndA11yProvider';
 import { Scene12ImpactModal } from '@/components/one-manulife/Scene12ImpactModal';
@@ -11,6 +14,7 @@ import { logDemoEvent, resetDemoPrepTimer } from '@/lib/telemetry/demoTelemetry'
 type LayoutMode = 'split_65_35' | 'split_50_50' | 'advisor_only' | 'client_only';
 
 export default function ExecutiveDemoStagePage() {
+  const [storyboardMode, setStoryboardMode] = useState<'leadership9' | 'full12'>('leadership9');
   const [sceneIndex, setSceneIndex] = useState(0);
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('split_65_35');
   const [showCueDrawer, setShowCueDrawer] = useState(false);
@@ -21,7 +25,13 @@ export default function ExecutiveDemoStagePage() {
   const advisorFrameRef = useRef<HTMLIFrameElement | null>(null);
   const clientFrameRef = useRef<HTMLIFrameElement | null>(null);
 
-  const currentScene = ONE_MANULIFE_STORYBOARD[sceneIndex];
+  const activeStoryboard =
+    storyboardMode === 'leadership9'
+      ? LEADERSHIP_9_SCENE_STORYBOARD
+      : ONE_MANULIFE_STORYBOARD;
+  const currentScene =
+    activeStoryboard[Math.min(sceneIndex, activeStoryboard.length - 1)] ||
+    activeStoryboard[0];
 
   useEffect(() => {
     logDemoEvent('stage_opened', { defaultHero: 'Kelvin Wong' }, KELVIN_WONG_ID);
@@ -59,19 +69,22 @@ export default function ExecutiveDemoStagePage() {
     }
   }
 
-  function jumpToScene(idx: number) {
-    const clamped = Math.max(0, Math.min(ONE_MANULIFE_STORYBOARD.length - 1, idx));
-    const scene = ONE_MANULIFE_STORYBOARD[clamped];
+  function jumpToScene(idx: number, deck = activeStoryboard, mode = storyboardMode) {
+    const clamped = Math.max(0, Math.min(deck.length - 1, idx));
+    const scene = deck[clamped];
     setSceneIndex(clamped);
     setStageNotice(null);
 
     logDemoEvent(
       'scene_selected',
-      { sceneNumber: scene.sceneNumber, title: scene.title },
+      { sceneNumber: scene.sceneNumber, title: scene.title, mode },
       KELVIN_WONG_ID
     );
 
-    if (scene.sceneNumber === 12) {
+    if (
+      (mode === 'leadership9' && scene.sceneNumber === 9) ||
+      (mode === 'full12' && scene.sceneNumber === 12)
+    ) {
       setImpactModalOpen(true);
       return;
     }
@@ -91,6 +104,15 @@ export default function ExecutiveDemoStagePage() {
       tab: scene.targetClientTab,
       timestamp: Date.now(),
     });
+  }
+
+  function switchStoryboardMode(nextMode: 'leadership9' | 'full12') {
+    setStoryboardMode(nextMode);
+    const nextDeck =
+      nextMode === 'leadership9'
+        ? LEADERSHIP_9_SCENE_STORYBOARD
+        : ONE_MANULIFE_STORYBOARD;
+    jumpToScene(0, nextDeck, nextMode);
   }
 
   async function handleResetDemo() {
@@ -137,6 +159,30 @@ export default function ExecutiveDemoStagePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <div className="inline-flex border border-white/20 text-[11px] overflow-hidden" role="group" aria-label="Storyboard mode">
+            <button
+              type="button"
+              onClick={() => switchStoryboardMode('leadership9')}
+              className={`min-h-[30px] px-2 font-semibold cursor-pointer ${
+                storyboardMode === 'leadership9'
+                  ? 'bg-[#00A758] text-white'
+                  : 'bg-[#1F2233] text-[#D7DCE6] hover:bg-white/10'
+              }`}
+            >
+              9-Scene Leadership
+            </button>
+            <button
+              type="button"
+              onClick={() => switchStoryboardMode('full12')}
+              className={`min-h-[30px] px-2 font-semibold cursor-pointer ${
+                storyboardMode === 'full12'
+                  ? 'bg-[#00A758] text-white'
+                  : 'bg-[#1F2233] text-[#D7DCE6] hover:bg-white/10'
+              }`}
+            >
+              12-Scene Full
+            </button>
+          </div>
           <div className="inline-flex border border-white/20 text-[11px] overflow-hidden">
             {(
               [
@@ -176,7 +222,7 @@ export default function ExecutiveDemoStagePage() {
             onClick={() => setImpactModalOpen(true)}
             className="min-h-[32px] px-2.5 text-[11px] font-bold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer"
           >
-            Scene 12: Impact
+            Pilot &amp; Governance
           </button>
 
           <button
@@ -190,18 +236,18 @@ export default function ExecutiveDemoStagePage() {
         </div>
       </header>
 
-      {/* Ultra-Compact 1-Line 12-Scene Ribbon (Reclaims ~110px Vertical Space for Live Panes) */}
+      {/* Ultra-Compact 1-Line Storyboard Ribbon (Reclaims ~110px Vertical Space for Live Panes) */}
       <section
-        aria-label="12-Scene Executive Demo Storyboard"
+        aria-label="Executive Demo Storyboard"
         className="bg-[#212436] border-b border-white/10 px-4 py-1.5 space-y-2"
       >
         <div className="flex items-center gap-2">
           <div className="flex-1 flex items-center gap-1 overflow-x-auto pb-0.5">
-            {ONE_MANULIFE_STORYBOARD.map((sc, idx) => {
+            {activeStoryboard.map((sc, idx) => {
               const active = idx === sceneIndex;
               return (
                 <button
-                  key={sc.sceneNumber}
+                  key={`${storyboardMode}-${sc.sceneNumber}`}
                   type="button"
                   onClick={() => jumpToScene(idx)}
                   className={`shrink-0 min-h-[28px] px-2 py-0.5 text-[11px] font-semibold border transition-colors cursor-pointer ${
@@ -229,13 +275,13 @@ export default function ExecutiveDemoStagePage() {
             <button
               type="button"
               onClick={() =>
-                sceneIndex === ONE_MANULIFE_STORYBOARD.length - 1
+                sceneIndex === activeStoryboard.length - 1
                   ? setImpactModalOpen(true)
                   : jumpToScene(sceneIndex + 1)
               }
               className="min-h-[28px] px-2.5 bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-bold cursor-pointer"
             >
-              {sceneIndex === ONE_MANULIFE_STORYBOARD.length - 1 ? 'Close' : 'Next →'}
+              {sceneIndex === activeStoryboard.length - 1 ? 'Close' : 'Next →'}
             </button>
           </div>
         </div>
@@ -245,7 +291,7 @@ export default function ExecutiveDemoStagePage() {
           <div className="bg-[#1A1D2B] border border-white/10 border-l-4 border-l-[#06C7BA] px-3 py-2 text-xs space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono font-bold text-[#06C7BA]">
-                SCENE {currentScene.sceneNumber} / 12 ({currentScene.durationHint})
+                SCENE {currentScene.sceneNumber} / {activeStoryboard.length} ({currentScene.durationHint})
               </span>
               <span className="font-bold text-white">{currentScene.screensLabel}</span>
               {currentScene.blueprintPrinciples.map((p) => (

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, ScanSearch, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { Activity, BarChart3, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Sparkles, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
@@ -56,14 +56,9 @@ export function AppShell({
   const nav = [
     { id: 'today', label: copy.navAdvisor.today, icon: LayoutDashboard, href: '/advisor' },
     { id: 'clients', label: copy.navAdvisor.clients, icon: Users, href: `/advisor/clients/${navId}` },
-    { id: 'knowledge', label: copy.navAdvisor.knowledge, icon: BarChart3, href: '/advisor#knowledge' },
-    { id: 'cases', label: copy.navAdvisor.cases, icon: Activity, href: '/advisor#cases' },
+    { id: 'actions', label: copy.navAdvisor.actions, icon: Activity, href: '/advisor#cases' },
+    { id: 'library', label: copy.navAdvisor.library, icon: BarChart3, href: '/advisor#knowledge' },
   ]
-  const toolNav = [
-    { id: 'policy-xray', label: copy.navAdvisor.policyXray, icon: ScanSearch },
-    { id: 'protection', label: copy.navAdvisor.protectionReview, icon: ShieldCheck },
-    { id: 'client-portal', label: copy.navAdvisor.clientPortal, icon: BarChart3 },
-  ] as const
   // Hide the white AppShell chrome only on /advisor Today (compact header lives in AdvisorDashboard).
   // Keep it when a clientId query forces AdvisorHost into workspace mode (demo-stage embeds).
   const hideAdvisorChromeHeader = !clientPortal && !coBrowse && path === '/advisor' && !selectedId
@@ -73,18 +68,16 @@ export function AppShell({
     if (id === 'clients') {
       return path.includes('/clients/') && !path.includes('co-browse')
     }
-    if (id === 'knowledge') return path === '/advisor' && hash === '#knowledge'
-    if (id === 'cases') return path === '/advisor' && (hash === '#cases' || hash === '#activity')
-    if (id === 'policy-xray') return path === '/advisor' && hash === '#policy-xray'
-    if (id === 'protection') return path === '/advisor' && hash === '#protection-review'
-    if (id === 'client-portal') return clientPortal
+    if (id === 'library') return path === '/advisor' && hash === '#knowledge'
+    if (id === 'actions') return path === '/advisor' && (hash === '#cases' || hash === '#activity')
     return false
   }
 
   function syncAdvisorHash(nextHash: string) {
     if (path === '/advisor') {
       if (window.location.hash !== nextHash) {
-        window.location.hash = nextHash.replace(/^#/, '')
+        window.history.pushState(null, '', `/advisor${nextHash}`)
+        window.dispatchEvent(new HashChangeEvent('hashchange'))
       } else {
         window.dispatchEvent(new HashChangeEvent('hashchange'))
       }
@@ -93,15 +86,6 @@ export function AppShell({
     }
     router.push(`/advisor${nextHash}`)
     setHash(nextHash)
-  }
-
-  function openTool(id: (typeof toolNav)[number]['id']) {
-    if (id === 'client-portal') {
-      router.push(`/client?clientId=${encodeURIComponent(navId)}`)
-      return
-    }
-    const nextHash = id === 'policy-xray' ? '#policy-xray' : '#protection-review'
-    syncAdvisorHash(nextHash)
   }
 
   async function signOut() {
@@ -199,7 +183,7 @@ export function AppShell({
           <button onClick={() => { setNotice(''); setModal(true) }} className="demo-add"><Plus size={14} /> New Client</button>
           {!clientPortal && (
             <button type="button" className="demo-add" onClick={() => setImpactOpen(true)}>
-              Scene 12: Impact
+              {copy.wave1Copy.navigation.pilotGovernanceBtn}
             </button>
           )}
           <button className="reset-button" onClick={reset} disabled={busy}><RotateCcw size={13} /> Reset Demo</button>
@@ -221,30 +205,16 @@ export function AppShell({
             setHash('')
             return
           }
-          if (item.id === 'knowledge') {
+          if (item.id === 'library') {
             event.preventDefault()
             syncAdvisorHash('#knowledge')
             return
           }
-          if (item.id === 'cases') {
+          if (item.id === 'actions') {
             event.preventDefault()
             syncAdvisorHash('#cases')
           }
         }}><item.icon size={17} strokeWidth={1.7} />{item.label}</Link>)}</nav>
-        <div className="rail-label rail-lower">ADVISORY TOOLS</div>
-        <nav className="rail-nav">
-          {toolNav.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={isNavActive(item.id) ? 'active' : ''}
-              onClick={() => openTool(item.id)}
-            >
-              <item.icon size={17} strokeWidth={1.7} />
-              {item.label}
-            </button>
-          ))}
-        </nav>
         <div className="rail-bottom">
           <button
             type="button"

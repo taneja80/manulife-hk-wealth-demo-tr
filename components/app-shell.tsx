@@ -227,10 +227,12 @@ export function AppShell({
     }
   }, [])
 
+  const clientRefreshId = clientPortal ? selectedId : undefined
+
   useEffect(() => {
     const surface = clientPortal ? 'client' : coBrowse ? 'co_browse' : 'advisor'
     void refreshClients(surface)
-  }, [clientPortal, coBrowse])
+  }, [clientPortal, coBrowse, clientRefreshId])
 
   useEffect(() => {
     const canCache = authState.canSwitchSurface || authState.localBypass
@@ -327,6 +329,7 @@ export function AppShell({
         const ok = await patchAuthRole('client', nextId)
         if (!ok) return
       }
+      await refreshClients('client')
       router.push(`/client?clientId=${nextId}`)
       router.refresh()
       return
@@ -411,7 +414,7 @@ export function AppShell({
         const live = demo.clients.find((client) => client.id === entry.id)
         const label =
           live?.cohort_label ||
-          (entry.cohort in COHORT_LABELS
+          (Object.prototype.hasOwnProperty.call(COHORT_LABELS, entry.cohort)
             ? COHORT_LABELS[entry.cohort as Cohort]
             : COHORT_LABELS.cross_sell)
         return {

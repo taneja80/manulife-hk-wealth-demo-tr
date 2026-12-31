@@ -1,30 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { unlockDemoIfNeeded as unlockIfNeeded } from './demo-auth';
 
-const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
 const PROHIBITED_BANKING_REGEX = /\b(rolling\s+time\s+deposits?|time\s+deposits?|fixed\s+deposits?|sitting\s+in\s+cash)\b/i;
-
-async function unlockIfNeeded(page: Page, targetPath: string) {
-  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (!page.url().includes('/login')) return;
-
-  const pinInput = page.locator('input#pin');
-  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
-  await pinInput.waitFor({ state: 'visible' });
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input#pin') as HTMLInputElement | null;
-    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
-  });
-  await pinInput.fill('');
-  await pinInput.type(DEMO_PIN, { delay: 20 });
-  await expect(pinInput).toHaveValue(DEMO_PIN);
-  await Promise.all([
-    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
-      timeout: 20_000,
-    }),
-    submit.click(),
-  ]);
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-}
 
 test.describe('PR 9 Full-Site Link, Functional Control & Zero-Banking Audit', () => {
   test('1. /advisor has zero broken APIs, zero console errors, zero banking terms & working top controls', async ({

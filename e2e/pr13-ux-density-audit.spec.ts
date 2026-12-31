@@ -1,29 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
-
-async function unlockIfNeeded(page: Page, targetPath: string) {
-  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (!page.url().includes('/login')) return;
-
-  const pinInput = page.locator('input#pin');
-  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
-  await pinInput.waitFor({ state: 'visible' });
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input#pin') as HTMLInputElement | null;
-    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
-  });
-  await pinInput.fill('');
-  await pinInput.type(DEMO_PIN, { delay: 20 });
-  await expect(pinInput).toHaveValue(DEMO_PIN);
-  await Promise.all([
-    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
-      timeout: 20_000,
-    }),
-    submit.click(),
-  ]);
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-}
+import { test, expect } from '@playwright/test';
+import { unlockDemoIfNeeded as unlockIfNeeded } from './demo-auth';
 
 test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 60+ Mobile Readiness', () => {
   test('1. /advisor uses full-width Top-8 Focus queue with zero right-edge clipping', async ({
@@ -32,6 +8,7 @@ test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 
     await unlockIfNeeded(page, '/advisor');
     await page.waitForLoadState('networkidle');
 
+    await page.getByRole('button', { name: /Priority queue/i }).click();
     const showAllBtn = page.getByRole('button', { name: /Show all \d+ clients/i });
     await expect(showAllBtn).toBeVisible();
     await showAllBtn.click();

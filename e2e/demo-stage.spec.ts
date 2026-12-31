@@ -1,29 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
-
-async function unlockDemoIfNeeded(page: Page, targetPath: string) {
-  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (!page.url().includes('/login')) return;
-
-  const pinInput = page.locator('input#pin');
-  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
-  await pinInput.waitFor({ state: 'visible' });
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input#pin') as HTMLInputElement | null;
-    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
-  });
-  await pinInput.fill('');
-  await pinInput.type(DEMO_PIN, { delay: 20 });
-  await expect(pinInput).toHaveValue(DEMO_PIN);
-  await Promise.all([
-    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
-      timeout: 20_000,
-    }),
-    submit.click(),
-  ]);
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-}
+import { test, expect } from '@playwright/test';
+import { newAuthenticatedContext, unlockDemoIfNeeded } from './demo-auth';
 
 test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Verification', () => {
   test('0. Health endpoint is green (config-only) and privacy wall holds on /api/health-claims', async ({
@@ -52,7 +28,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     browser,
   }) => {
     // Mobile 390x844
-    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileCtx = await newAuthenticatedContext(browser, { viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileCtx.newPage();
     await unlockDemoIfNeeded(mobilePage, '/client');
     await expect(mobilePage.getByLabel('Client Mobile Navigation')).toBeVisible();
@@ -63,10 +39,10 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await mobileCtx.close();
 
     // Tablet 1024x768
-    const tabletCtx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    const tabletCtx = await newAuthenticatedContext(browser, { viewport: { width: 1024, height: 768 } });
     const tabletPage = await tabletCtx.newPage();
     await unlockDemoIfNeeded(tabletPage, '/advisor');
-    await expect(tabletPage.getByText(/CASE-2026-HK-0045|Book Overview|Priority Client Queue/i).first()).toBeVisible({
+    await expect(tabletPage.getByText(/Book Overview/i).first()).toBeVisible({
       timeout: 15_000,
     });
     const tabletOverflow = await tabletPage.evaluate(
@@ -132,20 +108,16 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     // BEAT 2 (Scene 6 -> Scene 9): Publish Plan v2 -> E-Sign -> Supervisor -> Callback Confirmed
     // -------------------------------------------------------------------------
     await page.getByRole('button', { name: /#6/i }).click();
-    const publishBtn = advisorFrame.getByRole('button', {
-      name: /Publish Plan v2 to Client App|Send Proposal to Client/i,
-    });
+    const publishBtn = advisorFrame.getByRole('button', { name: /Send Proposal to Client/i });
     await expect(publishBtn).toBeEnabled({ timeout: 15_000 });
     await publishBtn.click();
-    await expect(advisorFrame.getByText(/Published Plan v2|Proposal sent to/i)).toBeVisible();
+    await expect(advisorFrame.getByText(/Proposal sent to/i)).toBeVisible();
 
     // Scene 8: Client E-Signs the published Rev. 2 proposal, not an unsent draft
     await page.getByRole('button', { name: /#8/i }).click();
     const sentProposal = clientFrame.locator('[data-rail-status="Sent"]');
     await expect(sentProposal.getByText(/Updated Proposal \(Rev\. 2\)/i)).toBeVisible({ timeout: 15_000 });
-    const esignBtn = sentProposal.getByRole('button', {
-      name: /E-Sign & Approve This Version|E-Sign & Approve Proposal/i,
-    });
+    const esignBtn = sentProposal.getByRole('button', { name: /E-Sign & Approve Proposal/i });
     await expect(esignBtn).toBeVisible({ timeout: 15_000 });
     await esignBtn.scrollIntoViewIfNeeded();
     await Promise.all([
@@ -163,7 +135,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
 
     // Advisor runs Supervisor Suitability Sign-Off & submits to Manulife ILP
     const supBtn = advisorFrame
-      .getByRole('button', { name: /Supervisor Sign-Off \(A15\)|Supervisor Suitability Sign-Off/i })
+      .getByRole('button', { name: /Supervisor Suitability Sign-Off/i })
       .first();
     await expect(supBtn).toBeVisible({ timeout: 20_000 });
     await supBtn.scrollIntoViewIfNeeded();
@@ -177,7 +149,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await expect(supBtn).toBeHidden({ timeout: 15_000 });
 
     const submitRailBtn = advisorFrame
-      .getByRole('button', { name: /Submit to LifeCo ILAS|Submit to Manulife ILP/i })
+      .getByRole('button', { name: /Submit to Manulife ILP Administration/i })
       .first();
     await expect(submitRailBtn).toBeVisible({ timeout: 15_000 });
     await submitRailBtn.scrollIntoViewIfNeeded();
@@ -192,14 +164,14 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     // Scene 9: Record Processing Confirmation on both screens
     const confirmCbBtn = advisorFrame
       .getByRole('button', {
-        name: /Simulate Provider Callback: Confirmed|Record Processing Confirmation/i,
+        name: /Record Processing Confirmation/i,
       })
       .first();
     await expect(confirmCbBtn).toBeVisible({ timeout: 20_000 });
     await confirmCbBtn.scrollIntoViewIfNeeded();
     await confirmCbBtn.click();
     await expect(
-      advisorFrame.getByText(/Provider callback received|Confirmation received from/i),
+      advisorFrame.getByText(/Confirmation received from/i),
     ).toBeVisible();
 
     // -------------------------------------------------------------------------
@@ -208,7 +180,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await page.getByRole('button', { name: /#10/i }).click();
     await clientFrame.getByRole('button', { name: /Should I switch funds|我應唔應該轉基金/i }).click();
     const handoffBtn = clientFrame.getByRole('button', {
-      name: /Book a Call with Alex Cheung|預約同 Alex Cheung|預約與 Alex Cheung/i,
+      name: /Book a Call with Alex Cheung \(Share Chat Summary\)/i,
     });
     await expect(handoffBtn).toBeVisible({ timeout: 15_000 });
     await handoffBtn.click();
@@ -224,7 +196,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
 
     // Scene 11 routes Advisor to Reference Drawer — prove the live consent lock via MPF fee refusal
     const mpfProofBtn = advisorFrame.getByRole('button', {
-      name: /Review MPF fund fees|Check MPF fund fees \(Consent Proof\)/i,
+      name: /Review MPF fund fees/i,
     });
     await expect(mpfProofBtn).toBeVisible({ timeout: 15_000 });
     await mpfProofBtn.click();
@@ -235,7 +207,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     // -------------------------------------------------------------------------
     // BEAT 4 (Scene 12): Open Executive Impact Modal & verify live telemetry
     // -------------------------------------------------------------------------
-    await page.getByRole('button', { name: /Pilot & Governance|Scene 12: Impact/i }).click();
+    await page.getByRole('button', { name: /Pilot & Governance/i }).click();
     await expect(
       page.getByRole('heading', { name: /The One Manulife Difference/i }),
     ).toBeVisible();

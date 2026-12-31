@@ -1,29 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
-
-async function unlockIfNeeded(page: Page, targetPath: string) {
-  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (!page.url().includes('/login')) return;
-
-  const pinInput = page.locator('input#pin');
-  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
-  await pinInput.waitFor({ state: 'visible' });
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input#pin') as HTMLInputElement | null;
-    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
-  });
-  await pinInput.fill('');
-  await pinInput.type(DEMO_PIN, { delay: 20 });
-  await expect(pinInput).toHaveValue(DEMO_PIN);
-  await Promise.all([
-    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
-      timeout: 20_000,
-    }),
-    submit.click(),
-  ]);
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-}
+import { test, expect } from '@playwright/test';
+import { unlockDemoIfNeeded as unlockIfNeeded } from './demo-auth';
 
 test.describe('PR 14: Plain-Language Copy & Visual Polish Verification', () => {
   test('1. /advisor uses plain HK advisory labels with zero Warm AI Handoff, deterministic, or Alex Chan copy', async ({
@@ -33,7 +9,8 @@ test.describe('PR 14: Plain-Language Copy & Visual Polish Verification', () => {
     await page.waitForLoadState('networkidle');
 
     const text = await page.locator('body').innerText();
-    expect(text).toContain('Priority Client Queue');
+    expect(text).toContain("Today's Focus");
+    expect(text).toContain('Priority queue');
     expect(text).not.toContain('Warm AI Handoff');
     expect(text.toLowerCase()).not.toContain('deterministic');
     expect(text).not.toContain('Alex Chan');

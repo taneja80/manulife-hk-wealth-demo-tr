@@ -73,6 +73,9 @@ export async function generateStructuredJson<T>({
 }): Promise<{ mode: 'live_vertex_ai' | 'fallback' | 'auto_recovered'; data: T; modelUsed: string }> {
   const resolvedModel = (model || resolveVertexModel()).trim()
   if (fallbackMode) return { mode: 'fallback', data: fallbackData, modelUsed: 'deterministic_cache' }
+  if (!process.env.GCP_PROJECT_ID || !process.env.GCP_SERVICE_ACCOUNT_B64) {
+    return { mode: 'auto_recovered', data: fallbackData, modelUsed: resolvedModel }
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined
   try {

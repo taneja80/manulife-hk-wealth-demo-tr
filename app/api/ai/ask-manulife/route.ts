@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter';
 import { searchHkFundCatalog } from '@/data/hk-fund-catalog';
@@ -21,18 +22,19 @@ export async function POST(request: NextRequest) {
     const rateLimited = enforceAiRateLimit(request);
     if (rateLimited) return rateLimited;
 
-    const body = await request.json();
+    const parsed = await readJsonBody<{
+      question?: string;
+      clientId?: string;
+      locale?: HkLocale;
+      failSafeMode?: boolean;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
     const {
       question,
       clientId,
       locale = 'en',
       failSafeMode = false,
-    } = body as {
-      question: string;
-      clientId: string;
-      locale?: HkLocale;
-      failSafeMode?: boolean;
-    };
+    } = parsed.data;
 
     if (!question || !clientId) {
       return NextResponse.json({ error: 'question and clientId are required' }, { status: 400 });
@@ -168,7 +170,6 @@ ${JSON.stringify(matchedFunds, null, 2)}`,
       ],
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Ask Manulife error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Ask Manulife error');
   }
 }

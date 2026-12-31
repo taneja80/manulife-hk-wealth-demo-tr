@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { deterministicUuid } from '@/data/ids';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import { appendCaseTimeline } from '@/lib/case-timeline';
 import {
   getDemoSession,
@@ -11,14 +12,6 @@ import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback;
-  return NextResponse.json(
-    { error: message },
-    { status: message.startsWith('Missing runtime secret') ? 503 : 500 },
-  );
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -48,7 +41,7 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ goals: data || [] });
   } catch (error) {
-    return apiError(error, 'Unable to load goals');
+    return apiErrorResponse(error, 'Unable to load goals');
   }
 }
 
@@ -57,7 +50,9 @@ export async function POST(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req);
     if (authBlock) return authBlock;
 
-    const body = (await req.json()) as Record<string, unknown>;
+    const parsed = await readJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const clientId = String(body.client_id || body.clientId || '');
     const title = String(body.title || '').trim();
     const targetAmount = Number(body.target_amount_hkd);
@@ -73,6 +68,12 @@ export async function POST(req: NextRequest) {
     ) {
       return NextResponse.json(
         { error: 'client_id, title, target_amount_hkd, and target_year are required' },
+        { status: 400 },
+      );
+    }
+    if (targetYear < 2025 || targetYear > 2100) {
+      return NextResponse.json(
+        { error: 'target_year must be between 2025 and 2100' },
         { status: 400 },
       );
     }
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ goal }, { status: 201 });
   } catch (error) {
-    return apiError(error, 'Unable to create goal');
+    return apiErrorResponse(error, 'Unable to create goal');
   }
 }
 
@@ -133,7 +134,9 @@ export async function PATCH(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req);
     if (authBlock) return authBlock;
 
-    const body = (await req.json()) as Record<string, unknown>;
+    const parsed = await readJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const goalId = String(body.id || '');
     const clientId = String(body.client_id || body.clientId || '');
     if (!goalId || !clientId) {
@@ -166,8 +169,15 @@ export async function PATCH(req: NextRequest) {
     if (body.target_amount_hkd !== undefined && Number.isFinite(Number(body.target_amount_hkd))) {
       patch.target_amount_hkd = Math.max(10000, Number(body.target_amount_hkd));
     }
-    if (body.target_year !== undefined && Number.isFinite(Number(body.target_year))) {
-      patch.target_year = Math.round(Number(body.target_year));
+    if (body.target_year !== undefined) {
+      const parsedYear = Number(body.target_year);
+      if (!Number.isFinite(parsedYear) || parsedYear < 2025 || parsedYear > 2100) {
+        return NextResponse.json(
+          { error: 'target_year must be between 2025 and 2100' },
+          { status: 400 },
+        );
+      }
+      patch.target_year = Math.round(parsedYear);
     }
     if (
       body.monthly_contribution_hkd !== undefined &&
@@ -212,6 +222,6 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ goal });
   } catch (error) {
-    return apiError(error, 'Unable to update goal');
+    return apiErrorResponse(error, 'Unable to update goal');
   }
 }

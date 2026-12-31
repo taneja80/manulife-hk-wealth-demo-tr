@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import {
   getDemoSession,
   isClientAuthorizedForId,
@@ -16,8 +17,16 @@ export async function POST(request: NextRequest) {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
 
-    const body = await request.json();
-    const { action, client_id, case_id, proposal_id, external_rail_name, title } = body;
+    const parsed = await readJsonBody<{
+      action?: string;
+      client_id?: string;
+      case_id?: string | null;
+      proposal_id?: string;
+      external_rail_name?: string;
+      title?: string;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { action, client_id, case_id, proposal_id, external_rail_name, title } = parsed.data;
 
     if (!client_id || !action) {
       return NextResponse.json({ error: 'client_id and action are required' }, { status: 400 });
@@ -47,11 +56,16 @@ export async function POST(request: NextRequest) {
     const railName = external_rail_name || 'LifeCo ILAS Policy Admin';
 
     if (action === 'client_esign' && proposal_id) {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('proposals')
         .update({ status: 'Approved', rail_status: 'Client Approved' })
-        .eq('id', proposal_id);
+        .eq('id', proposal_id)
+        .eq('client_id', client_id)
+        .select('id');
       if (error) throw error;
+      if (!updated || updated.length === 0) {
+        return NextResponse.json({ error: 'Proposal not found for client' }, { status: 404 });
+      }
 
       await supabase.from('case_timeline_events').insert({
         case_id: case_id || null,
@@ -71,11 +85,16 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'supervisor_approve' && proposal_id) {
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('proposals')
         .update({ rail_status: 'Supervisor Approved' })
-        .eq('id', proposal_id);
+        .eq('id', proposal_id)
+        .eq('client_id', client_id)
+        .select('id');
       if (error) throw error;
+      if (!updated || updated.length === 0) {
+        return NextResponse.json({ error: 'Proposal not found for client' }, { status: 404 });
+      }
 
       await supabase.from('case_timeline_events').insert({
         case_id: case_id || null,
@@ -96,15 +115,20 @@ export async function POST(request: NextRequest) {
 
     if (action === 'submit_to_rail' && proposal_id) {
       const refCode = `MNL-${Math.floor(100000 + Math.random() * 900000)}`;
-      const { error } = await supabase
+      const { data: updated, error } = await supabase
         .from('proposals')
         .update({
           rail_status: 'With Provider: Awaiting confirmation',
           external_rail_name: railName,
           external_rail_ref: refCode,
         })
-        .eq('id', proposal_id);
+        .eq('id', proposal_id)
+        .eq('client_id', client_id)
+        .select('id');
       if (error) throw error;
+      if (!updated || updated.length === 0) {
+        return NextResponse.json({ error: 'Proposal not found for client' }, { status: 404 });
+      }
 
       await supabase.from('case_timeline_events').insert({
         case_id: case_id || null,
@@ -171,7 +195,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: `Unsupported rail action: ${action}` }, { status: 400 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Rail submission error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Rail submission error');
   }
 }

@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import React from 'react'
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
-import { requireDemoMutationAccess } from '@/lib/demo-auth'
+import { apiErrorResponse } from '@/lib/api-helpers'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+} from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { OneManulifeProposalPdf } from '@/lib/pdf/OneManulifeProposalPdf'
-import type { ProposalPdfPayload } from '@/lib/pdf/ProposalPdfDocument'
-import { draftPayload, pdfFilename, renderProposalPdf } from '@/lib/pdf/renderProposalPdf'
+import { pdfFilename } from '@/lib/pdf/renderProposalPdf'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -21,14 +26,23 @@ function pdfResponse(bytes: Uint8Array, filename: string) {
   })
 }
 
-export async function GET(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
+export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     const { id } = await context.params
     const supabase = getSupabaseAdmin()
 
     const { data: proposal, error: proposalError } = await supabase.from('proposals').select('*').eq('id', id).single()
     if (proposalError || !proposal) {
       return NextResponse.json({ error: 'Proposal not found.' }, { status: 404 })
+    }
+
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, String(proposal.client_id), localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client proposal PDF access denied' }, { status: 403 })
     }
 
     const [{ data: client, error: clientError }, { data: caseRows }] = await Promise.all([
@@ -72,21 +86,6 @@ export async function GET(_req: NextRequest, context: { params: Promise<{ id: st
     return pdfResponse(pdfBuffer, pdfFilename(client.full_name))
   } catch (error) {
     console.error('GET /api/proposals/[id]/pdf error:', error instanceof Error ? error.message : 'unknown')
-    return NextResponse.json({ error: 'Failed to generate proposal PDF' }, { status: 500 })
-  }
-}
-
-export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
-  try {
-    const authBlock = await requireDemoMutationAccess(req)
-    if (authBlock) return authBlock
-    const { id } = await context.params
-    const body = (await req.json()) as Partial<ProposalPdfPayload>
-    const payload = draftPayload(id, body)
-    const pdfBuffer = await renderProposalPdf(payload)
-    return pdfResponse(pdfBuffer, pdfFilename(payload.client.fullName))
-  } catch (error) {
-    console.error('POST /api/proposals/[id]/pdf error:', error instanceof Error ? error.message : 'unknown')
-    return NextResponse.json({ error: 'Failed to render draft PDF' }, { status: 500 })
+    return apiErrorResponse(error, 'Failed to generate proposal PDF')
   }
 }

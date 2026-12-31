@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { buildSanitizedAiContext } from '@/lib/guardrails/aiContextFilter';
 import { formatAdvisorNotesXmlBlock } from '@/lib/guardrails/advisorNotesGuard';
@@ -30,16 +31,17 @@ export async function POST(request: NextRequest) {
     const rateLimited = enforceAiRateLimit(request);
     if (rateLimited) return rateLimited;
 
-    const body = await request.json();
+    const parsed = await readJsonBody<{
+      clientId?: string;
+      locale?: HkLocale;
+      failSafeMode?: boolean;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
     const {
       clientId,
       locale = 'en',
       failSafeMode = false,
-    } = body as {
-      clientId: string;
-      locale?: HkLocale;
-      failSafeMode?: boolean;
-    };
+    } = parsed.data;
 
     if (!clientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
@@ -179,7 +181,6 @@ ${notesXml}`;
       auditGuardrailsApplied: sanitized.auditGuardrailsApplied,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to generate talking points';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to generate talking points');
   }
 }

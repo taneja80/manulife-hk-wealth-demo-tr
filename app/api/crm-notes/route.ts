@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import {
   enforceAiRateLimit,
   requireDemoMutationAccess,
@@ -69,8 +70,7 @@ export async function GET(request: NextRequest) {
       activeAiMemoryCount: notes.filter((n) => n.include_in_ai_memory).length,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to fetch advisor notes';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to fetch advisor notes');
   }
 }
 
@@ -79,7 +79,19 @@ export async function POST(request: NextRequest) {
   if (blocked) return blocked;
 
   try {
-    const body = await request.json();
+    const parsed = await readJsonBody<{
+      action?: 'create' | 'structure_shorthand';
+      client_id?: string;
+      raw_text?: string;
+      summary?: string;
+      channel?: string;
+      note_category?: AdvisorNoteCategory;
+      pillar_tag?: AdvisorNotePillarTag;
+      include_in_ai_memory?: boolean;
+      structured_bullets?: string[];
+      failSafeMode?: boolean;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
     const {
       action = 'create',
       client_id,
@@ -91,18 +103,7 @@ export async function POST(request: NextRequest) {
       include_in_ai_memory = true,
       structured_bullets = [],
       failSafeMode = false,
-    } = body as {
-      action?: 'create' | 'structure_shorthand';
-      client_id?: string;
-      raw_text?: string;
-      summary?: string;
-      channel?: string;
-      note_category?: AdvisorNoteCategory;
-      pillar_tag?: AdvisorNotePillarTag;
-      include_in_ai_memory?: boolean;
-      structured_bullets?: string[];
-      failSafeMode?: boolean;
-    };
+    } = parsed.data;
 
     // MODE 1: Clean & Structure Raw Shorthand via Vertex AI (with deterministic fallback)
     if (action === 'structure_shorthand') {
@@ -220,8 +221,7 @@ RULES:
       aiMemoryEnabled: safeIncludeInAi,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to save advisor note';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to save advisor note');
   }
 }
 
@@ -230,11 +230,12 @@ export async function PATCH(request: NextRequest) {
   if (blocked) return blocked;
 
   try {
-    const body = await request.json();
-    const { id, include_in_ai_memory } = body as {
-      id: string;
-      include_in_ai_memory: boolean;
-    };
+    const parsed = await readJsonBody<{
+      id?: string;
+      include_in_ai_memory?: boolean;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { id, include_in_ai_memory } = parsed.data;
 
     if (!id || typeof include_in_ai_memory !== 'boolean') {
       return NextResponse.json(
@@ -286,8 +287,7 @@ export async function PATCH(request: NextRequest) {
     if (updateErr) throw updateErr;
     return NextResponse.json({ ok: true, note: updated });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to update advisor note';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to update advisor note');
   }
 }
 
@@ -307,7 +307,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ ok: true, deletedId: id });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to delete advisor note';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to delete advisor note');
   }
 }

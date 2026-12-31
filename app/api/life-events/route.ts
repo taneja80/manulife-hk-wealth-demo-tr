@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+} from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
   LIFE_EVENT_DEFINITIONS,
@@ -13,21 +19,28 @@ export async function POST(request: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
-    if ((await resolveDemoSurface(request)) !== 'advisor') {
-      return NextResponse.json({ error: 'Forbidden: life-event simulation is advisor-only' }, { status: 403 });
-    }
-    const body = await request.json();
-    const { client_id, case_id, event_key, custom_note } = body as {
-      client_id: string;
+    const parsed = await readJsonBody<{
+      client_id?: string;
       case_id?: string | null;
-      event_key: LifeEventKey;
+      event_key?: LifeEventKey;
       custom_note?: string;
-    };
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { client_id, case_id, event_key, custom_note } = parsed.data;
 
     if (!client_id || !event_key || !LIFE_EVENT_DEFINITIONS[event_key]) {
       return NextResponse.json(
         { error: 'Valid client_id and event_key are required' },
         { status: 400 }
+      );
+    }
+
+    const session = await getDemoSession(request);
+    const localBypass = localPinBypassEnabled(request);
+    if (!isClientAuthorizedForId(session, client_id, localBypass)) {
+      return NextResponse.json(
+        { error: 'Forbidden: cross-client life-event update denied' },
+        { status: 403 }
       );
     }
 
@@ -99,7 +112,7 @@ export async function POST(request: NextRequest) {
           value: custom_note?.trim()
             ? `${def.factFindLabel} (${custom_note.trim()})`
             : def.factFindLabel,
-          label: 'Client Reported Life Event (Journey J3)',
+          label: 'Client Reported Life Event',
           verified: true,
         },
       };
@@ -128,7 +141,7 @@ export async function POST(request: NextRequest) {
       event_type: 'life_event_reported',
       title: `Life Milestone Reported (${client.full_name}): ${def.factFindLabel} — ${deltaText}`,
       status_badge: 'Illustration',
-      source_system: 'One Manulife Client App (Journey J3)',
+      source_system: 'One Manulife Client App',
       next_actor: 'Advisor: Review updated Protection 360° Wheel & prepare tailored options',
       payload: {
         eventKey: event_key,
@@ -148,7 +161,6 @@ export async function POST(request: NextRequest) {
       alertFired: true,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to process life event';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to process life event');
   }
 }

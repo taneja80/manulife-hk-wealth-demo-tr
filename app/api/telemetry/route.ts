@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import {
   allowRateLimitedRequest,
   clientIpFromRequest,
   requireDemoMutationAccess,
+  resolveDemoSurface,
 } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
@@ -15,6 +17,12 @@ export async function GET(request: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
+    if ((await resolveDemoSurface(request)) !== 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: telemetry is advisor-only' },
+        { status: 403 },
+      );
+    }
 
     const sessionId = request.nextUrl.searchParams.get('sessionId');
     const supabase = getSupabaseAdmin();
@@ -31,20 +39,7 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await query;
     if (error) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error: error.message,
-          summary: {
-            totalEvents: 0,
-            appAndLoginSwitches: 0,
-            rekeyedFields: 0,
-            avgPrepSeconds: 165,
-            eventCounts: {},
-          },
-        },
-        { status: 200 }
-      );
+      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     }
 
     const events = data || [];
@@ -80,8 +75,7 @@ export async function GET(request: NextRequest) {
       recentEvents: events.slice(0, 15),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Telemetry fetch error';
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Telemetry fetch error');
   }
 }
 
@@ -89,6 +83,12 @@ export async function POST(request: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
+    if ((await resolveDemoSurface(request)) !== 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: telemetry is advisor-only' },
+        { status: 403 },
+      );
+    }
 
     const ip = clientIpFromRequest(request);
     const limited = allowRateLimitedRequest(`telemetry:${ip}`, TELEMETRY_LIMIT, TELEMETRY_WINDOW_MS);
@@ -99,8 +99,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const { session_id, client_id, event_name, metadata } = body;
+    const parsed = await readJsonBody<{
+      session_id?: string;
+      client_id?: string | null;
+      event_name?: string;
+      metadata?: Record<string, unknown>;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { session_id, client_id, event_name, metadata } = parsed.data;
 
     if (!session_id || !event_name) {
       return NextResponse.json(
@@ -120,7 +126,6 @@ export async function POST(request: NextRequest) {
     if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Telemetry insert error';
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Telemetry insert error');
   }
 }

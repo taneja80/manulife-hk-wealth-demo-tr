@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import { appendCaseTimeline } from '@/lib/case-timeline'
 import {
   getDemoSession,
@@ -12,11 +13,6 @@ import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback
-  return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
-}
 
 function summaryResponse(rows: Array<{ status: string; allow_status_flag_for_advisor: boolean }>) {
   return NextResponse.json(advisorHealthClaimSummary(rows))
@@ -69,7 +65,7 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     return summaryResponse(data || [])
   } catch (error) {
-    return apiError(error, 'Unable to load health claims')
+    return apiErrorResponse(error, 'Unable to load health claims')
   }
 }
 
@@ -78,14 +74,16 @@ export async function POST(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
 
-    const body = await req.json() as Record<string, unknown>
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     const clientId = String(body.clientId || body.client_id || '')
     const diagnosis = String(body.diagnosis_or_treatment_private || '')
     const provider = String(body.provider_name || '')
     const amount = Number(body.amount_hkd)
-    if (!clientId || !diagnosis || !provider || !Number.isFinite(amount)) {
+    if (!clientId || !diagnosis || !provider || !Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
-        { error: 'client_id, diagnosis_or_treatment_private, provider_name, and amount_hkd are required' },
+        { error: 'client_id, diagnosis_or_treatment_private, provider_name, and positive amount_hkd are required' },
         { status: 400 },
       )
     }
@@ -138,6 +136,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ claim: data }, { status: 201 })
   } catch (error) {
-    return apiError(error, 'Unable to record health claim')
+    return apiErrorResponse(error, 'Unable to record health claim')
   }
 }

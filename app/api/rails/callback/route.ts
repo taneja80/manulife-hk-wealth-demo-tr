@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
 import { computeConfirmedPortfolioShift } from '@/lib/quant/confirmOutcome'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -20,8 +21,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const body = await request.json()
-    const { proposal_id, client_id, case_id, outcome, external_rail_name } = body
+    const parsed = await readJsonBody<{
+      proposal_id?: string
+      client_id?: string
+      case_id?: string | null
+      outcome?: string
+      external_rail_name?: string
+    }>(request)
+    if (!parsed.ok) return parsed.response
+    const { proposal_id, client_id, case_id, outcome, external_rail_name } = parsed.data
 
     if (!proposal_id || !client_id || !outcome) {
       return NextResponse.json(
@@ -170,7 +178,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, rail_status: 'Ops Exception' })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Callback processing error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return apiErrorResponse(err, 'Callback processing error')
   }
 }

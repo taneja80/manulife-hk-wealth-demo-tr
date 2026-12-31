@@ -9,7 +9,10 @@ export interface ExportableBookClient {
 }
 
 function csvEscape(value: string | number | null | undefined): string {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) {
     return `"${s.replace(/"/g, '""')}"`;
   }

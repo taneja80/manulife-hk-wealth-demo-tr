@@ -11,8 +11,12 @@ import {
 import { checkDeterministicAiRefusal } from '@/lib/guardrails/aiContextFilter'
 import { loadSanitizedAiContext, refusalSurface, vertexClientFacts } from '@/lib/guardrails/loadSanitizedContext'
 import { getEnrichedClient } from '@/lib/enrich-client'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import {
   enforceAiRateLimit,
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
   requireDemoMutationAccess,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
@@ -42,17 +46,36 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     const rateLimited = enforceAiRateLimit(req)
     if (rateLimited) return rateLimited
 
-    const body = await req.json()
-    const fallbackMode = Boolean(body.fallbackMode)
-    const client = body.clientId ? await getEnrichedClient(String(body.clientId)) : null
-    if (body.clientId && !client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
-    if (!client) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
     const surface = await resolveSurface(req, action)
-    if (action === 'battlecard-coach' && surface !== 'advisor') {
+    if (action !== 'knowledge' && surface !== 'advisor') {
       return NextResponse.json(
-        { error: 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.' },
+        {
+          error:
+            action === 'battlecard-coach'
+              ? 'Forbidden: Internal Competitor Battlecards are restricted to Advisor Workbench.'
+              : `Forbidden: AI action "${action}" is restricted to Advisor Workbench.`,
+        },
         { status: 403 },
       )
+    }
+
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
+    const fallbackMode = Boolean(body.fallbackMode)
+    const requestedClientId = body.clientId ? String(body.clientId) : ''
+    if (!requestedClientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    const client = await getEnrichedClient(requestedClientId)
+    if (!client) {
+      if (!isClientAuthorizedForId(session, requestedClientId, localBypass)) {
+        return NextResponse.json({ error: 'Forbidden: cross-client AI access denied' }, { status: 403 })
+      }
+      return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+    }
+    if (!isClientAuthorizedForId(session, client.id, localBypass, client.slug)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client AI access denied' }, { status: 403 })
     }
     const sanitized = await loadSanitizedAiContext(client, surface)
     const question = String(body.question || '')
@@ -155,7 +178,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     }
 
     const supabase = getSupabaseAdmin()
-    const { data: cards } = await supabase.from('competitor_battlecards').select('*').eq('is_active', true)
+    const { data: cards, error: cardsError } = await supabase.from('competitor_battlecards').select('*').eq('is_active', true)
+    if (cardsError) throw cardsError
     const card = ((cards || []) as Battlecard[]).find((item) => item.id === body.battlecardId) || ((cards || []) as Battlecard[])[0]
     const guardrail = card?.compliance_guardrail || 'Do not invent competitor pricing or clauses.'
     const result = await generateStructuredJson({
@@ -167,7 +191,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     })
     return NextResponse.json(result)
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'AI request failed'
-    return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
+    return apiErrorResponse(error, 'AI request failed')
   }
 }

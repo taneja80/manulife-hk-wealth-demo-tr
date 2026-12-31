@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import { appendCaseTimeline } from '@/lib/case-timeline'
 import {
   getDemoSession,
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -12,11 +14,6 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 const PILLARS = ['life', 'health', 'ilp', 'mpf', 'investment'] as const
-
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback
-  return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -40,7 +37,7 @@ export async function GET(req: NextRequest) {
     const events = eventsRes.data || []
     return NextResponse.json({ consents: consentsRes.data || [], events, consent_events: events })
   } catch (error) {
-    return apiError(error, 'Unable to load consents')
+    return apiErrorResponse(error, 'Unable to load consents')
   }
 }
 
@@ -48,7 +45,9 @@ export async function PATCH(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    const body = await req.json() as Record<string, unknown>
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     const clientId = String(body.clientId || body.client_id || '')
     const pillar = String(body.pillar || '')
     if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
@@ -63,6 +62,13 @@ export async function PATCH(req: NextRequest) {
       || body.action === 'granted' || body.action === 'withdrawn'
     const requesting = body.requestAccess === true || body.action === 'requested_by_advisor' || body.requested_by_advisor === true
     if (!toggling && !requesting) return NextResponse.json({ error: 'Provide shared_with_advisor or requestAccess' }, { status: 400 })
+    const surface = await resolveDemoSurface(req)
+    if (toggling && surface === 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: only the client surface may grant or withdraw consent' },
+        { status: 403 },
+      )
+    }
 
     const supabase = getSupabaseAdmin()
     const { data: existing, error: existingError } = await supabase
@@ -74,7 +80,6 @@ export async function PATCH(req: NextRequest) {
     if (existingError) return NextResponse.json({ error: existingError.message }, { status: 500 })
 
     const now = new Date().toISOString()
-    const actorRole = String(body.actor_role || (requesting && !toggling ? 'Advisor' : 'Client'))
     const shared = toggling
       ? body.action === 'granted'
         ? true
@@ -113,7 +118,7 @@ export async function PATCH(req: NextRequest) {
         client_id: clientId,
         pillar,
         action,
-        actor_role: actorRole === 'Advisor' ? 'Advisor' : 'Client',
+        actor_role: 'Client',
         purpose,
       }).select('*').single()
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -165,6 +170,6 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ consent, consent_events: consentEvents, timeline })
   } catch (error) {
-    return apiError(error, 'Unable to update consent')
+    return apiErrorResponse(error, 'Unable to update consent')
   }
 }

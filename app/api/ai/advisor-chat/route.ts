@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
   buildSanitizedAiContext,
@@ -47,20 +48,21 @@ export async function POST(request: NextRequest) {
     const rateLimited = enforceAiRateLimit(request);
     if (rateLimited) return rateLimited;
 
-    const body = await request.json();
+    const parsed = await readJsonBody<{
+      question?: string;
+      scope?: 'client' | 'book' | 'knowledge';
+      clientId?: string;
+      locale?: HkLocale;
+      failSafeMode?: boolean;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
     const {
       question,
       scope = 'client',
       clientId,
       locale = 'en',
       failSafeMode = false,
-    } = body as {
-      question: string;
-      scope?: 'client' | 'book' | 'knowledge';
-      clientId?: string;
-      locale?: HkLocale;
-      failSafeMode?: boolean;
-    };
+    } = parsed.data;
 
     if (!question || !question.trim()) {
       return NextResponse.json({ error: 'Question is required' }, { status: 400 });
@@ -214,6 +216,10 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
         supabase.from('external_policy_scans').select('client_id'),
       ]);
 
+      for (const res of [clientsRes, holdingsRes, policiesRes, casesRes, consentsRes, scansRes]) {
+        if (res.error) throw res.error;
+      }
+
       const clients = clientsRes.data || [];
       const holdings = holdingsRes.data || [];
       const policies = policiesRes.data || [];
@@ -314,7 +320,6 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
       auditGuardrailsApplied: ['APPROVED_HK_CATALOG_ONLY', 'NO_HALLUCINATION_REFUSAL_ACTIVE'],
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Advisor Copilot error';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Advisor Copilot error');
   }
 }

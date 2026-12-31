@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
 import { KELVIN_INITIAL_CASE, KELVIN_PROPOSAL_ID, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
+import { apiErrorResponse } from '@/lib/api-helpers'
 import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
-import { inferHoldingPillar } from '@/lib/quant/holisticSummary'
+import { inferHoldingPillar, inferPolicyPillar } from '@/lib/quant/holisticSummary'
 import { ensureVelocityPersonas } from '@/lib/seed/ensure-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -43,8 +44,35 @@ export async function POST(request: NextRequest) {
 
         await Promise.all([
           supabase.from('holdings').delete().eq('client_id', person.id),
+          supabase.from('policies').delete().eq('client_id', person.id),
           supabase.from('goals').delete().eq('client_id', person.id),
         ])
+
+        if (person.policies.length > 0) {
+          const { error: pErr } = await supabase.from('policies').insert(
+            person.policies.map((p) => {
+              const pillar = inferPolicyPillar(p)
+              const sourceSystem =
+                pillar === 'health' ? 'LifeCo Health & Claims' : 'LifeCo Policy Admin'
+              return {
+                id: p.id,
+                client_id: person.id,
+                policy_type: p.policy_type,
+                plan_name: p.plan_name,
+                sum_assured_hkd: p.sum_assured_hkd,
+                annual_premium_hkd: p.annual_premium_hkd,
+                status: p.status || 'Active',
+                tax_deductible: Boolean(p.tax_deductible),
+                covered_person: p.covered_person || 'Self',
+                pillar,
+                source_system: sourceSystem,
+                payment_mode: p.payment_mode ?? 'Autopay',
+                as_of_at: new Date().toISOString(),
+              }
+            }),
+          )
+          if (pErr) return { error: pErr }
+        }
 
         if (person.holdings.length > 0) {
           const { error: hErr } = await supabase.from('holdings').insert(
@@ -112,8 +140,20 @@ export async function POST(request: NextRequest) {
 
     await Promise.all([
       supabase.from('holdings').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
+      supabase.from('policies').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
       supabase.from('goals').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
     ])
+
+    const { error: kelvinPoliciesErr } = await supabase.from('policies').insert(
+      KELVIN_WONG_PERSONA.policies.map((p, i) => ({
+        id: deterministicUuid(`kelvin-policy:${i}`),
+        ...p,
+        ...KELVIN_WONG_PERSONA.policy_meta[i],
+        client_id: KELVIN_WONG_PERSONA.id,
+        as_of_at: new Date().toISOString(),
+      })),
+    )
+    if (kelvinPoliciesErr) return NextResponse.json({ error: kelvinPoliciesErr.message }, { status: 500 })
 
     const { error: kelvinHoldingsErr } = await supabase.from('holdings').insert(
       KELVIN_WONG_PERSONA.holdings.map((h, i) => ({
@@ -198,8 +238,6 @@ export async function POST(request: NextRequest) {
       mpfConsentPendingCount: mpfUnsharedIds.length,
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Reset failed'
-    const status = message.startsWith('Missing runtime secret') ? 503 : 500
-    return NextResponse.json({ error: message }, { status })
+    return apiErrorResponse(error, 'Reset failed')
   }
 }

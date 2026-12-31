@@ -1,6 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { requireDemoMutationAccess } from '@/lib/demo-auth'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+  resolveCanonicalClientIdentifiers,
+  resolveDemoSurface,
+} from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -17,10 +25,7 @@ type CaseRow = {
   risk_profile_expires_at: string | null
 }
 
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback
-  return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
-}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function normalizeAction(raw: string): CaseAction | null {
   if (raw === 'confirm_fact_find') return 'confirm_fact_find'
@@ -63,15 +68,45 @@ function confirmedSnapshot(existing: Record<string, unknown>, incoming: unknown)
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     const clientId = req.nextUrl.searchParams.get('clientId')
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client case access denied' }, { status: 403 })
+    }
+
     const supabase = getSupabaseAdmin()
     let query = supabase.from('cases').select('*').order('updated_at', { ascending: false })
-    if (clientId) query = query.eq('client_id', clientId)
+    if (clientId) {
+      query = query.eq('client_id', clientId)
+    } else if (!localBypass && session?.role === 'client') {
+      if (!session.clientId) {
+        return NextResponse.json({ error: 'Forbidden: client session is not bound to a client' }, { status: 403 })
+      }
+      const canonicalIds = Array.from(resolveCanonicalClientIdentifiers(session.clientId))
+      const uuidIds = canonicalIds.filter((id) => UUID_RE.test(id))
+      if (uuidIds.length === 1) {
+        query = query.eq('client_id', uuidIds[0])
+      } else if (uuidIds.length > 1) {
+        query = query.in('client_id', uuidIds)
+      } else {
+        query = query.eq('client_id', session.clientId)
+      }
+    }
+
     const { data, error } = await query
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ cases: data || [] })
+    const rows = (data || []) as Array<Record<string, unknown>>
+    const scoped =
+      !localBypass && session?.role === 'client'
+        ? rows.filter((row) => isClientAuthorizedForId(session, String(row.client_id || ''), false))
+        : rows
+    return NextResponse.json({ cases: scoped })
   } catch (error) {
-    return apiError(error, 'Unable to load cases')
+    return apiErrorResponse(error, 'Unable to load cases')
   }
 }
 
@@ -79,7 +114,9 @@ export async function PATCH(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    const body = await req.json() as Record<string, unknown>
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     const caseId = String(body.id || body.caseId || body.case_id || '')
     const clientId = String(body.clientId || body.client_id || '')
     const actions = actionsFromBody(body)
@@ -93,6 +130,15 @@ export async function PATCH(req: NextRequest) {
     if (findError) return NextResponse.json({ error: findError.message }, { status: 500 })
     const current = ((found || []) as CaseRow[])[0]
     if (!current) return NextResponse.json({ error: 'Case not found' }, { status: 404 })
+
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, current.client_id, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client case update denied' }, { status: 403 })
+    }
+    if (actions.includes('bump_plan_version') && (await resolveDemoSurface(req)) !== 'advisor') {
+      return NextResponse.json({ error: 'Forbidden: plan version publishing is advisor-only' }, { status: 403 })
+    }
 
     const now = new Date().toISOString()
     const patch: Record<string, unknown> = { updated_at: now }
@@ -192,6 +238,6 @@ export async function PATCH(req: NextRequest) {
     for (const event of events) timeline.push(await appendCaseTimeline(event))
     return NextResponse.json({ case: updated, timeline })
   } catch (error) {
-    return apiError(error, 'Unable to update case')
+    return apiErrorResponse(error, 'Unable to update case')
   }
 }

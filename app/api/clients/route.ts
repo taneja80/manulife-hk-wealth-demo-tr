@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
 import { isCohort } from '@/data/seed-hk-personas'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import {
   getDemoSession,
   isClientAuthorizedForId,
@@ -28,11 +29,13 @@ export async function GET(req: NextRequest) {
     const localBypass = localPinBypassEnabled(req)
     const id = req.nextUrl.searchParams.get('id')
     if (id) {
-      if (!isClientAuthorizedForId(session, id, localBypass)) {
-        return NextResponse.json({ error: 'Forbidden: cross-client access denied' }, { status: 403 })
-      }
       const client = await getEnrichedClient(id)
-      if (!client) return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+      if (!client) {
+        if (!isClientAuthorizedForId(session, id, localBypass)) {
+          return NextResponse.json({ error: 'Forbidden: cross-client access denied' }, { status: 403 })
+        }
+        return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+      }
       if (!isClientAuthorizedForId(session, client.id, localBypass, client.slug)) {
         return NextResponse.json({ error: 'Forbidden: cross-client access denied' }, { status: 403 })
       }
@@ -47,9 +50,7 @@ export async function GET(req: NextRequest) {
     const clients = await withFederatedView(visibleClients, surface)
     return NextResponse.json({ clients })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to load clients'
-    const status = message.startsWith('Missing runtime secret') ? 503 : 500
-    return NextResponse.json({ error: message }, { status })
+    return apiErrorResponse(error, 'Unable to load clients')
   }
 }
 
@@ -62,12 +63,39 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden: client creation is advisor-only' }, { status: 403 })
     }
 
-    const body = await req.json()
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     const fullName = String(body.full_name || '').trim()
     if (!fullName) return NextResponse.json({ error: 'Client name is required' }, { status: 400 })
     const cohort = isCohort(String(body.cohort || '')) ? String(body.cohort) : 'cross_sell'
-    const age = Number(body.age) || 45
-    const income = Number(body.annual_income_hkd) || 900000
+
+    let age = 45
+    if (body.age !== undefined && body.age !== null && body.age !== '') {
+      const parsedAge = Number(body.age)
+      if (!Number.isFinite(parsedAge) || parsedAge < 18 || parsedAge > 110) {
+        return NextResponse.json({ error: 'age must be a finite number between 18 and 110' }, { status: 400 })
+      }
+      age = Math.round(parsedAge)
+    }
+
+    let income = 900000
+    if (body.annual_income_hkd !== undefined && body.annual_income_hkd !== null && body.annual_income_hkd !== '') {
+      const parsedIncome = Number(body.annual_income_hkd)
+      if (!Number.isFinite(parsedIncome) || parsedIncome < 0) {
+        return NextResponse.json({ error: 'annual_income_hkd must be a non-negative number' }, { status: 400 })
+      }
+      income = parsedIncome
+    }
+
+    let openingValue = 1000000
+    if (body.opening_balance_hkd !== undefined && body.opening_balance_hkd !== null && body.opening_balance_hkd !== '') {
+      const parsedOpening = Number(body.opening_balance_hkd)
+      if (!Number.isFinite(parsedOpening) || parsedOpening < 0) {
+        return NextResponse.json({ error: 'opening_balance_hkd must be a non-negative number' }, { status: 400 })
+      }
+      openingValue = parsedOpening
+    }
     const supabase = getSupabaseAdmin()
     const id = deterministicUuid(`live:${fullName}:${Date.now()}`)
     const { error } = await supabase.from('clients').insert({
@@ -87,7 +115,6 @@ export async function POST(req: NextRequest) {
     })
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-    const openingValue = Number(body.opening_balance_hkd) || 1000000
     const holding = {
       id: deterministicUuid(`live-holding:${id}`),
       client_id: id,
@@ -133,8 +160,6 @@ export async function POST(req: NextRequest) {
     const client = await getEnrichedClient(id)
     return NextResponse.json({ client }, { status: 201 })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to create client'
-    const status = message.startsWith('Missing runtime secret') ? 503 : 500
-    return NextResponse.json({ error: message }, { status })
+    return apiErrorResponse(error, 'Unable to create client')
   }
 }

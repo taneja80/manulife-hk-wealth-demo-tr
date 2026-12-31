@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
 import { appendCaseTimeline } from '@/lib/case-timeline'
-import { requireDemoMutationAccess } from '@/lib/demo-auth'
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
@@ -8,11 +15,6 @@ export const dynamic = 'force-dynamic'
 
 const BOOK_SAFE_COLUMNS =
   'id, client_id, case_id, pillar, actor_role, event_type, title, status_badge, source_system, next_actor, created_at, is_seed_data'
-
-function apiError(error: unknown, fallback: string) {
-  const message = error instanceof Error ? error.message : fallback
-  return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
-}
 
 function sanitizeBookEvents<T extends Record<string, unknown>>(events: T[]) {
   return events
@@ -40,14 +42,23 @@ function sanitizeBookEvents<T extends Record<string, unknown>>(events: T[]) {
 
 export async function GET(req: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(req)
+    if (authBlock) return authBlock
+
     const clientId = req.nextUrl.searchParams.get('clientId')
     const caseId = req.nextUrl.searchParams.get('caseId')
     const limitRaw = Number(req.nextUrl.searchParams.get('limit') || '25')
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 100) : 25
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    const surface = await resolveDemoSurface(req)
     const supabase = getSupabaseAdmin()
 
     // Book-wide feed for AdvisorNotificationsPopover (/api/timeline?limit=25)
     if (!clientId && !caseId) {
+      if (surface !== 'advisor') {
+        return NextResponse.json({ error: 'Forbidden: book-wide timeline is advisor-only' }, { status: 403 })
+      }
       const { data, error } = await supabase
         .from('case_timeline_events')
         .select(BOOK_SAFE_COLUMNS)
@@ -57,14 +68,25 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ events: sanitizeBookEvents((data || []) as Record<string, unknown>[]) })
     }
 
+    if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client timeline access denied' }, { status: 403 })
+    }
+
     let query = supabase.from('case_timeline_events').select('*').order('created_at', { ascending: false })
     if (clientId) query = query.eq('client_id', clientId)
     if (caseId) query = query.eq('case_id', caseId)
     const { data, error } = await query.limit(limit)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json({ events: data || [] })
+    const rows = (data || []) as Array<Record<string, unknown>>
+    if (!clientId && !localBypass && session?.role === 'client') {
+      const hasUnauthorized = rows.some((row) => !isClientAuthorizedForId(session, String(row.client_id || ''), false))
+      if (hasUnauthorized) {
+        return NextResponse.json({ error: 'Forbidden: cross-client timeline access denied' }, { status: 403 })
+      }
+    }
+    return NextResponse.json({ events: rows })
   } catch (error) {
-    return apiError(error, 'Unable to load timeline')
+    return apiErrorResponse(error, 'Unable to load timeline')
   }
 }
 
@@ -72,7 +94,9 @@ export async function POST(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    const body = await req.json() as Record<string, unknown>
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     const clientId = String(body.client_id || body.clientId || '')
     const title = String(body.title || '')
     const eventType = String(body.event_type || body.eventType || '')
@@ -80,6 +104,11 @@ export async function POST(req: NextRequest) {
     const sourceSystem = String(body.source_system || body.sourceSystem || '')
     if (!clientId || !title || !eventType || !statusBadge || !sourceSystem) {
       return NextResponse.json({ error: 'client_id, event_type, title, status_badge, and source_system are required' }, { status: 400 })
+    }
+    const session = await getDemoSession(req)
+    const localBypass = localPinBypassEnabled(req)
+    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json({ error: 'Forbidden: cross-client timeline write denied' }, { status: 403 })
     }
     const event = await appendCaseTimeline({
       case_id: body.case_id || body.caseId ? String(body.case_id || body.caseId) : null,
@@ -95,6 +124,6 @@ export async function POST(req: NextRequest) {
     })
     return NextResponse.json({ event }, { status: 201 })
   } catch (error) {
-    return apiError(error, 'Unable to append timeline event')
+    return apiErrorResponse(error, 'Unable to append timeline event')
   }
 }

@@ -6,7 +6,14 @@ import {
   type ExternalPolicyRecord,
   type Gl27Mode,
 } from '@/data/sample-external-policies';
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth';
+import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
+import {
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
+  requireDemoMutationAccess,
+  resolveDemoSurface,
+} from '@/lib/demo-auth';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 
 export const dynamic = 'force-dynamic';
@@ -68,10 +75,20 @@ function normalizeDbScanRow(row: Record<string, unknown>): ExternalPolicyRecord 
 
 export async function GET(request: NextRequest) {
   try {
+    const authBlock = await requireDemoMutationAccess(request);
+    if (authBlock) return authBlock;
     const surface = await parseSurface(request);
     const clientId = request.nextUrl.searchParams.get('clientId');
     if (!clientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
+    }
+    const session = await getDemoSession(request);
+    const localBypass = localPinBypassEnabled(request);
+    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+      return NextResponse.json(
+        { error: 'Forbidden: cross-client external policy access denied' },
+        { status: 403 }
+      );
     }
 
     const supabase = getSupabaseAdmin();
@@ -104,8 +121,7 @@ export async function GET(request: NextRequest) {
       })),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to fetch external policies';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'Unable to fetch external policies');
   }
 }
 
@@ -114,10 +130,19 @@ export async function POST(request: NextRequest) {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
     const surface = await parseSurface(request);
-    if (surface !== 'advisor') {
-      return NextResponse.json({ error: 'Forbidden: external policy scans are advisor-only' }, { status: 403 });
-    }
-    const body = await request.json();
+    const parsed = await readJsonBody<{
+      client_id?: string;
+      case_id?: string | null;
+      preset_id?: string;
+      file_name?: string;
+      insurer_name_internal?: string;
+      policy_category?: string;
+      plan_name?: string;
+      sum_assured_hkd?: number;
+      annual_premium_hkd?: number;
+      gl27_mode?: Gl27Mode;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
     const {
       client_id,
       case_id,
@@ -129,28 +154,27 @@ export async function POST(request: NextRequest) {
       sum_assured_hkd,
       annual_premium_hkd,
       gl27_mode,
-    } = body as {
-      client_id: string;
-      case_id?: string | null;
-      preset_id?: string;
-      file_name?: string;
-      insurer_name_internal?: string;
-      policy_category?: string;
-      plan_name?: string;
-      sum_assured_hkd?: number;
-      annual_premium_hkd?: number;
-      gl27_mode?: Gl27Mode;
-    };
+    } = parsed.data;
 
     if (!client_id) {
       return NextResponse.json({ error: 'client_id is required' }, { status: 400 });
     }
 
+    const session = await getDemoSession(request);
+    const localBypass = localPinBypassEnabled(request);
+    if (!isClientAuthorizedForId(session, client_id, localBypass)) {
+      return NextResponse.json(
+        { error: 'Forbidden: cross-client external policy scan denied' },
+        { status: 403 }
+      );
+    }
+
     const opaqueMatch = typeof preset_id === 'string' ? preset_id.match(/^preset-external-(\d+)$/) : null;
+    const opaqueIndex = opaqueMatch ? Number(opaqueMatch[1]) - 1 : -1;
     const matchedPreset =
       SAMPLE_EXTERNAL_POLICIES.find((p) => p.id === preset_id) ||
-      (opaqueMatch
-        ? SAMPLE_EXTERNAL_POLICIES[Number(opaqueMatch[1]) - 1]
+      (opaqueIndex >= 0 && opaqueIndex < SAMPLE_EXTERNAL_POLICIES.length
+        ? SAMPLE_EXTERNAL_POLICIES[opaqueIndex]
         : undefined) ||
       SAMPLE_EXTERNAL_POLICIES[0];
 
@@ -228,7 +252,7 @@ export async function POST(request: NextRequest) {
       case_id: case_id || null,
       client_id,
       pillar: 'life',
-      actor_role: 'Advisor',
+      actor_role: surface === 'advisor' ? 'Advisor' : 'Client',
       event_type: 'external_policy_uploaded',
       title: `External Policy X-Ray completed: ${record.policy_category} analyzed for side-by-side gap comparison`,
       status_badge: 'Fact',
@@ -247,7 +271,6 @@ export async function POST(request: NextRequest) {
       ),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'External policy upload failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return apiErrorResponse(err, 'External policy upload failed');
   }
 }

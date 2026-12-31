@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
@@ -77,8 +77,13 @@ export function AdvisorCopilotDrawer({
   const [loading, setLoading] = useState(false);
   const [savedNotice, setSavedNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [messages, setMessages] = useState<ChatEntry[]>([]);
+  const activeClientIdRef = useRef(clientId);
+  activeClientIdRef.current = clientId;
+  const querySeqRef = useRef(0);
 
   useEffect(() => {
+    querySeqRef.current += 1;
+    setLoading(false);
     setMessages([]);
     setSavedNotice(null);
   }, [clientId]);
@@ -130,6 +135,8 @@ export function AdvisorCopilotDrawer({
   async function askQuestion(qText: string) {
     const trimmed = qText.trim();
     if (!trimmed || loading) return;
+    const requestClientId = clientId;
+    const seq = ++querySeqRef.current;
     setSavedNotice(null);
     const userMsg: ChatEntry = { id: `u-${Date.now()}`, role: 'advisor', text: trimmed };
     setMessages((prev) => [...prev, userMsg]);
@@ -143,12 +150,13 @@ export function AdvisorCopilotDrawer({
         body: JSON.stringify({
           question: trimmed,
           scope,
-          clientId,
+          clientId: requestClientId,
           locale,
           failSafeMode,
         }),
       });
       const data = await res.json();
+      if (activeClientIdRef.current !== requestClientId || seq !== querySeqRef.current) return;
       const botMsg: ChatEntry = {
         id: `a-${Date.now()}`,
         role: 'copilot',
@@ -161,25 +169,30 @@ export function AdvisorCopilotDrawer({
           typeof data.memoryNotesUsedCount === 'number' ? data.memoryNotesUsedCount : 0,
       };
       setMessages((prev) => [...prev, botMsg]);
-      void logDemoEvent('ai_copilot_queried', { scope, refused: botMsg.refused }, clientId);
+      void logDemoEvent('ai_copilot_queried', { scope, refused: botMsg.refused }, requestClientId);
     } catch {
+      if (activeClientIdRef.current !== requestClientId || seq !== querySeqRef.current) return;
       setMessages((prev) => [
         ...prev,
         { id: `e-${Date.now()}`, role: 'copilot', text: 'Connection error contacting Advisor Reference.' },
       ]);
     } finally {
-      setLoading(false);
+      if (activeClientIdRef.current === requestClientId && seq === querySeqRef.current) {
+        setLoading(false);
+      }
     }
   }
 
   async function saveToPrivateNotes(text: string) {
-    const result = await saveAdvisorReferenceNote(clientId, text);
+    const requestClientId = clientId;
+    const result = await saveAdvisorReferenceNote(requestClientId, text);
+    if (activeClientIdRef.current !== requestClientId) return;
     if (!result.ok) {
       setSavedNotice({ text: result.error || 'Could not save note right now.', isError: true });
       return;
     }
     setSavedNotice({ text: 'Saved to private advisor notes.' });
-    emitCaseSync(clientId, 'advisor_note_saved');
+    emitCaseSync(requestClientId, 'advisor_note_saved');
   }
 
   return (

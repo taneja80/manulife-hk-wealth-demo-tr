@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { evaluateGl27Guidance, type Gl27Mode } from '@/data/sample-external-policies';
 import { EpistemicBadge, emitCaseSync, isRiskProfileExpired, type SharedCaseRecord } from './EpistemicPrimitives';
@@ -60,16 +60,30 @@ export function CustomizeAndSendProposalModal({
   const [sending, setSending] = useState(false);
   const [publishedProposalId, setPublishedProposalId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
+  const wasOpenRef = useRef(false);
+  const lastClientIdRef = useRef(clientId);
 
   useEffect(() => {
-    if (!open) return;
-    setTitle(initialTitle);
-    setCoverNote(initialCoverNote);
-    setGl27Mode(initialGl27Mode);
-    setSelectedIndexes(initialActions.map((_, i) => i));
-    setPublishedProposalId(null);
-    setStatusMsg(null);
-  }, [open, initialTitle, initialCoverNote, initialGl27Mode, initialActions]);
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current || lastClientIdRef.current !== clientId) {
+      wasOpenRef.current = true;
+      lastClientIdRef.current = clientId;
+      setTitle(initialTitle);
+      setCoverNote(initialCoverNote);
+      setGl27Mode(initialGl27Mode);
+      setSelectedIndexes(initialActions.map((_, i) => i));
+      setPublishedProposalId(null);
+      setStatusMsg(null);
+      setStatusIsError(false);
+    }
+    // Reset only on closed->open transitions or client switch so parent re-renders
+    // passing a fresh initialActions array reference never wipe in-progress state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, clientId]);
 
   if (!open) return null;
 
@@ -98,6 +112,8 @@ export function CustomizeAndSendProposalModal({
     if (expired || activeActions.length === 0 || Boolean(publishedProposalId)) return;
     setSending(true);
     setStatusMsg(null);
+    setStatusIsError(false);
+    let proposalCreated = false;
     try {
       const deliveryChannels = [
         channels.clientApp ? 'client_app' : null,
@@ -136,6 +152,7 @@ export function CustomizeAndSendProposalModal({
       if (!res.ok) throw new Error(data.error || 'Failed to publish customized proposal');
 
       const createdId = data?.proposal?.id || data?.id || null;
+      proposalCreated = true;
       setPublishedProposalId(createdId);
 
       const caseRes = await fetch('/api/cases', {
@@ -151,7 +168,7 @@ export function CustomizeAndSendProposalModal({
         }),
       });
       if (!caseRes.ok) {
-        throw new Error('Proposal sent, but case version update failed.');
+        throw new Error('Proposal sent, but case version update failed — please refresh before resending.');
       }
 
       logDemoEvent(
@@ -160,12 +177,20 @@ export function CustomizeAndSendProposalModal({
         clientId
       );
       emitCaseSync(clientId, 'customized_proposal_sent');
+      setStatusIsError(false);
       setStatusMsg(
         `Customized ${planStageHeader} delivered to ${clientName}'s Client App Approvals Inbox (1-tap E-Sign ready).`
       );
       await onPublished?.();
-    } catch {
-      setStatusMsg('Unable to send customized proposal right now.');
+    } catch (err) {
+      setStatusIsError(true);
+      setStatusMsg(
+        proposalCreated
+          ? 'Proposal sent, but case version update failed — please refresh before resending.'
+          : err instanceof Error && err.message
+          ? err.message
+          : 'Unable to send customized proposal right now.'
+      );
     } finally {
       setSending(false);
     }
@@ -314,7 +339,14 @@ export function CustomizeAndSendProposalModal({
           </div>
 
           {statusMsg ? (
-            <div className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] text-[#007A40] font-semibold">
+            <div
+              role={statusIsError ? 'alert' : 'status'}
+              className={`p-3 border border-l-4 font-semibold ${
+                statusIsError
+                  ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+                  : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+              }`}
+            >
               {statusMsg}
             </div>
           ) : null}
@@ -326,6 +358,7 @@ export function CustomizeAndSendProposalModal({
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(whatsappText);
+                  setStatusIsError(false);
                   setStatusMsg('Copied WhatsApp share draft to clipboard.');
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"
@@ -336,6 +369,7 @@ export function CustomizeAndSendProposalModal({
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(emailText);
+                  setStatusIsError(false);
                   setStatusMsg('Copied Email share draft to clipboard.');
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"

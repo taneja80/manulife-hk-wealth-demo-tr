@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   getEligibleModelsForClient,
   type ApprovedModelPortfolio,
@@ -49,7 +49,15 @@ export function PortfolioBuilderAndComparator({
   const [flow, setFlow] = useState<BuilderFlow>('ilp_holdings');
   const [rspMonthlyHkd, setRspMonthlyHkd] = useState(8000);
   const [publishing, setPublishing] = useState(false);
+  const [proposalSent, setProposalSent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackIsError, setFeedbackIsError] = useState(false);
+
+  useEffect(() => {
+    setProposalSent(false);
+    setFeedback(null);
+    setFeedbackIsError(false);
+  }, [clientId]);
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
   const rail: 'ilp' | 'ifunds' = flow === 'ifunds_rsp' ? 'ifunds' : 'ilp';
@@ -104,9 +112,11 @@ export function PortfolioBuilderAndComparator({
   const nextVersion = (caseRecord?.plan_version || 1) + 1;
 
   async function handlePublishVersionedProposal() {
-    if (expired) return;
+    if (expired || proposalSent) return;
     setPublishing(true);
     setFeedback(null);
+    setFeedbackIsError(false);
+    let proposalCreated = false;
     try {
       const flowTitle =
         flow === 'ilp_holdings'
@@ -156,6 +166,8 @@ export function PortfolioBuilderAndComparator({
       });
 
       if (!res.ok) throw new Error('Send failed');
+      proposalCreated = true;
+      setProposalSent(true);
 
       const caseRes = await fetch('/api/cases', {
         method: 'PATCH',
@@ -169,8 +181,11 @@ export function PortfolioBuilderAndComparator({
           summary: `Sent Updated Proposal (Rev. ${nextVersion}): ${flowTitle} to Client Portal`,
         }),
       });
-      if (!caseRes.ok) throw new Error('Case version update failed');
+      if (!caseRes.ok) {
+        throw new Error('Proposal sent, but case version update failed — please refresh before resending.');
+      }
 
+      setFeedbackIsError(false);
       setFeedback(
         `Proposal sent to ${clientName}'s Client Portal (Rev. ${nextVersion}). Any earlier unsigned draft has been superseded.`
       );
@@ -178,7 +193,12 @@ export function PortfolioBuilderAndComparator({
       void logDemoEvent('proposal_published', { surface, planVersion: nextVersion, flow }, clientId);
       await onProposalPublished?.();
     } catch {
-      setFeedback('Could not send proposal right now.');
+      setFeedbackIsError(true);
+      setFeedback(
+        proposalCreated
+          ? 'Proposal sent, but case version update failed — please refresh before resending.'
+          : 'Could not send proposal right now.'
+      );
     } finally {
       setPublishing(false);
     }
@@ -364,8 +384,12 @@ export function PortfolioBuilderAndComparator({
 
       {feedback ? (
         <div
-          role="status"
-          className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] rounded-md text-xs text-[#007A40] font-medium"
+          role={feedbackIsError ? 'alert' : 'status'}
+          className={`p-3 border border-l-4 rounded-md text-xs font-medium ${
+            feedbackIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
         >
           {feedback}
         </div>
@@ -423,12 +447,14 @@ export function PortfolioBuilderAndComparator({
             ) : null}
             <button
               type="button"
-              disabled={expired || publishing}
+              disabled={expired || publishing || proposalSent}
               onClick={handlePublishVersionedProposal}
               className="min-h-[42px] px-5 py-2 rounded bg-[#00A758] hover:bg-[#008F4B] disabled:bg-[#9CA3AF] text-white text-xs font-bold transition-colors cursor-pointer"
             >
               {publishing
                 ? 'Sending Proposal...'
+                : proposalSent
+                ? '✓ Proposal Sent'
                 : expired
                 ? 'Renew Risk Profile to Send'
                 : 'Send Proposal to Client'}

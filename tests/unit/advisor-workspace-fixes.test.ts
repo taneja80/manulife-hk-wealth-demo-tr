@@ -148,4 +148,44 @@ describe('Task 7: Static regressions for Advisor Workbench & Client Workspace', 
     expect(notifs).toContain('humanizeDisplayCopy');
     expect(notifs).toContain('CONSENT_UPDATED');
   });
+
+  it('guards modal reset hazard, partial-failure error styling, formatters, and stale client-switch responses (Fix Round 1)', () => {
+    const modal = readRepoFile('components/one-manulife/CustomizeAndSendProposalModal.tsx');
+    expect(modal).toContain('wasOpenRef');
+    expect(modal).toMatch(/useEffect\([\s\S]*?\[open, clientId\]/);
+    expect(modal).not.toMatch(/\}, \[open, initialTitle, initialCoverNote, initialGl27Mode, initialActions\]\)/);
+    expect(modal).toContain('statusIsError');
+    expect(modal).toContain("role={statusIsError ? 'alert' : 'status'}");
+    expect(modal).toContain('Proposal sent, but case version update failed — please refresh before resending.');
+
+    const builder = readRepoFile('components/one-manulife/PortfolioBuilderAndComparator.tsx');
+    expect(builder).toContain('proposalCreated');
+    expect(builder).toContain('feedbackIsError');
+    expect(builder).toContain("role={feedbackIsError ? 'alert' : 'status'}");
+    expect(builder).toContain('Proposal sent, but case version update failed — please refresh before resending.');
+
+    const cases = readRepoFile('components/one-manulife/CasesHubView.tsx');
+    expect(cases).toContain('noticeIsError');
+    expect(cases).toContain("role={noticeIsError ? 'alert' : 'status'}");
+
+    const cockpit = readRepoFile('components/one-manulife/TodayIntelligenceCockpit.tsx');
+    expect(cockpit).toContain('formatProcessingChannelName');
+    const drawer = readRepoFile('components/one-manulife/TodayActionQueueDrawer.tsx');
+    expect(drawer).toContain('humanizeDisplayCopy(c.priority.primaryTrigger)');
+    expect(drawer).toContain('humanizeDisplayCopy(c.priority.secondaryReason)');
+
+    const workspace = readRepoFile('components/client-workspace.tsx');
+    expect(workspace).toContain('activeClientIdRef');
+    expect(workspace).toContain('drawdownSeqRef');
+    expect(workspace).toContain('translationSeqRef');
+    expect(workspace).toContain('debriefSeqRef');
+
+    const battlecards = readRepoFile('components/advisor-battlecards.tsx');
+    expect(battlecards).toContain('activeClientIdRef');
+    expect(battlecards).toContain('coachSeqRef');
+
+    const copilot = readRepoFile('components/one-manulife/AdvisorCopilotDrawer.tsx');
+    expect(copilot).toContain('activeClientIdRef');
+    expect(copilot).toContain('querySeqRef');
+  });
 });

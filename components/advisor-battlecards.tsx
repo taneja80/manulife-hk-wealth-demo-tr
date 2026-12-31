@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { postAi } from '@/lib/api-client'
 import type { Battlecard } from '@/lib/types'
 
@@ -18,6 +18,18 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
   const [coachingId, setCoachingId] = useState<string | null>(null)
   const [coach, setCoach] = useState<Coach | null>(null)
   const [active, setActive] = useState<string>('')
+  const activeClientIdRef = useRef(clientId)
+  activeClientIdRef.current = clientId
+  const coachSeqRef = useRef(0)
+
+  useEffect(() => {
+    coachSeqRef.current += 1
+    setCoach(null)
+    setCoachError('')
+    setCoachingId(null)
+    setActive(cards[0]?.id || '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset coaching state only when client changes
+  }, [clientId])
 
   useEffect(() => {
     let cancel = false
@@ -39,17 +51,23 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
   }, [])
 
   async function coachCard(card: Battlecard) {
+    const requestClientId = clientId
+    const seq = ++coachSeqRef.current
     setActive(card.id)
     setCoachError('')
     setCoachingId(card.id)
     try {
-      const result = await postAi<Coach>('battlecard-coach', { clientId, battlecardId: card.id })
+      const result = await postAi<Coach>('battlecard-coach', { clientId: requestClientId, battlecardId: card.id })
+      if (activeClientIdRef.current !== requestClientId || seq !== coachSeqRef.current) return
       setCoach(result.data)
     } catch {
+      if (activeClientIdRef.current !== requestClientId || seq !== coachSeqRef.current) return
       setCoach(null)
       setCoachError('Unable to prepare coaching notes right now. Please try again.')
     } finally {
-      setCoachingId(null)
+      if (activeClientIdRef.current === requestClientId && seq === coachSeqRef.current) {
+        setCoachingId(null)
+      }
     }
   }
 

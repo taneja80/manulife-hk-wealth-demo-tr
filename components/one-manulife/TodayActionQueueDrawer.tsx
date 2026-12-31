@@ -3,6 +3,7 @@
 import React from 'react';
 import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 export interface TodayQueueClientRow {
   id: string;
@@ -85,14 +86,14 @@ export function TodayActionQueueDrawer({
                         ) : null}
                       </div>
                       <div className="text-xs font-semibold text-[#007A40] mt-0.5">
-                        {c.priority.primaryTrigger}
+                        {humanizeDisplayCopy(c.priority.primaryTrigger)}
                       </div>
                     </div>
                     <span className="px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3] text-xs font-bold tabular-nums">
                       Score {c.priority.score}
                     </span>
                   </div>
-                  <p className="text-xs text-[#5B6172]">{c.priority.secondaryReason}</p>
+                  <p className="text-xs text-[#5B6172]">{humanizeDisplayCopy(c.priority.secondaryReason)}</p>
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-[11px] font-bold text-[#282B3E] tabular-nums">
                       {c.priority.opportunityLabel}: {formatHkdCompact(c.priority.opportunityValueHkd)}
@@ -132,7 +133,7 @@ export function TodayActionQueueDrawer({
                       {c.priority.readinessStatus}
                     </span>
                   </div>
-                  <div className="text-xs text-[#5B6172]">{c.priority.primaryTrigger}</div>
+                  <div className="text-xs text-[#5B6172]">{humanizeDisplayCopy(c.priority.primaryTrigger)}</div>
                   <div className="flex justify-end pt-1">
                     <button
                       type="button"

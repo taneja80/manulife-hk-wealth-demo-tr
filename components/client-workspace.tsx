@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { postAi } from '@/lib/api-client'
 import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
@@ -119,6 +119,11 @@ export function ClientWorkspace({
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
   const [debriefError, setDebriefError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const activeClientIdRef = useRef<string | undefined>(person?.id)
+  activeClientIdRef.current = person?.id
+  const drawdownSeqRef = useRef(0)
+  const translationSeqRef = useRef(0)
+  const debriefSeqRef = useRef(0)
   const [reviewTab, setReviewTab] = useState<ReviewTab>(
     forceOpenXray ? 'Policy X-Ray' : forcedReviewTab || 'Overview',
   )
@@ -228,39 +233,55 @@ export function ClientWorkspace({
   useOneManulifeSync(onSync)
   useEffect(() => {
     if (person) selectPersona(person.id)
+    drawdownSeqRef.current += 1
+    translationSeqRef.current += 1
+    debriefSeqRef.current += 1
     setDrawdown(null)
+    setDrawdownBusy(false)
     setDrawdownError(null)
     setTranslation(null)
+    setTranslationBusy(false)
     setTranslationError(null)
     setDebrief(null)
     setDebriefError(null)
+    setBusy(false)
     setTaxWhatIf(0)
     setVhisWhatIf(0)
   }, [person?.id])
 
   async function handleDraftDrawdown(clientId: string) {
+    const seq = ++drawdownSeqRef.current
     setDrawdownBusy(true)
     setDrawdownError(null)
     try {
       const result = await postAi<DrawdownCopy>('drawdown', { clientId })
+      if (activeClientIdRef.current !== clientId || seq !== drawdownSeqRef.current) return
       setDrawdown(result)
     } catch {
+      if (activeClientIdRef.current !== clientId || seq !== drawdownSeqRef.current) return
       setDrawdownError('Unable to prepare the drawdown conversation guide right now. Please try again.')
     } finally {
-      setDrawdownBusy(false)
+      if (activeClientIdRef.current === clientId && seq === drawdownSeqRef.current) {
+        setDrawdownBusy(false)
+      }
     }
   }
 
   async function handleDraftTranslation(clientId: string) {
+    const seq = ++translationSeqRef.current
     setTranslationBusy(true)
     setTranslationError(null)
     try {
       const result = await postAi<Translation>('translate', { clientId })
+      if (activeClientIdRef.current !== clientId || seq !== translationSeqRef.current) return
       setTranslation(result)
     } catch {
+      if (activeClientIdRef.current !== clientId || seq !== translationSeqRef.current) return
       setTranslationError('Unable to prepare the plain-language explainer right now. Please try again.')
     } finally {
-      setTranslationBusy(false)
+      if (activeClientIdRef.current === clientId && seq === translationSeqRef.current) {
+        setTranslationBusy(false)
+      }
     }
   }
 
@@ -785,16 +806,22 @@ export function ClientWorkspace({
                       className="primary-button"
                       disabled={!transcriptId || busy}
                       onClick={async () => {
+                        const requestClientId = person.id
+                        const seq = ++debriefSeqRef.current
                         setBusy(true)
                         setDebriefError(null)
                         try {
-                          const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId })
+                          const result = await postAi<Debrief>('debrief', { clientId: requestClientId, transcriptId })
+                          if (activeClientIdRef.current !== requestClientId || seq !== debriefSeqRef.current) return
                           setDebrief(result)
                           await refreshClients('advisor')
                         } catch {
+                          if (activeClientIdRef.current !== requestClientId || seq !== debriefSeqRef.current) return
                           setDebriefError('Unable to generate meeting debrief right now. Please try again.')
                         } finally {
-                          setBusy(false)
+                          if (activeClientIdRef.current === requestClientId && seq === debriefSeqRef.current) {
+                            setBusy(false)
+                          }
                         }
                       }}
                     >

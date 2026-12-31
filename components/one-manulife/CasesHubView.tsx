@@ -17,6 +17,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
   const [tab, setTab] = useState<'supervisor' | 'ops' | 'all_cases'>('supervisor');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeIsError, setNoticeIsError] = useState(false);
 
   const flatProposals = useMemo(() => {
     return clients.flatMap((c) => {
@@ -55,6 +56,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
   ) {
     setBusyId(`${proposalId}-${action}`);
     setNotice(null);
+    setNoticeIsError(false);
     try {
       if (action === 'callback_confirmed') {
       const res = await fetch('/api/rails/callback', {
@@ -94,6 +96,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
       emitCaseSync(clientId, action);
       await onMutated?.();
     } catch {
+      setNoticeIsError(true);
       setNotice('Unable to update case status right now. Please try again.');
     } finally {
       setBusyId(null);
@@ -139,7 +142,14 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
       </div>
 
       {notice ? (
-        <div className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] text-xs font-semibold text-[#007A40]">
+        <div
+          role={noticeIsError ? 'alert' : 'status'}
+          className={`p-3 border border-l-4 text-xs font-semibold ${
+            noticeIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
+        >
           {notice}
         </div>
       ) : null}

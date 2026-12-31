@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 import type { HkDictionary } from '@/lib/i18n/hkCopy';
-import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
+import { formatProcessingChannelName, humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 import type {
   InsightRecord,
   TodayCockpitData,
@@ -102,7 +102,7 @@ export function TodayIntelligenceCockpit({
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-[#5B6172]">
                 <span>
-                  {item.evidenceSource} · {item.consentState}
+                  {humanizeDisplayCopy(formatProcessingChannelName(item.evidenceSource))} · {item.consentState}
                 </span>
                 <button
                   type="button"
@@ -252,7 +252,7 @@ export function TodayIntelligenceCockpit({
                     </span>
                   </div>
                   <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(item.headline)}</div>
-                  <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(item.evidenceSummary)}</div>
+                  <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(formatProcessingChannelName(item.evidenceSummary))}</div>
                 </div>
                 <button
                   type="button"
@@ -301,7 +301,7 @@ export function TodayIntelligenceCockpit({
                   <span className="text-[10px] text-[#5B6172]">{item.owner}</span>
                 </div>
                 <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(item.headline)}</div>
-                <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(item.evidenceSummary)}</div>
+                <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(formatProcessingChannelName(item.evidenceSummary))}</div>
               </div>
               <button
                 type="button"

@@ -74,7 +74,13 @@ export async function POST(request: NextRequest) {
     // =========================================================================
     // SCOPE 1: SELECTED CLIENT COPILOT (Privacy-Filtered + Persistent AI Memory)
     // =========================================================================
-    if (scope === 'client' && clientId) {
+    if (scope === 'client') {
+      if (!clientId) {
+        return NextResponse.json(
+          { error: 'Client is required for selected-client questions' },
+          { status: 400 },
+        );
+      }
       const [
         clientRes,
         holdingsRes,
@@ -274,8 +280,20 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
         .slice(0, 3)
         .map((b) => `${b.name} (Score ${b.closingScore} · ${b.primaryTrigger} · HK$${b.opportunityValueHkd.toLocaleString()})`);
       const expiredNames = bookDigest.filter((b) => b.filterTags.includes('risk_expired')).map((b) => b.name);
-
-      const fallbackText = `**${bookDigest.length}-Client Book Closing-Velocity Screening (Consented Data Only):**\n• **Top 3 Closest-to-Close:** ${top3.join('; ')}.\n• **Expired Risk Profiles (Need 2-Min Renewal):** ${expiredNames.length > 0 ? expiredNames.join(', ') : 'None'}.\n• *Privacy Guarantee:* Private health claims and unconsented pillars were excluded across all ${bookDigest.length} clients.`;
+      const concentratedNames = bookDigest
+        .filter((b) => b.filterTags.includes('ilp_concentration'))
+        .map((b) => b.name);
+      const partialConsent = bookDigest
+        .filter((b) => b.unsharedPillars.length > 0)
+        .slice(0, 8)
+        .map((b) => `${b.name} (${b.unsharedPillars.join(', ')})`);
+      const privacyLine = `Private health claims and unconsented pillars were excluded across all ${bookDigest.length} clients.`;
+      const questionLower = question.toLowerCase();
+      const fallbackText = /(expired|risk profile|concentration)/.test(questionLower)
+        ? `**Book Suitability & Concentration Screen (Consented Data Only):**\n• **Expired Risk Profiles (Need 2-Min Renewal):** ${expiredNames.length > 0 ? expiredNames.join(', ') : 'None'}.\n• **ILP concentration flags:** ${concentratedNames.length > 0 ? concentratedNames.join(', ') : 'None'}.\n• *Privacy Guarantee:* ${privacyLine}`
+        : /(consent|unshared|pillar)/.test(questionLower)
+          ? `**Partial Consent Opportunities (Consented Data Only):**\n• **Clients with unshared pillars:** ${partialConsent.length > 0 ? partialConsent.join('; ') : 'None'}.\n• *Privacy Guarantee:* ${privacyLine}`
+          : `**${bookDigest.length}-Client Book Closing-Velocity Screening (Consented Data Only):**\n• **Top 3 Closest-to-Close:** ${top3.join('; ')}.\n• **Expired Risk Profiles (Need 2-Min Renewal):** ${expiredNames.length > 0 ? expiredNames.join(', ') : 'None'}.\n• *Privacy Guarantee:* ${privacyLine}`;
 
       const aiRes = await generateGroundedVertexText({
         systemInstruction: `You are the One Manulife HK Advisor Book Intelligence Copilot. ${languageDirective(locale)} Answer using ONLY the privacy-filtered BOOK_DIGEST. Never mention medical claims or retail banking accounts. Rank clearly by closingScore and opportunityValueHkd.`,

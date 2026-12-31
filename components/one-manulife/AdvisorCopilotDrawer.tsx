@@ -80,15 +80,35 @@ export function AdvisorCopilotDrawer({
   const activeClientIdRef = useRef(clientId);
   activeClientIdRef.current = clientId;
   const querySeqRef = useRef(0);
+  const feedRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  function resetConversation() {
     querySeqRef.current += 1;
     setLoading(false);
     setMessages([]);
+    setInput('');
     setSavedNotice(null);
+  }
+
+  useEffect(() => {
+    resetConversation();
   }, [clientId]);
 
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.scrollTop = feed.scrollHeight;
+  }, [messages, loading, savedNotice, scope, open]);
+
   if (!open) return null;
+
+  function selectScope(next: 'client' | 'book' | 'knowledge') {
+    if (next === scope) return;
+    setScope(next);
+    resetConversation();
+  }
+
+  const clientScopeBlocked = scope === 'client' && !clientId;
 
   const demoChips =
     scope === 'client'
@@ -132,14 +152,22 @@ export function AdvisorCopilotDrawer({
           },
         ];
 
-  async function askQuestion(qText: string) {
+  async function askQuestion(qText: string, options?: { replaceConversation?: boolean }) {
     const trimmed = qText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed) return;
+    if (!options?.replaceConversation && loading) return;
+    if (scope === 'client' && !clientId) {
+      setSavedNotice({
+        text: 'Client records are still loading. Try again once the selected client is ready.',
+        isError: true,
+      });
+      return;
+    }
     const requestClientId = clientId;
     const seq = ++querySeqRef.current;
     setSavedNotice(null);
     const userMsg: ChatEntry = { id: `u-${Date.now()}`, role: 'advisor', text: trimmed };
-    setMessages((prev) => [...prev, userMsg]);
+    setMessages((prev) => (options?.replaceConversation ? [userMsg] : [...prev, userMsg]));
     setInput('');
     setLoading(true);
 
@@ -229,7 +257,7 @@ export function AdvisorCopilotDrawer({
             <button
               key={s.id}
               type="button"
-              onClick={() => setScope(s.id)}
+              onClick={() => selectScope(s.id)}
               className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
                 scope === s.id
                   ? 'bg-[#282B3E] text-white border-[#282B3E]'
@@ -252,8 +280,9 @@ export function AdvisorCopilotDrawer({
             <button
               key={chip.label}
               type="button"
-              onClick={() => askQuestion(chip.q)}
-              className="text-[11px] px-2.5 py-1.5 bg-[#F5F7F8] hover:bg-[#E9F7F0] border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] font-medium cursor-pointer text-left"
+              onClick={() => askQuestion(chip.q, { replaceConversation: true })}
+              disabled={clientScopeBlocked}
+              className="text-[11px] px-2.5 py-1.5 bg-[#F5F7F8] hover:bg-[#E9F7F0] border border-[#D4DAE2] hover:border-[#00A758] text-[#282B3E] font-medium cursor-pointer text-left disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {chip.label}
             </button>
@@ -261,10 +290,16 @@ export function AdvisorCopilotDrawer({
         </div>
 
         {/* Conversation Feed */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAFBFD]">
+        <div ref={feedRef} className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAFBFD]">
           {messages.length === 0 ? (
             <div className="p-4 bg-white border border-[#E2E6EA] text-xs text-[#5B6172] space-y-2">
-              <div className="font-bold text-[#282B3E]">Ask about this client, your book, or HK products</div>
+              <div className="font-bold text-[#282B3E]">
+                {scope === 'book'
+                  ? 'Ask about your 20-client book'
+                  : scope === 'knowledge'
+                    ? 'Ask about HK funds and product rules'
+                    : `Ask about ${clientName}`}
+              </div>
               <p>
                 Ask in <strong>English, Traditional Chinese, or Cantonese</strong>. Responses use only
                 client-shared records and enforce medical privacy and MPF consent rules automatically.
@@ -378,7 +413,7 @@ export function AdvisorCopilotDrawer({
           />
           <button
             type="submit"
-            disabled={loading || !input.trim()}
+            disabled={loading || !input.trim() || clientScopeBlocked}
             className="min-h-[44px] px-4 bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
           >
             {copy.copilot.send}

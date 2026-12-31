@@ -2,8 +2,6 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai'
 
 /** Canonical default model for every Vertex caller in this demo. */
 export const DEFAULT_VERTEX_MODEL = 'gemini-3.8-flash' as const
-/** @deprecated Prefer resolveVertexModel() — kept for call-site clarity. */
-export const PRIMARY_MODEL = DEFAULT_VERTEX_MODEL
 export const VERTEX_TIMEOUT_MS = 12_000
 
 /** Resolve the active Vertex model (env override, else gemini-3.8-flash). */

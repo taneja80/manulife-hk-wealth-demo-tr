@@ -11,7 +11,6 @@ type DemoState = {
   clients: EnrichedClient[]
   loaded: boolean
   error: string
-  approved: Record<string, boolean>
   surface: DemoSurface
 }
 
@@ -22,7 +21,6 @@ let state: DemoState = {
   clients: [],
   loaded: false,
   error: '',
-  approved: {},
   surface: 'advisor',
 }
 const listeners = new Set<() => void>()
@@ -123,5 +121,5 @@ export async function refreshClients(surface?: DemoSurface): Promise<EnrichedCli
 }
 
 export function resetLocalDemo() {
-  update({ ...state, approved: {}, selected: '' })
+  update({ ...state, selected: '' })
 }

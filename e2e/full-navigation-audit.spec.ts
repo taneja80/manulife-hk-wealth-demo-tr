@@ -27,7 +27,7 @@ async function unlockIfNeeded(page: Page, targetPath: string) {
 }
 
 test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate Audit', () => {
-  test('1. All /advisor sidebar routes (Today, Clients, Knowledge, Cases, Policy X-Ray, Protection Review, Support) work with zero dead links', async ({
+  test('1. All /advisor sidebar routes (Today, Clients, Actions, Library, Support) and Actions tabs work with zero dead links', async ({
     page,
   }) => {
     const pageErrors: string[] = [];
@@ -45,31 +45,30 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
     // No dead href="#" anchors
     expect(await page.locator('a[href="#"], a[href=""]').count()).toBe(0);
 
-    // 1) Policy X-Ray left-sidebar workbench
-    await page.locator('aside.sidebar').getByRole('button', { name: /Policy X-Ray/i }).click();
-    await expect(page.getByText(/Policy X-Ray Workbench/i)).toBeVisible({ timeout: 10_000 });
-
-    // 2) Protection Review left-sidebar workbench
-    await page.locator('aside.sidebar').getByRole('button', { name: /Protection Review/i }).click();
-    await expect(page.getByText(/Book-Wide Protection Review/i)).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText(/Interactive Protection Needs/i)).toBeVisible();
-
-    // 3) Cases left-sidebar hub (Supervisor Suitability + Ops)
-    await page
-      .locator('aside.sidebar')
-      .getByRole('link', { name: /^Cases$|Submissions & Cases/i })
-      .click();
+    // 1) Actions hub (Submissions & Cases, Policy X-Ray, Protection Review)
+    await page.locator('aside.sidebar').getByRole('link', { name: /^Actions$/i }).click();
     await expect(
       page.getByText(/Supervisor Approval Queue|Supervisor Suitability Queue/i).first(),
     ).toBeVisible({
       timeout: 10_000,
     });
 
-    // 4) Knowledge left-sidebar catalog
-    await page
-      .locator('aside.sidebar')
-      .getByRole('link', { name: /^Knowledge$|Fund & Rule Shelf/i })
-      .click();
+    await page.getByRole('tab', { name: /Policy X-Ray/i }).click();
+    await expect(page.getByText(/Policy X-Ray Workbench/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('tab', { name: /Protection Review/i }).click();
+    await expect(page.getByText(/Book-Wide Protection Review/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Interactive Protection Needs/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: /Submissions & Cases/i }).click();
+    await expect(
+      page.getByText(/Supervisor Approval Queue|Supervisor Suitability Queue/i).first(),
+    ).toBeVisible({
+      timeout: 10_000,
+    });
+
+    // 2) Library left-sidebar catalog (Fund & Rule Shelf)
+    await page.locator('aside.sidebar').getByRole('link', { name: /^Library$/i }).click();
     await expect(page.getByText(/Manulife MPF|HK Fund/i).first()).toBeVisible({ timeout: 10_000 });
 
     // 5) Support Centre button in sidebar footer

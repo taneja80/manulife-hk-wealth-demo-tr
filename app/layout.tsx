@@ -7,7 +7,6 @@ import './globals.css'
 export const metadata: Metadata = {
   title: 'Manulife Wealth Advisory | Hong Kong',
   description: 'An illustrative wealth and insurance advisory experience for Hong Kong.',
-  generator: 'v0.app',
   icons: {
     icon: [
       {

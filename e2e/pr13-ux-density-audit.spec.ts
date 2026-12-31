@@ -64,10 +64,10 @@ test.describe('PR 13 v2: Enterprise UX Density, Ambient Coaching, 1-Box Notes & 
       dock.getByText(/Natural Spoken Conversation Guide|Guided Conversation Pitch/i),
     ).toBeVisible({ timeout: 15_000 });
 
-    // Switch to Discussion Notes -> verify 1-box default with collapsed Auto-tag & options
-    await dock.getByRole('button', { name: /Discussion Notes & AI Memory/i }).click();
+    // Switch to Client Meeting Notes -> verify 1-box default with collapsed Auto-tag & options
+    await dock.getByRole('button', { name: /Client Meeting Notes/i }).click();
     await expect(dock.getByRole('button', { name: /Auto-tag & options/i })).toBeVisible();
-    await dock.getByRole('button', { name: /Close Call Pitch and Notes Dock/i }).click();
+    await dock.getByRole('button', { name: /Close Call Prep and Notes Dock/i }).click();
 
     // Diagnostics tab mounts segmented sub-tools one at a time
     await page.getByRole('button', { name: /^Diagnostics$/i }).click();

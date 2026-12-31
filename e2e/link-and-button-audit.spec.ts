@@ -51,7 +51,7 @@ test.describe('PR 9 Full-Site Link, Functional Control & Zero-Banking Audit', ()
     const todayQueueBtn = page.getByRole('button', { name: /Today queue/i }).first();
     if (await todayQueueBtn.isVisible()) {
       await todayQueueBtn.click();
-      await expect(page.getByRole('dialog', { name: /Today's Closing Action Queue/i })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: /Today's Priority Action Queue/i })).toBeVisible();
       await page.getByRole('button', { name: /Close Today Queue/i }).click();
     }
 
@@ -70,7 +70,7 @@ test.describe('PR 9 Full-Site Link, Functional Control & Zero-Banking Audit', ()
     await settingsBtn.click(); // close
 
     // Test high-velocity filter pills
-    for (const pillName of [/Maturing Policy/i, /Premium Step-Up/i, /Pre-Retirement/i, /Zero Protection/i, /All Clients/i]) {
+    for (const pillName of [/Maturing Soon/i, /Age-Band Step-Up/i, /Pre-Retirement/i, /No Manulife Cover/i, /All Clients/i]) {
       const pill = page.getByRole('button', { name: pillName }).first();
       if (await pill.isVisible()) {
         await pill.click();

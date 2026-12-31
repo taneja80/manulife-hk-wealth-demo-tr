@@ -26,7 +26,7 @@ async function unlockDemoIfNeeded(page: Page, targetPath: string) {
 }
 
 test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Verification', () => {
-  test('0. Health endpoint is green with 16 clients and privacy wall holds on /api/health-claims', async ({
+  test('0. Health endpoint is green (config-only) and privacy wall holds on /api/health-claims', async ({
     request,
   }) => {
     const healthRes = await request.get('/api/health');
@@ -66,7 +66,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     const tabletCtx = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     const tabletPage = await tabletCtx.newPage();
     await unlockDemoIfNeeded(tabletPage, '/advisor');
-    await expect(tabletPage.getByText(/CASE-2026-HK-0045|Book Overview|Closing-Velocity/i).first()).toBeVisible({
+    await expect(tabletPage.getByText(/CASE-2026-HK-0045|Book Overview|Priority Client Queue/i).first()).toBeVisible({
       timeout: 15_000,
     });
     const tabletOverflow = await tabletPage.evaluate(
@@ -99,6 +99,11 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
       timeout: 60_000,
     });
     await expect(page.getByText(/Demo database reset cleanly/i)).toBeVisible();
+
+    const full12Btn = page.getByRole('button', { name: /^12-Scene$/i });
+    if (await full12Btn.isVisible()) {
+      await full12Btn.click();
+    }
 
     const advisorFrame = page.frameLocator('iframe[title="One Manulife Advisor Workspace"]');
     const clientFrame = page.frameLocator('iframe[title="One Manulife Client Mobile App"]');
@@ -211,20 +216,20 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await expect(clientFrame.getByText(/Retirement \(MPF & TVC\) sharing withdrawn/i)).toBeVisible();
     await expect(mpfRow.getByText(/Not Shared/i)).toBeVisible();
 
-    // Scene 11 routes Advisor to Copilot — prove the live consent lock via MPF fee refusal
+    // Scene 11 routes Advisor to Reference Drawer — prove the live consent lock via MPF fee refusal
     const mpfProofBtn = advisorFrame.getByRole('button', {
-      name: /Check MPF fund fees \(Consent Proof\)/i,
+      name: /Review MPF fund fees|Check MPF fund fees \(Consent Proof\)/i,
     });
     await expect(mpfProofBtn).toBeVisible({ timeout: 15_000 });
     await mpfProofBtn.click();
     await expect(
-      advisorFrame.getByText(/GUARDRAIL REFUSAL|not shared|excluded from both the Advisor/i).first(),
+      advisorFrame.getByText(/Privacy Boundary|GUARDRAIL REFUSAL|not shared|excluded from both/i).first(),
     ).toBeVisible({ timeout: 20_000 });
 
     // -------------------------------------------------------------------------
     // BEAT 4 (Scene 12): Open Executive Impact Modal & verify live telemetry
     // -------------------------------------------------------------------------
-    await page.getByRole('button', { name: /Scene 12: Impact/i }).click();
+    await page.getByRole('button', { name: /Pilot & Governance|Scene 12: Impact/i }).click();
     await expect(
       page.getByRole('heading', { name: /The One Manulife Difference/i }),
     ).toBeVisible();

@@ -311,17 +311,26 @@ export async function requireDemoMutationAccess(req: NextRequest): Promise<NextR
   return null
 }
 
+const RATE_BUCKET_PRUNE_THRESHOLD = 500
+const RATE_BUCKET_PRUNE_COOLDOWN_MS = 30_000
+const RATE_BUCKET_MAX_SIZE = 2000
+
 type RateBucket = { count: number; resetAt: number }
 const rateBuckets = new Map<string, RateBucket>()
+let lastPruneAt = 0
 
-/** Simple in-memory fixed-window limiter (per serverless isolate). */
+/** Simple in-memory fixed-window limiter (per serverless isolate) with cooldown pruning and a hard cap. */
 export function allowRateLimitedRequest(
   key: string,
   limit: number,
   windowMs: number,
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
-  if (rateBuckets.size > 500) {
+  if (
+    rateBuckets.size > RATE_BUCKET_PRUNE_THRESHOLD &&
+    (now - lastPruneAt >= RATE_BUCKET_PRUNE_COOLDOWN_MS || now < lastPruneAt)
+  ) {
+    lastPruneAt = now
     for (const [k, v] of rateBuckets) {
       if (now >= v.resetAt) {
         rateBuckets.delete(k)
@@ -330,6 +339,12 @@ export function allowRateLimitedRequest(
   }
   const entry = rateBuckets.get(key)
   if (!entry || now >= entry.resetAt) {
+    if (!entry && rateBuckets.size >= RATE_BUCKET_MAX_SIZE) {
+      const oldestKey = rateBuckets.keys().next().value
+      if (oldestKey !== undefined) {
+        rateBuckets.delete(oldestKey)
+      }
+    }
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs })
     return { allowed: true, retryAfterSec: 0 }
   }
@@ -341,7 +356,11 @@ export function allowRateLimitedRequest(
 }
 
 export function clientIpFromRequest(req: NextRequest): string {
-  const forwarded = req.headers.get('x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'unknown'
-  return req.headers.get('x-real-ip') || 'unknown'
+  const vercelForwarded = req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
+  if (vercelForwarded) return vercelForwarded
+  const realIp = req.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp
+  const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  if (forwarded) return forwarded
+  return 'unknown'
 }

@@ -4,6 +4,7 @@ import {
   DEMO_AUTH_COOKIE,
   DEMO_PRESENTER_COOKIE,
   allowRateLimitedRequest,
+  clientIpFromRequest,
   constantTimeEqual,
   createDemoAuthCookieValue,
   createPresenterCookieValue,
@@ -218,6 +219,90 @@ describe('demo-auth security primitives', () => {
     const limited = allowRateLimitedRequest('prune-key-0', 1, 1000)
     expect(limited.allowed).toBe(false)
     expect(limited.retryAfterSec).toBe(1)
+  })
+  it('allowRateLimitedRequest enforces hard max-size cap (2000) under unexpired bursts with cooldown pruning', () => {
+    vi.useFakeTimers()
+    const start = new Date('2026-12-31T12:00:00.000Z').getTime()
+    vi.setSystemTime(start)
+
+    // Seed an oldest unexpired entry with limit 1 (second hit would be blocked if not evicted)
+    expect(allowRateLimitedRequest('burst-cap-oldest', 1, 300_000).allowed).toBe(true)
+    expect(allowRateLimitedRequest('burst-cap-oldest', 1, 300_000).allowed).toBe(false)
+
+    // Fill 2000 newer distinct unexpired keys within the same millisecond (exceeds cap of 2000)
+    for (let i = 0; i < 2000; i += 1) {
+      expect(allowRateLimitedRequest(`burst-cap-${i}`, 1, 300_000).allowed).toBe(true)
+    }
+
+    // Oldest unexpired key was evicted to bound memory at 2000 entries
+    expect(allowRateLimitedRequest('burst-cap-oldest', 1, 300_000).allowed).toBe(true)
+    // Newest key remains tracked and blocked inside its active window
+    expect(allowRateLimitedRequest('burst-cap-1999', 1, 300_000).allowed).toBe(false)
+  })
+
+  it('clientIpFromRequest prefers x-vercel-forwarded-for, then x-real-ip, then x-forwarded-for', () => {
+    const withVercel = makeJsonReq('POST', 'http://localhost:3000/api/auth', undefined, {
+      headers: {
+        'x-vercel-forwarded-for': '198.51.100.99',
+        'x-real-ip': '198.51.100.88',
+        'x-forwarded-for': '10.0.0.1, 198.51.100.99',
+      },
+    })
+    expect(clientIpFromRequest(withVercel)).toBe('198.51.100.99')
+
+    const withRealIp = makeJsonReq('POST', 'http://localhost:3000/api/auth', undefined, {
+      headers: {
+        'x-real-ip': '198.51.100.88',
+        'x-forwarded-for': '10.0.0.2',
+      },
+    })
+    expect(clientIpFromRequest(withRealIp)).toBe('198.51.100.88')
+
+    const withForwardedOnly = makeJsonReq('POST', 'http://localhost:3000/api/auth', undefined, {
+      headers: {
+        'x-forwarded-for': '203.0.113.77, 10.0.0.3',
+      },
+    })
+    expect(clientIpFromRequest(withForwardedOnly)).toBe('203.0.113.77')
+
+    const withNone = makeJsonReq('POST', 'http://localhost:3000/api/auth')
+    expect(clientIpFromRequest(withNone)).toBe('unknown')
+  })
+
+  it('POST auth rate limit keys on x-vercel-forwarded-for so spoofed x-forwarded-for cannot bypass it', async () => {
+    process.env.DEMO_ACCESS_PIN = '246810'
+    for (let i = 0; i < 10; i += 1) {
+      const failRes = await POST(
+        makeJsonReq(
+          'POST',
+          'http://localhost:3000/api/auth',
+          { pin: '000000', role: 'advisor' },
+          {
+            headers: {
+              'x-vercel-forwarded-for': '198.51.100.200',
+              'x-forwarded-for': `10.10.0.${i}`,
+            },
+          },
+        ),
+      )
+      expect(failRes.status).toBe(401)
+    }
+
+    const blockedRes = await POST(
+      makeJsonReq(
+        'POST',
+        'http://localhost:3000/api/auth',
+        { pin: '246810', role: 'advisor' },
+        {
+          headers: {
+            'x-vercel-forwarded-for': '198.51.100.200',
+            'x-forwarded-for': '10.10.0.250',
+          },
+        },
+      ),
+    )
+    expect(blockedRes.status).toBe(429)
+    expect(Number(blockedRes.headers.get('Retry-After'))).toBeGreaterThan(0)
   })
 })
 

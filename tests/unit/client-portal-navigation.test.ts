@@ -67,6 +67,8 @@ describe('Task 8: Static Regression Checks (Advisor-Only Callbacks, Masked Prese
     expect(fnBody).toContain('!res.ok');
     expect(src).toContain('formatProcessingChannelName(ev.source_system)');
     expect(src).toContain('humanizeDisplayCopy(ev.title)');
+    expect(src).toContain('proposalsForSurface(proposals, surface)');
+    expect(src).toContain("canClientEsignProposal(prop)");
   });
 
   it('removes SAMPLE_EXTERNAL_POLICIES and competitor names from ExternalPolicyXRayPanel client bundle', () => {
@@ -84,6 +86,8 @@ describe('Task 8: Static Regression Checks (Advisor-Only Callbacks, Masked Prese
     expect(ask).not.toContain('licensed-advice handoff boundary');
     expect(ask).not.toContain('Licensed Advisor Handoff (Zero Context Lost)');
     expect(ask).toContain('Connect with Your Licensed Advisor');
+    expect(ask).toContain('feed.scrollTop = feed.scrollHeight');
+    expect(ask).toContain('copy.askManulife.talkToAdvisor');
 
     const health = readRepoFile('components/one-manulife/PrivateHealthVault.tsx');
     expect(health).not.toContain('(Demo)');

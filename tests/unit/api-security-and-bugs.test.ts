@@ -791,6 +791,44 @@ describe('Task 3: Client APIs, Cross-Client IDOR, Role Guards, Validation & Erro
     expect(clientToggle.status).toBe(200)
   })
 
+  it('POST /api/rails/submit rejects client e-sign of an unsent draft and accepts a sent proposal', async () => {
+    const draftAttempt = await railsSubmitPost(
+      makeReq('POST', 'http://localhost:3000/api/rails/submit', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: advisorCookie,
+        body: {
+          action: 'client_esign',
+          client_id: KELVIN_WONG_ID,
+          proposal_id: KELVIN_PROPOSAL_ID,
+        },
+      }),
+    )
+    expect(draftAttempt.status).toBe(409)
+    expect(mockDb.proposals.find((proposal) => proposal.id === KELVIN_PROPOSAL_ID)?.rail_status).toBe('Draft')
+
+    const kelvinProposal = mockDb.proposals.find((proposal) => proposal.id === KELVIN_PROPOSAL_ID)
+    if (kelvinProposal) {
+      kelvinProposal.status = 'Sent'
+      kelvinProposal.rail_status = 'Sent'
+    }
+    const sentAttempt = await railsSubmitPost(
+      makeReq('POST', 'http://localhost:3000/api/rails/submit', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: advisorCookie,
+        body: {
+          action: 'client_esign',
+          client_id: KELVIN_WONG_ID,
+          case_id: KELVIN_CASE_ID,
+          proposal_id: KELVIN_PROPOSAL_ID,
+        },
+      }),
+    )
+    expect(sentAttempt.status).toBe(200)
+    expect(mockDb.proposals.find((proposal) => proposal.id === KELVIN_PROPOSAL_ID)?.rail_status).toBe(
+      'Client Approved',
+    )
+  })
+
   it('POST /api/rails/submit scopes proposal updates by client_id and returns 404 when proposal belongs to another client', async () => {
     const res = await railsSubmitPost(
       makeReq('POST', 'http://localhost:3000/api/rails/submit', {

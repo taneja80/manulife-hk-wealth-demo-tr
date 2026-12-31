@@ -104,6 +104,8 @@ describe('Deterministic AI Refusals (checkDeterministicAiRefusal)', () => {
     });
     expect(enRes.refused).toBe(true);
     expect(enRes.suggestHumanHandoff).toBe(true);
+    expect(enRes.response).toContain('Book a Call with Alex Cheung (Share Chat Summary)');
+    expect(enRes.response).not.toContain('Talk to my advisor');
 
     const yueRes = checkDeterministicAiRefusal({
       surface: 'client',

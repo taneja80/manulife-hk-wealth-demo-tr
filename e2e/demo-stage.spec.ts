@@ -139,11 +139,13 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await publishBtn.click();
     await expect(advisorFrame.getByText(/Published Plan v2|Proposal sent to/i)).toBeVisible();
 
-    // Scene 8: Client E-Signs on phone
+    // Scene 8: Client E-Signs the published Rev. 2 proposal, not an unsent draft
     await page.getByRole('button', { name: /#8/i }).click();
-    const esignBtn = clientFrame
-      .getByRole('button', { name: /E-Sign & Approve This Version|E-Sign & Approve Proposal/i })
-      .first();
+    const sentProposal = clientFrame.locator('[data-rail-status="Sent"]');
+    await expect(sentProposal.getByText(/Updated Proposal \(Rev\. 2\)/i)).toBeVisible({ timeout: 15_000 });
+    const esignBtn = sentProposal.getByRole('button', {
+      name: /E-Sign & Approve This Version|E-Sign & Approve Proposal/i,
+    });
     await expect(esignBtn).toBeVisible({ timeout: 15_000 });
     await esignBtn.scrollIntoViewIfNeeded();
     await Promise.all([
@@ -154,6 +156,10 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
       esignBtn.click(),
     ]);
     await expect(esignBtn).toBeHidden({ timeout: 15_000 });
+    await expect(clientFrame.locator('[data-rail-status="Client Approved"]').getByText(/Updated Proposal \(Rev\. 2\)/i)).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(advisorFrame.getByText(/Signed by Client/i).first()).toBeVisible({ timeout: 15_000 });
 
     // Advisor runs Supervisor Suitability Sign-Off & submits to Manulife ILP
     const supBtn = advisorFrame

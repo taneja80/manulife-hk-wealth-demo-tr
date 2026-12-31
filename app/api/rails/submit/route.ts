@@ -61,11 +61,30 @@ export async function POST(request: NextRequest) {
     const railName = external_rail_name || 'LifeCo ILAS Policy Admin';
 
     if (action === 'client_esign' && proposal_id) {
+      const { data: proposal, error: lookupError } = await supabase
+        .from('proposals')
+        .select('id, status, rail_status')
+        .eq('id', proposal_id)
+        .eq('client_id', client_id)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!proposal) {
+        return NextResponse.json({ error: 'Proposal not found for client' }, { status: 404 });
+      }
+      const railState = String(proposal.rail_status || proposal.status || 'Draft');
+      if (railState !== 'Sent') {
+        return NextResponse.json(
+          { error: 'Only a proposal sent to the client can be e-signed' },
+          { status: 409 },
+        );
+      }
+
       const { data: updated, error } = await supabase
         .from('proposals')
         .update({ status: 'Approved', rail_status: 'Client Approved' })
         .eq('id', proposal_id)
         .eq('client_id', client_id)
+        .eq('rail_status', 'Sent')
         .select('id');
       if (error) throw error;
       if (!updated || updated.length === 0) {

@@ -320,7 +320,7 @@ export function RetirementReadinessCard({
               <strong className="text-[#282B3E]">eMPF Platform</strong>. To respect trustee boundaries and MPF
               intermediary conduct rules, One Manulife prepares your consolidation and TVC checklist here and hands
               execution cleanly to eMPF —{' '}
-              <strong className="text-[#282B3E]">we never fake a &ldquo;Submitted&rdquo; status without provider confirmation.</strong>
+              <strong className="text-[#282B3E]">Status updates to Submitted only after Manulife Processing confirms receipt.</strong>
             </p>
 
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3 text-xs space-y-1">

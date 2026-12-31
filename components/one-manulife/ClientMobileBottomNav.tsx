@@ -33,7 +33,7 @@ export function resolveClientPortalTab(tab?: string): ResolvedClientPortalTab {
 }
 
 interface ClientMobileBottomNavProps {
-  activeTab: ClientNavTab;
+  activeTab: ClientNavTab | null;
   onSelectTab: (tab: ClientNavTab) => void;
   forceShow?: boolean; // True when rendered inside /demo-stage mobile phone frame
   pendingApprovalsCount?: number;

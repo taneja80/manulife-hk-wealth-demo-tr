@@ -66,6 +66,7 @@ export function ApprovalsAndRailsTimeline({
   const [loadingTimeline, setLoadingTimeline] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadTimeline = useCallback(async () => {
     setLoadingTimeline(true);
@@ -120,6 +121,7 @@ export function ApprovalsAndRailsTimeline({
     const channelLabel = formatProcessingChannelName(rawChannelName);
     setBusyId(`${proposalId}-${outcome}`);
     setBanner(null);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/rails/callback', {
         method: 'POST',
@@ -132,7 +134,10 @@ export function ApprovalsAndRailsTimeline({
           external_rail_name: rawChannelName,
         }),
       });
-      if (!res.ok) throw new Error('Callback failed');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Callback failed');
+      }
       setBanner(
         outcome === 'confirmed'
           ? `Confirmation received from ${channelLabel}: status updated to Confirmed on both advisor and client views.`
@@ -144,6 +149,12 @@ export function ApprovalsAndRailsTimeline({
       }
       await loadTimeline();
       await onMutated?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message !== 'Callback failed'
+          ? err.message
+          : 'Unable to record processing update right now. Please try again.'
+      );
     } finally {
       setBusyId(null);
     }
@@ -157,6 +168,14 @@ export function ApprovalsAndRailsTimeline({
           className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] rounded-md px-4 py-3 text-xs text-[#007A40] font-medium"
         >
           {banner}
+        </div>
+      ) : null}
+      {errorMsg ? (
+        <div
+          role="alert"
+          className="bg-[#FFF3F1] border border-[#F5C2BB] border-l-4 border-l-[#EC6453] rounded-md px-4 py-3 text-xs text-[#C63D2F] font-medium"
+        >
+          {errorMsg}
         </div>
       ) : null}
 
@@ -411,8 +430,8 @@ export function ApprovalsAndRailsTimeline({
                     </button>
                   ) : null}
 
-                  {/* Demo Callback Controls when Submitted */}
-                  {railState === 'With Provider: Awaiting confirmation' ? (
+                  {/* Advisor-only Processing Callback Controls when Submitted */}
+                  {surface === 'advisor' && railState === 'With Provider: Awaiting confirmation' ? (
                     <>
                       <button
                         type="button"
@@ -466,7 +485,7 @@ export function ApprovalsAndRailsTimeline({
                   <span className="text-[11px] font-semibold text-[#5B6172]">
                     {formatPillarHumanName(ev.pillar)}
                   </span>
-                  <span className="text-[11px] text-[#5B6172]">· {ev.source_system}</span>
+                  <span className="text-[11px] text-[#5B6172]">· {humanizeDisplayCopy(formatProcessingChannelName(ev.source_system))}</span>
                   <span className="text-[11px] text-[#5B6172] ml-auto tabular-nums">
                     {new Date(ev.created_at).toLocaleString('en-HK')}
                   </span>

@@ -27,6 +27,7 @@ interface ClientHomeSummaryCardProps {
   onActionRenewOrReview: () => void;
   onActionViewApprovals: () => void;
   onExplorePillar: (pillar: 'protection' | 'ilp' | 'retirement' | 'investment') => void;
+  onOpenPrivateHealthVault?: () => void;
   onOpenLifeMilestone: () => void;
   onOpenPolicyUpload: () => void;
   onAdvisorReachLogged?: () => Promise<void> | void;
@@ -44,6 +45,7 @@ export function ClientHomeSummaryCard({
   onActionRenewOrReview,
   onActionViewApprovals,
   onExplorePillar,
+  onOpenPrivateHealthVault,
   onOpenLifeMilestone,
   onOpenPolicyUpload,
   onAdvisorReachLogged,
@@ -298,13 +300,22 @@ export function ClientHomeSummaryCard({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onExplorePillar('protection')}
-                className="w-full min-h-[40px] px-3 py-2 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white font-semibold cursor-pointer"
-              >
-                Open Life Coverage &amp; Private Health Vault 🔒 →
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onExplorePillar('protection')}
+                  className="w-full min-h-[40px] px-3 py-2 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white font-semibold cursor-pointer"
+                >
+                  Open Life &amp; Protection →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenPrivateHealthVault?.()}
+                  className="w-full min-h-[40px] px-3 py-2 rounded border border-[#00A758] text-[#007A40] bg-[#E9F7F0]/50 hover:bg-[#E9F7F0] font-semibold cursor-pointer"
+                >
+                  Private Health Vault 🔒 →
+                </button>
+              </div>
             </div>
           ) : null}
         </div>

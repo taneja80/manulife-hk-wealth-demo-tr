@@ -39,16 +39,17 @@ import {
 } from '@/lib/format'
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness'
 
-type PortalTab = 'home' | 'wealth' | 'goals' | 'activity' | 'ask' | 'health' | 'consent'
+export type PortalTab = 'home' | 'wealth' | 'goals' | 'activity' | 'ask' | 'health' | 'consent'
 type WealthSegment = 'holdings_models' | 'protection'
 type GoalsSegment = 'goals_retirement' | 'review_life'
 type ActivityMode = 'approvals' | 'documents'
 type ProfileMode = 'consent' | 'health'
 
-function portalToNavTab(tab: PortalTab): ClientNavTab {
+export function portalToNavTab(tab: PortalTab): ClientNavTab | null {
   if (tab === 'wealth') return 'wealth'
   if (tab === 'goals') return 'goals'
   if (tab === 'activity') return 'activity'
+  if (tab === 'ask' || tab === 'consent' || tab === 'health') return null
   return 'home'
 }
 
@@ -106,6 +107,11 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
 
   useOneManulifeSync(onSync)
   useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
+  useEffect(() => {
+    if (person?.preferred_currency) {
+      setCurrency(normalizeDisplayCurrency(person.preferred_currency))
+    }
+  }, [person?.id, person?.preferred_currency])
 
   if (!demo.loaded || !person) return <main className="content"><p className="empty-state">{demo.error || 'Loading your financial picture…'}</p></main>
 
@@ -130,9 +136,12 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
 
   const pendingApprovalsCount = person.proposals.filter(
-    (proposal) => proposal.status !== 'Approved for Execution' && !demo.approved[proposal.id],
+    (proposal) => proposal.status !== 'Approved for Execution' && proposal.rail_status !== 'Confirmed',
   ).length
   const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
+  const hasAdvisorAccessRequest = consents.some(
+    (consent) => !consent.shared_with_advisor && Boolean(consent.access_requested_at),
+  )
 
   const primaryTabs: Array<{ id: ClientNavTab; label: string; badge?: number }> = [
     { id: 'home', label: copy.navClient.home },
@@ -190,30 +199,79 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
       />
     ) : null}
     {!embedMobile && (
-      <div className="page-heading">
-        <div>
-          <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
-          <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
-          <p className="hidden sm:block">A clearer view of your finances. A more confident way forward.</p>
+      <>
+        <div className="page-heading">
+          <div>
+            <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
+            <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+            <p className="hidden sm:block">A clearer view of your finances. A more confident way forward.</p>
+          </div>
+          <div className="hidden md:flex flex-col items-end gap-1">
+            <label className="currency-label">
+              <span className="sr-only">Currency</span>
+              <select
+                aria-label="Display currency"
+                value={currency}
+                onChange={(event) => setCurrency(normalizeDisplayCurrency(event.target.value))}
+              >
+                {(['HKD', 'USD', 'CNY'] as const).map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+            {currency !== 'HKD' ? (
+              <span className="text-[11px] text-[#5B6172]">
+                {ILLUSTRATIVE_FX_RATES[currency].basisLabel}
+              </span>
+            ) : null}
+          </div>
         </div>
-        <div className="heading-actions flex flex-col items-end gap-1">
+        <div className="flex md:hidden flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPortalTab('ask')}
+              className={`min-h-[36px] px-3 py-1.5 text-[11px] font-semibold rounded-full transition-colors cursor-pointer ${
+                portalTab === 'ask'
+                  ? 'bg-[#282B3E] text-white'
+                  : 'bg-[#F4F6F9] text-[#282B3E] border border-[#E2E6EA]'
+              }`}
+            >
+              {copy.navClient.ask}
+            </button>
+            <button
+              type="button"
+              onClick={() => goProfile('consent')}
+              className={`min-h-[36px] px-3 py-1.5 text-[11px] font-semibold rounded-full transition-colors cursor-pointer inline-flex items-center gap-1 ${
+                portalTab === 'consent' || portalTab === 'health'
+                  ? 'bg-[#00A758] text-white'
+                  : 'bg-white text-[#282B3E] border border-[#E2E6EA]'
+              }`}
+            >
+              <span>⚙ {copy.navClient.privacyHealth}</span>
+              {unsharedPillarsCount > 0 ? (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EC6453] text-white text-[9px] font-bold tabular-nums">
+                  {unsharedPillarsCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
           <label className="currency-label">
             <span className="sr-only">Currency</span>
             <select
               aria-label="Display currency"
               value={currency}
               onChange={(event) => setCurrency(normalizeDisplayCurrency(event.target.value))}
+              className="min-h-[36px]"
             >
               {(['HKD', 'USD', 'CNY'] as const).map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
           {currency !== 'HKD' ? (
-            <span className="text-[11px] text-[#5B6172]">
+            <span className="w-full text-[11px] text-[#5B6172]">
               {ILLUSTRATIVE_FX_RATES[currency].basisLabel}
             </span>
           ) : null}
         </div>
-      </div>
+      </>
     )}
     {embedMobile && (
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -221,7 +279,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
           <h1 className="text-xl font-bold tracking-tight mt-1">Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setPortalTab('ask')}
@@ -231,7 +289,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
                 : 'bg-[#F4F6F9] text-[#282B3E] border border-[#E2E6EA]'
             }`}
           >
-            ✦ {copy.navClient.ask}
+            {copy.navClient.ask}
           </button>
           <button
             type="button"
@@ -249,6 +307,17 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
               </span>
             ) : null}
           </button>
+          <label className="currency-label">
+            <span className="sr-only">Currency</span>
+            <select
+              aria-label="Display currency"
+              value={currency}
+              onChange={(event) => setCurrency(normalizeDisplayCurrency(event.target.value))}
+              className="min-h-[34px]"
+            >
+              {(['HKD', 'USD', 'CNY'] as const).map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
         </div>
       </div>
     )}
@@ -294,7 +363,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
                 : 'bg-[#F4F6F9] border border-[#E2E6EA] text-[#282B3E] hover:border-[#282B3E]'
             }`}
           >
-            ✦ {copy.navClient.ask}
+            {copy.navClient.ask}
           </button>
           <button
             type="button"
@@ -325,13 +394,15 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           onConsentMutated={refreshClient}
           onOpenFullConsentCentre={() => goProfile('consent')}
         />
-        <ConsentValueExchangeNudge
-          clientId={person.id}
-          consents={consents}
-          advisorName="Alex Cheung"
-          onUpdated={() => { void refreshClients('client') }}
-          onOpenConsentCentre={() => goProfile('consent')}
-        />
+        {hasAdvisorAccessRequest ? (
+          <ConsentValueExchangeNudge
+            clientId={person.id}
+            consents={consents}
+            advisorName="Alex Cheung"
+            onUpdated={() => { void refreshClients('client') }}
+            onOpenConsentCentre={() => goProfile('consent')}
+          />
+        ) : null}
         {holistic ? (
           <ClientHomeSummaryCard
             clientId={person.id}
@@ -356,19 +427,25 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
               }
               goWealth('holdings_models', 'plan-portfolio-builder')
             }}
+            onOpenPrivateHealthVault={() => goProfile('health')}
             onOpenLifeMilestone={() => goGoals('review_life', 'plan-life-events')}
             onOpenPolicyUpload={() => goWealth('protection')}
           />
         ) : null}
-        <div id="my-wealth-drilldown">
-          <HoldingsDrilldownPanel
-            holdings={person.holdings}
-            riskProfile={person.risk_profile}
-            surface="client"
-            currency={currency}
-            onActionCta={() => goWealth('holdings_models', 'plan-portfolio-builder')}
-            actionCtaLabel="Explore Model Portfolios →"
-          />
+        <div className="bg-white border border-[#E2E6EA] rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5">
+            <div className="font-bold text-[#282B3E] text-[13px]">Holdings &amp; Asset Mix</div>
+            <div className="text-[#5B6172]">
+              View your full fund breakdown, concentration, fees, and model portfolio comparisons in My Wealth.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => goWealth('holdings_models')}
+            className="min-h-[38px] px-3.5 py-1.5 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white font-semibold shrink-0 cursor-pointer"
+          >
+            Explore Full Holdings &amp; Asset Mix →
+          </button>
         </div>
         {person.goals.length > 0 ? (
           <div className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] rounded-md p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">

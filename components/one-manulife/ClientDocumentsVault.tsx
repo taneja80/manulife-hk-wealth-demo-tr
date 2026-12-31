@@ -147,7 +147,7 @@ export function ClientDocumentsVault({
                   onClick={() => onExplainInAskManulife(doc.explainPrompt)}
                   className="min-h-[36px] px-3 py-1.5 bg-[#E9F7F0] border border-[#00A758] text-[#007A40] hover:bg-[#D5F2E3] font-semibold cursor-pointer"
                 >
-                  ✦ Explain in Ask Manulife
+                  Explain in Ask Manulife
                 </button>
               ) : null}
             </div>

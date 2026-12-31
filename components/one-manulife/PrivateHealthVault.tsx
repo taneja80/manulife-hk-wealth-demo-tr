@@ -147,7 +147,7 @@ export function PrivateHealthVault({
           </div>
           <div>
             <div className="text-[#A8B0C2] uppercase text-[10px]">Pre-Approval Hotline (HK 24h)</div>
-            <div className="font-bold text-sm tabular-nums mt-0.5">+852 2108 1188 (Demo)</div>
+            <div className="font-bold text-sm tabular-nums mt-0.5">+852 2108 1188</div>
           </div>
           <div>
             <div className="text-[#A8B0C2] uppercase text-[10px]">Authoritative System</div>

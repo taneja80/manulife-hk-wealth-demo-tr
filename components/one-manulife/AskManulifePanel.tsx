@@ -116,7 +116,7 @@ export function AskManulifePanel({
           event_type: 'ai_warm_handoff_to_advisor',
           title: `Client Callback Request from ${clientName}: Requested licensed advice ("${lastUserQ.slice(0, 70)}") · Slot: ${selectedSlot}`,
           status_badge: 'Awaiting confirmation',
-          source_system: 'Ask Manulife (J8 Escalation)',
+          source_system: 'Ask Manulife',
           next_actor: 'Advisor (Alex Cheung): Review context & confirm meeting slot',
           payload: { lastUserQuestion: lastUserQ, preferredSlot: selectedSlot, locale },
         }),
@@ -160,8 +160,7 @@ export function AskManulifePanel({
       <div className="p-4 space-y-3 min-h-[240px] max-h-[420px] overflow-y-auto bg-[#FAFBFD]">
         {messages.length === 0 ? (
           <p className="text-xs text-[#5B6172]">
-            Tap any quick question above (or type in English, Traditional Chinese, or Cantonese) to test grounded
-            explanations and our licensed-advice handoff boundary.
+            Select a question above or type in English, Traditional Chinese, or Cantonese.
           </p>
         ) : (
           messages.map((m) => (
@@ -193,7 +192,7 @@ export function AskManulifePanel({
               {m.suggestHumanHandoff ? (
                 <div className="mt-3 p-3 bg-white border border-[#E2E6EA] space-y-2.5">
                   <div className="font-bold text-[#282B3E]">
-                    Licensed Advisor Handoff (Zero Context Lost)
+                    Connect with Your Licensed Advisor
                   </div>
                   <select
                     value={selectedSlot}

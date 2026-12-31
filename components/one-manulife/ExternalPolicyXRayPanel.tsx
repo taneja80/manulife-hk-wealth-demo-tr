@@ -3,11 +3,32 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
-import {
-  SAMPLE_EXTERNAL_POLICIES,
-  type MaskedExternalPolicyRecord,
-} from '@/data/sample-external-policies';
+import type { MaskedExternalPolicyRecord } from '@/data/sample-external-policies';
 import { EpistemicBadge, emitCaseSync } from './EpistemicPrimitives';
+
+interface ExternalPolicyPreset {
+  id: string;
+  label: string;
+  category: string;
+}
+
+const FALLBACK_MASKED_PRESETS: ExternalPolicyPreset[] = [
+  {
+    id: 'preset-external-1',
+    label: 'External Critical Illness & Medical Schedule',
+    category: 'Critical Illness & Basic Hospital',
+  },
+  {
+    id: 'preset-external-2',
+    label: 'External Investment-Linked Schedule',
+    category: 'Investment-Linked Assurance (ILAS)',
+  },
+  {
+    id: 'preset-external-3',
+    label: 'External Renewable Term Schedule',
+    category: 'Renewable Term Life',
+  },
+];
 
 export interface XRayProposalSeed {
   title: string;
@@ -34,6 +55,7 @@ export function ExternalPolicyXRayPanel({
   onFastTrackProposal,
 }: ExternalPolicyXRayPanelProps) {
   const [scans, setScans] = useState<MaskedExternalPolicyRecord[]>([]);
+  const [presets, setPresets] = useState<ExternalPolicyPreset[]>(FALLBACK_MASKED_PRESETS);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
@@ -49,8 +71,12 @@ export function ExternalPolicyXRayPanel({
       if (!res.ok) throw new Error('Failed to load scans');
       const data = await res.json();
       setScans(Array.isArray(data.scans) ? data.scans : []);
+      if (Array.isArray(data.presets) && data.presets.length > 0) {
+        setPresets(data.presets);
+      }
     } catch {
       setScans([]);
+      setPresets(FALLBACK_MASKED_PRESETS);
     } finally {
       setLoading(false);
     }
@@ -99,13 +125,15 @@ export function ExternalPolicyXRayPanel({
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedFileName(file.name);
-    // Pick best matching preset from filename keywords for realistic instant extraction
+    // Pick best matching server-masked preset from filename keywords without bundling competitor names
     const lower = file.name.toLowerCase();
-    const presetId = lower.includes('ilas') || lower.includes('ilp') || lower.includes('pru')
-      ? 'preset-pru-highfee-ilas'
-      : lower.includes('term') || lower.includes('sun')
-      ? 'preset-sunlife-term-stepup'
-      : 'preset-aia-ci-medical';
+    const matchByCategory = (needle: string) =>
+      presets.find((p) => p.category.toLowerCase().includes(needle))?.id;
+    const presetId = lower.includes('ilas') || lower.includes('ilp')
+      ? matchByCategory('ilas') || presets[1]?.id || 'preset-external-2'
+      : lower.includes('term')
+      ? matchByCategory('term') || presets[2]?.id || 'preset-external-3'
+      : presets[0]?.id || 'preset-external-1';
     runScan(presetId, file.name);
   }
 
@@ -171,10 +199,10 @@ export function ExternalPolicyXRayPanel({
 
         <div className="lg:col-span-7 space-y-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-[#282B3E]">
-            Or Load 1-Click Synthetic HK Sample Schedule (5-Second Boardroom Demo)
+            Or load a sample HK policy schedule
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {SAMPLE_EXTERNAL_POLICIES.map((preset) => (
+            {presets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -183,12 +211,10 @@ export function ExternalPolicyXRayPanel({
                 className="min-h-[68px] p-2.5 bg-white border border-[#D4DAE2] hover:border-[#00A758] hover:bg-[#E9F7F0]/40 text-left transition-colors cursor-pointer"
               >
                 <div className="text-[10px] font-bold uppercase text-[#007A40]">
-                  {isAdvisor ? preset.insurer_name_internal.split(' ')[0] : 'External'} · {preset.policy_category.split(' ')[0]}
+                  {isAdvisor ? preset.category : `External · ${preset.category.split(' ')[0]}`}
                 </div>
                 <div className="text-xs font-bold text-[#282B3E] mt-0.5 line-clamp-2">
-                  {isAdvisor
-                    ? preset.plan_name
-                    : preset.plan_name.replace(/\b(AIA|Prudential|Sun Life)\b/gi, 'External')}
+                  {preset.label}
                 </div>
               </button>
             ))}

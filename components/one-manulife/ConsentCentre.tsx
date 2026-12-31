@@ -12,6 +12,7 @@ import {
   broadcastOneManulifeSync,
 } from '@/lib/types/one-manulife';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import { isConsentActive } from '@/lib/quant/holisticSummary';
 
 interface ConsentCentreProps {
   clientId: string;
@@ -52,10 +53,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
     loadConsents();
   }, [loadConsents]);
 
-  const isPillarShared = (p: PillarKey) => {
-    const row = consents.find((c) => c.pillar === p);
-    return row ? row.shared_with_advisor : true;
-  };
+  const isPillarShared = (p: PillarKey) => isConsentActive(consents, p, 'advisor');
 
   const smartBundleActive = SMART_BUNDLE_PILLARS.every((p) => isPillarShared(p));
 
@@ -74,7 +72,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
               shared_with_advisor: enable,
               action: enable ? 'granted' : 'withdrawn',
               actor_role: 'Client',
-              purpose: 'Annual Review Smart Bundle (Life, ILP, MPF & iFUNDS)',
+              purpose: 'Annual Review Sharing (Life, ILP, MPF & iFUNDS)',
             }),
           })
         )
@@ -83,13 +81,13 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       logDemoEvent(enable ? 'consent_granted' : 'consent_withdrawn', { bundle: 'smart_4_pillar' }, clientId);
       setBanner(
         enable
-          ? 'Annual Review Smart Bundle enabled: Life, ILP, MPF & iFUNDS shared with your advisor. Health claims stay strictly private.'
+          ? 'Annual Review Sharing enabled: Life, ILP, MPF & iFUNDS shared with your advisor. Health claims stay strictly private.'
           : 'All 4 wealth & protection pillars paused from advisor sharing. Your standalone Manulife & eMPF services remain unaffected.'
       );
       await loadConsents();
       await onConsentMutated?.();
     } catch {
-      setBanner('Could not update Smart Bundle right now.');
+      setBanner('Could not update Annual Review Sharing right now.');
     } finally {
       setSavingKey(null);
     }
@@ -116,7 +114,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       setBanner(
         nextShared
           ? `${PILLAR_LABELS[pillar].title} sharing enabled for your advisor.`
-          : `${PILLAR_LABELS[pillar].title} sharing withdrawn. Advisor view and AI context updated immediately — your standalone access is unaffected.`
+          : `${PILLAR_LABELS[pillar].title} sharing withdrawn. Sharing preferences updated immediately — your standalone access is unaffected.`
       );
       await loadConsents();
       await onConsentMutated?.();
@@ -150,15 +148,15 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
         </div>
       ) : null}
 
-      {/* 1-Tap Annual Review Smart Bundle */}
+      {/* Annual Review Sharing */}
       <div className="bg-white border-2 border-[#00A758] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 bg-[#00A758] text-white">
-              RECOMMENDED · 1-TAP SETUP
+              RECOMMENDED · QUICK SETUP
             </span>
             <span className="text-xs font-bold text-[#282B3E]">
-              Annual Review Smart Bundle (Life · ILP · MPF · iFUNDS)
+              Annual Review Sharing (Life · ILP · MPF · iFUNDS)
             </span>
           </div>
           <p className="text-xs text-[#5B6172]">
@@ -204,7 +202,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
             ) : (
               ORDERED_PILLARS.map((pillarKey) => {
                 const row = consents.find((c) => c.pillar === pillarKey);
-                const shared = row ? row.shared_with_advisor : true;
+                const shared = isPillarShared(pillarKey);
                 const requested = Boolean(row?.access_requested_at) && !shared;
                 const meta = PILLAR_LABELS[pillarKey];
 

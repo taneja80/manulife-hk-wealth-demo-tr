@@ -1,70 +1,131 @@
 /* One Manulife Hong Kong - PR 14 Visual Polish Layer
- * Softens nested sharp borders, trims top demo chrome to 36px, and elevates executive typography.
+ * Unifies border-radius geometry (6px cards/panels/drawers/popovers, 5px buttons),
+ * trims top demo chrome to 36px, and applies calm hover/focus transitions across
+ * legacy .panel containers and Tailwind surfaces. All rules live inside
+ * @layer components so Tailwind @layer utilities take precedence without !important.
  */
 
-/* Slimmer Executive Demo Bar (36px) */
-.demo-bar {
-  min-height: 36px !important;
-  padding-top: 4px !important;
-  padding-bottom: 4px !important;
-}
-
-/* Soften card geometry across panels & metric cards */
-.panel,
-.metric-card,
-.modal,
-.proposal-card,
-.path-card {
-  border-radius: 6px !important;
-  border-color: #e4e8ed !important;
-  box-shadow: 0 1px 2px rgba(40, 43, 62, 0.035);
-}
-
-/* Calmer primary & outline button geometry */
-.primary-button,
-.outline-button,
-.demo-add,
-.reset-button,
-.mode-pill {
-  border-radius: 5px !important;
-}
-
-/* Rounded soft status pills */
-.intent-badge,
-.live-badge,
-.internal-badge {
-  border-radius: 999px !important;
-}
-
-/* Improved sidebar breathing room & refined hover */
-.rail-nav a,
-.rail-nav button {
-  border-radius: 0 4px 4px 0;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-/* Comfortable readable body floor on client mobile */
-.portal-content p,
-.portal-content li {
-  line-height: 1.5;
-}
-
-/* Keep polished chrome from expanding the document width on phones */
-.app-header,
-.demo-bar,
-.app-frame {
-  max-width: 100%;
-  overflow-x: hidden;
-}
-
-@media (max-width: 650px) {
-  .surface-switcher a {
-    padding: 0 8px;
-    font-size: 10px;
+@layer components {
+  /* Slimmer Executive Demo Bar (36px) */
+  .demo-bar {
+    min-height: 36px;
+    padding-top: 4px;
+    padding-bottom: 4px;
   }
-  .header-right {
-    gap: 10px;
+
+  /* Unified 6px geometry for bordered cards, panels, modals, and popovers */
+  .panel,
+  .modal,
+  .proposal-card,
+  .path-card,
+  .campaign,
+  [data-slot='card'],
+  [data-slot='popover-content'],
+  [role='dialog'].absolute {
+    border-radius: 6px;
+    border-color: #e2e6ea;
+    box-shadow: 0 1px 2px rgba(40, 43, 62, 0.035);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  /* Accent-striped cards and callouts keep their brand left border colors */
+  .metric-card,
+  .pillar-card,
+  .insight-card,
+  .brief-highlight,
+  .shock-box,
+  .explanation,
+  .balance-total,
+  .xray-result,
+  .paper-preview {
+    border-radius: 6px;
+    box-shadow: 0 1px 2px rgba(40, 43, 62, 0.035);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  /* Right-anchored drawers keep a flush right edge with 6px left corners */
+  .bot-drawer,
+  [data-slot='drawer-content'],
+  [role='dialog'].fixed.justify-end > div {
+    border-radius: 6px 0 0 6px;
+    box-shadow: -4px 0 24px rgba(40, 43, 62, 0.08);
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  /* Calm subtle hover elevation without disturbing brand accent stripes */
+  .metric-card:hover,
+  .pillar-card:hover {
+    box-shadow: 0 2px 6px rgba(40, 43, 62, 0.06);
+  }
+
+  .proposal-card:hover,
+  .path-card:hover,
+  .campaign:hover {
+    border-color: #c8d2dc;
+    box-shadow: 0 2px 6px rgba(40, 43, 62, 0.06);
+  }
+
+  /* Unified 5px button geometry and calm hover/focus transitions */
+  .primary-button,
+  .outline-button,
+  .period-button,
+  .filter-button,
+  .demo-add,
+  .reset-button,
+  .mode-pill,
+  .bot-launcher,
+  [data-slot='button'] {
+    border-radius: 5px;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .primary-button:hover,
+  .outline-button:hover,
+  .period-button:hover,
+  .filter-button:hover,
+  .bot-launcher:hover,
+  [data-slot='button']:hover {
+    box-shadow: 0 1px 3px rgba(40, 43, 62, 0.08);
+  }
+
+  /* Rounded soft status pills */
+  .intent-badge,
+  .live-badge,
+  .internal-badge {
+    border-radius: 999px;
+  }
+
+  /* Improved sidebar breathing room & refined hover */
+  .rail-nav a,
+  .rail-nav button {
+    border-radius: 0 4px 4px 0;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+  }
+
+  /* Comfortable readable body floor on client mobile */
+  .portal-content p,
+  .portal-content li {
+    line-height: 1.5;
+  }
+
+  /* Keep polished chrome from expanding the document width on phones */
+  .app-header,
+  .demo-bar,
+  .app-frame {
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: hidden;
+  }
+
+  @media (max-width: 650px) {
+    .surface-switcher a {
+      padding: 0 8px;
+      font-size: 0.625rem;
+    }
+
+    .header-right {
+      gap: 10px;
+      max-width: 100%;
+      overflow-x: auto;
+    }
   }
 }

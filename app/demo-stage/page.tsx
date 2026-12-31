@@ -26,6 +26,7 @@ export default function ExecutiveDemoStagePage() {
   const [impactModalOpen, setImpactModalOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
 
   const advisorFrameRef = useRef<HTMLIFrameElement | null>(null);
   const clientFrameRef = useRef<HTMLIFrameElement | null>(null);
@@ -40,6 +41,35 @@ export default function ExecutiveDemoStagePage() {
 
   useEffect(() => {
     logDemoEvent('stage_opened', { defaultHero: 'Kelvin Wong' }, KELVIN_WONG_ID);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function ensurePresenterAdvisorSession() {
+      try {
+        const response = await fetch('/api/auth', { cache: 'no-store' });
+        const data = (await response.json().catch(() => null)) as {
+          role?: string | null;
+          canSwitchSurface?: boolean;
+          localBypass?: boolean;
+        } | null;
+        if (data?.canSwitchSurface && !data.localBypass && data.role !== 'advisor') {
+          await fetch('/api/auth', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role: 'advisor' }),
+          });
+        }
+      } catch {
+        // Iframes still load; a failed restore surfaces as the existing empty book state.
+      } finally {
+        if (!cancelled) setSessionReady(true);
+      }
+    }
+    void ensurePresenterAdvisorSession();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Relay CLIENT_REFRESH (and other sync) only to the sibling iframe for <1s split-screen sync
@@ -352,13 +382,17 @@ export default function ExecutiveDemoStagePage() {
               </span>
               <span className="text-[#9BF2C7] font-mono shrink-0 ml-2">Advisor View</span>
             </div>
-            <iframe
-              ref={advisorFrameRef}
-              title="One Manulife Advisor Workspace"
-              src={`/advisor?embed=stage&clientId=${KELVIN_WONG_ID}`}
-              className="w-full flex-1 border-0 bg-[#F5F7F8]"
-              style={{ minHeight: '76vh' }}
-            />
+            {sessionReady ? (
+              <iframe
+                ref={advisorFrameRef}
+                title="One Manulife Advisor Workspace"
+                src={`/advisor?embed=stage&clientId=${KELVIN_WONG_ID}`}
+                className="w-full flex-1 border-0 bg-[#F5F7F8]"
+                style={{ minHeight: '76vh' }}
+              />
+            ) : (
+              <div className="flex-1 bg-[#F5F7F8]" style={{ minHeight: '76vh' }} />
+            )}
           </div>
         ) : null}
 
@@ -385,12 +419,16 @@ export default function ExecutiveDemoStagePage() {
               </div>
 
               <div className="flex-1 bg-white rounded-[18px] overflow-hidden border border-white/10">
-                <iframe
-                  ref={clientFrameRef}
-                  title="One Manulife Client Mobile App"
-                  src={`/client?embed=mobile&clientId=${KELVIN_WONG_ID}`}
-                  className="w-full h-full border-0 bg-[#F5F7F8]"
-                />
+                {sessionReady ? (
+                  <iframe
+                    ref={clientFrameRef}
+                    title="One Manulife Client Mobile App"
+                    src={`/client?embed=mobile&clientId=${KELVIN_WONG_ID}`}
+                    className="w-full h-full border-0 bg-[#F5F7F8]"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-[#F5F7F8]" />
+                )}
               </div>
             </div>
           </div>

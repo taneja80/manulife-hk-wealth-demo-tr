@@ -24,7 +24,14 @@ function LoginForm() {
         body: JSON.stringify({ pin, next: nextPath, role }),
       });
       if (!res.ok) {
-        setError('Invalid access PIN. Please check with the demo presenter.');
+        const payload = (await res.json().catch(() => null)) as { error?: string } | null;
+        if (res.status === 429) {
+          setError(payload?.error || 'Too many authentication attempts. Please retry later.');
+        } else if (res.status === 503) {
+          setError(payload?.error || 'Demo access is not configured.');
+        } else {
+          setError('Invalid access PIN. Please check with the demo presenter.');
+        }
         setLoading(false);
         return;
       }

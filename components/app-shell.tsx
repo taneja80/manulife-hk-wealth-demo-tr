@@ -102,6 +102,7 @@ export function AppShell({
   })
   const [cachedRoster, setCachedRoster] = useState<PresenterRosterEntry[]>([])
   const reconcileKeyRef = useRef<string | null>(null)
+  const surfaceSwitchRef = useRef(false)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -312,7 +313,16 @@ export function AppShell({
   }, [])
 
   useEffect(() => {
+    surfaceSwitchRef.current = false
+  }, [path])
+
+  useEffect(() => {
     if (hideChrome || !authState.loaded || !authState.canSwitchSurface || authState.localBypass) {
+      return
+    }
+    // A presenter surface switch updates the session before the route changes.
+    // Do not let the page being left write the previous role back over that switch.
+    if (surfaceSwitchRef.current) {
       return
     }
 
@@ -393,8 +403,12 @@ export function AppShell({
     if (!authState.canSwitchSurface || authState.localBypass) return
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
+    surfaceSwitchRef.current = true
     const ok = await patchAuthRole(targetRole, targetClientId)
-    if (!ok) return
+    if (!ok) {
+      surfaceSwitchRef.current = false
+      return
+    }
     router.push(href)
     router.refresh()
   }

@@ -194,8 +194,8 @@ export function PriorityQueueTable({
       </div>
 
       {/* Full-Width Prioritization Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs border-collapse table-auto">
+      <div className="min-w-0 overflow-x-auto">
+        <table className="w-full min-w-0 text-xs border-collapse table-auto">
           <thead>
             <tr className="border-b border-[#E2E6EA] text-left text-[10px] uppercase tracking-wider text-[#5B6172]">
               <th className="py-2 pr-3 font-bold">{copy.advisorOverview.colClient}</th>
@@ -265,8 +265,8 @@ export function PriorityQueueTable({
                     </span>
                   </td>
 
-                  <td className="py-2 pl-3 align-middle text-right whitespace-nowrap">
-                    <div className="inline-flex items-center justify-end gap-1.5">
+                  <td className="py-2 pl-3 pr-1 align-middle text-right whitespace-nowrap">
+                    <div className="inline-flex items-center justify-end gap-1.5 shrink-0">
                       {needsMpfConsent ? (
                         <button
                           type="button"
@@ -297,9 +297,9 @@ export function PriorityQueueTable({
                       <button
                         type="button"
                         onClick={() => onOpenClient(c.id, 'review')}
-                        className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
+                        className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                       >
-                        Open →
+                        Open
                       </button>
                     </div>
                   </td>

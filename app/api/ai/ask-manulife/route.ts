@@ -11,7 +11,7 @@ import {
   localPinBypassEnabled,
   requireDemoMutationAccess,
 } from '@/lib/demo-auth';
-import type { HkLocale } from '@/lib/i18n/hkCopy';
+import { HK_COPY, type HkLocale } from '@/lib/i18n/hkCopy';
 
 export const dynamic = 'force-dynamic';
 
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
 STRICT GUARDRAILS:
 1. Explain facts from CLIENT_STATEMENTS and APPROVED_HK_CATALOG clearly with short bullets and citations.
 2. NEVER give personal investment advice, NEVER recommend switching or buying a specific fund, and NEVER execute transactions.
-3. Remind the client that licensed advice is available via "Book a Call with Alex Cheung (Share Chat Summary)".`,
+3. Remind the client that licensed advice is available via "${HK_COPY[locale]?.askManulife.talkToAdvisor || HK_COPY.en.askManulife.talkToAdvisor}".`,
       userPrompt: `CLIENT QUESTION: ${question}
 
 CLIENT_STATEMENTS (private to this client only):

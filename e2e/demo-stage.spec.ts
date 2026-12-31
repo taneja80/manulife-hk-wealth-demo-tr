@@ -208,7 +208,7 @@ test.describe('One Manulife Executive Stage — 4 Dry-Run Beats & Responsive Ver
     await page.getByRole('button', { name: /#10/i }).click();
     await clientFrame.getByRole('button', { name: /Should I switch funds|我應唔應該轉基金/i }).click();
     const handoffBtn = clientFrame.getByRole('button', {
-      name: /Talk to My Advisor|Book a Call with Alex Cheung|聯絡我嘅理財顧問|預約同 Alex Cheung|預約與 Alex Cheung/i,
+      name: /Book a Call with Alex Cheung|預約同 Alex Cheung|預約與 Alex Cheung/i,
     });
     await expect(handoffBtn).toBeVisible({ timeout: 15_000 });
     await handoffBtn.click();

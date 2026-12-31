@@ -88,6 +88,12 @@ describe('Task 8: Static Regression Checks (Advisor-Only Callbacks, Masked Prese
     expect(ask).toContain('Connect with Your Licensed Advisor');
     expect(ask).toContain('feed.scrollTop = feed.scrollHeight');
     expect(ask).toContain('copy.askManulife.talkToAdvisor');
+    const askRoute = readRepoFile('app/api/ai/ask-manulife/route.ts');
+    expect(askRoute).toContain('HK_COPY[locale]?.askManulife.talkToAdvisor');
+    expect(askRoute).toContain('預約同 Alex Cheung 通話（帶埋對話摘要）');
+    expect(askRoute).toContain('預約與 Alex Cheung 通話（附對話摘要）');
+    expect(askRoute).not.toContain('Talk to My Advisor');
+    expect(askRoute).not.toContain('聯絡我嘅理財顧問');
 
     const health = readRepoFile('components/one-manulife/PrivateHealthVault.tsx');
     expect(health).not.toContain('(Demo)');

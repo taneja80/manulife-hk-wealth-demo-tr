@@ -138,7 +138,7 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     momentToLand:
       'Grounded, cited education in Cantonese or English; personal fund-picking requests are refused and handed warmly to the human advisor.',
     presenterCue:
-      'Switch the phone to 粵語, tap "TVC 可以幫我慳幾多香港稅？", then tap "我應唔應該轉基金？" and click "聯絡我嘅理財顧問" to light up Advisor’s Today queue.',
+      'Switch the phone to 粵語, tap "TVC 可以幫我慳幾多香港稅？", then tap "我應唔應該轉基金？" and click "預約同 Alex Cheung 通話（帶埋對話摘要）" to light up Advisor’s Today queue.',
     blueprintPrinciples: ['P10 Human Advice', 'P12 Hong Kong First'],
   },
   {

@@ -131,7 +131,9 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const protection360 = person.computed?.protection360
   const mpfShared = mpfSharedFromConsents(consents, 'client')
   const hasChequePaymentMode = person.policies.some((policy) => policy.payment_mode === 'Annual Cheque')
-  const refreshClient = () => { void refreshClients('client') }
+  const refreshClient = async () => {
+    await refreshClients('client')
+  }
   const ilpAccountValueHkd = person.holdings
     .filter((holding) => holding.category === 'ILAS' || (holding as { pillar?: string }).pillar === 'ilp')
     .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)

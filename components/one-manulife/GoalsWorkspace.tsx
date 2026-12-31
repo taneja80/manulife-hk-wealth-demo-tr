@@ -471,6 +471,7 @@ export function GoalsWorkspace({
                             y={evalResult.targetAmountHkd}
                             stroke="#282B3E"
                             strokeDasharray="4 4"
+                            ifOverflow="extendDomain"
                             label={{
                               value: 'Target',
                               position: 'insideTopRight',

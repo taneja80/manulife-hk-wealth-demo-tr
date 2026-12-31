@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ConsentRecord, PillarKey } from '@/lib/types/one-manulife';
 import { PILLAR_LABELS, broadcastOneManulifeSync } from '@/lib/types/one-manulife';
 import { isConsentActive } from '@/lib/quant/holisticSummary';
@@ -30,8 +30,28 @@ export function InlineConsentStrip({
 }: InlineConsentStripProps) {
   const [busyPillar, setBusyPillar] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [optimisticShared, setOptimisticShared] = useState<Partial<Record<PillarKey, boolean>>>({});
 
-  const isShared = (pillar: PillarKey) => isConsentActive(consents, pillar, 'advisor');
+  const isShared = (pillar: PillarKey) =>
+    optimisticShared[pillar] ?? isConsentActive(consents, pillar, 'advisor');
+
+  useEffect(() => {
+    setOptimisticShared({});
+  }, [clientId]);
+
+  useEffect(() => {
+    setOptimisticShared((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const pillar of Object.keys(prev) as PillarKey[]) {
+        if (isConsentActive(consents, pillar, 'advisor') === prev[pillar]) {
+          delete next[pillar];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [consents]);
 
   const sharedCount = SHAREABLE_PILLARS.filter((p) => isShared(p)).length;
   const allFourShared = sharedCount === SHAREABLE_PILLARS.length;
@@ -41,6 +61,7 @@ export function InlineConsentStrip({
     const nextShared = !isShared(pillar);
     setBusyPillar(pillar);
     setToast(null);
+    setOptimisticShared((prev) => ({ ...prev, [pillar]: nextShared }));
     try {
       const res = await fetch('/api/consents', {
         method: 'PATCH',
@@ -71,6 +92,11 @@ export function InlineConsentStrip({
       );
       await onConsentMutated?.();
     } catch {
+      setOptimisticShared((prev) => {
+        const next = { ...prev };
+        delete next[pillar];
+        return next;
+      });
       setToast('Could not update sharing setting right now.');
     } finally {
       setBusyPillar(null);
@@ -80,9 +106,13 @@ export function InlineConsentStrip({
   async function enableSmartBundle() {
     setBusyPillar('bundle');
     setToast(null);
+    const toGrant = SHAREABLE_PILLARS.filter((p) => !isShared(p));
+    setOptimisticShared((prev) => ({
+      ...prev,
+      ...Object.fromEntries(toGrant.map((pillar) => [pillar, true])),
+    }));
     try {
-      const toGrant = SHAREABLE_PILLARS.filter((p) => !isShared(p));
-      await Promise.all(
+      const results = await Promise.all(
         toGrant.map((pillar) =>
           fetch('/api/consents', {
             method: 'PATCH',
@@ -98,10 +128,18 @@ export function InlineConsentStrip({
           })
         )
       );
+      if (results.some((res) => !res.ok)) throw new Error('Update failed');
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId });
       logDemoEvent('consent_granted', { bundle: 'smart_4_pillar', count: toGrant.length }, clientId);
       setToast(`All 4 accounts shared with ${advisorName}. Health claims remain strictly private.`);
       await onConsentMutated?.();
+    } catch {
+      setOptimisticShared((prev) => {
+        const next = { ...prev };
+        for (const pillar of toGrant) delete next[pillar];
+        return next;
+      });
+      setToast('Could not update sharing setting right now.');
     } finally {
       setBusyPillar(null);
     }

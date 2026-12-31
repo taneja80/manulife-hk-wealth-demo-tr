@@ -42,12 +42,10 @@ export function useDemoState() {
   )
 }
 
+let refreshSeq = 0
+
 export function getFallbackMode() {
   return state.fallbackMode
-}
-
-export function getDemoSurface() {
-  return state.surface
 }
 
 export function setFallbackDefault(value: boolean) {
@@ -63,30 +61,65 @@ export function selectPersona(id: string) {
   update({ ...state, selected: id })
 }
 
-export function approveProposal(id: string) {
-  update({ ...state, approved: { ...state.approved, [id]: true } })
-}
-
-export async function refreshClients(surface?: DemoSurface) {
+export async function refreshClients(surface?: DemoSurface): Promise<EnrichedClient[]> {
+  const seq = ++refreshSeq
   const nextSurface = surface || state.surface
-  const response = await fetch('/api/clients', {
-    cache: 'no-store',
-    headers: { 'x-demo-surface': nextSurface },
-  })
-  const json = await response.json()
-  if (!response.ok) {
-    update({ ...state, loaded: true, error: json.error || 'Unable to load the client book', surface: nextSurface })
-    return [] as EnrichedClient[]
+  try {
+    const response = await fetch('/api/clients', {
+      cache: 'no-store',
+      headers: { 'x-demo-surface': nextSurface },
+    })
+    if (seq !== refreshSeq) return state.clients
+
+    const raw = await response.text()
+    if (seq !== refreshSeq) return state.clients
+
+    let json: { clients?: EnrichedClient[]; error?: string } | null = null
+    if (raw) {
+      try {
+        json = JSON.parse(raw) as { clients?: EnrichedClient[]; error?: string }
+      } catch {
+        json = null
+      }
+    }
+
+    if (!response.ok) {
+      update({
+        ...state,
+        loaded: true,
+        error: json?.error || `Unable to load the client book (HTTP ${response.status})`,
+        surface: nextSurface,
+      })
+      return []
+    }
+
+    if (!json || typeof json !== 'object') {
+      update({
+        ...state,
+        loaded: true,
+        error: 'Unable to parse client book response',
+        surface: nextSurface,
+      })
+      return []
+    }
+
+    const clients = Array.isArray(json.clients) ? json.clients : []
+    const selected = clients.some((client) => client.id === state.selected)
+      ? state.selected
+      : clients.find((client) => client.full_name === 'Kelvin Wong')?.id
+        || clients.find((client) => client.full_name === 'Kenneth Wong')?.id
+        || clients[0]?.id
+        || ''
+    update({ ...state, clients, loaded: true, error: '', selected, surface: nextSurface })
+    return clients
+  } catch (err) {
+    if (seq !== refreshSeq) return state.clients
+    const message = err instanceof Error && err.message
+      ? err.message
+      : 'Unable to load the client book'
+    update({ ...state, loaded: true, error: message, surface: nextSurface })
+    return []
   }
-  const clients = (json.clients || []) as EnrichedClient[]
-  const selected = clients.some((client) => client.id === state.selected)
-    ? state.selected
-    : clients.find((client) => client.full_name === 'Kelvin Wong')?.id
-      || clients.find((client) => client.full_name === 'Kenneth Wong')?.id
-      || clients[0]?.id
-      || ''
-  update({ ...state, clients, loaded: true, error: '', selected, surface: nextSurface })
-  return clients
 }
 
 export function resetLocalDemo() {

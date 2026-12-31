@@ -12,6 +12,7 @@ import {
   useHkLocale,
 } from '@/components/one-manulife/LanguageAndA11yProvider';
 import { Scene12ImpactModal } from '@/components/one-manulife/Scene12ImpactModal';
+import { relaySyncToSiblingFrames } from '@/components/one-manulife/useOneManulifeSync';
 import { logDemoEvent, resetDemoPrepTimer } from '@/lib/telemetry/demoTelemetry';
 
 type LayoutMode = 'split_65_35' | 'split_50_50' | 'advisor_only' | 'client_only';
@@ -41,16 +42,13 @@ export default function ExecutiveDemoStagePage() {
     logDemoEvent('stage_opened', { defaultHero: 'Kelvin Wong' }, KELVIN_WONG_ID);
   }, []);
 
-  // Relay CLIENT_REFRESH (and other sync) between sibling iframes for <1s split-screen sync
+  // Relay CLIENT_REFRESH (and other sync) only to the sibling iframe for <1s split-screen sync
   useEffect(() => {
     function onMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.channel !== 'one-manulife-sync' || !event.data?.payload) return;
-      const payload = event.data.payload as Record<string, unknown>;
-      const origin = window.location.origin;
-      const envelope = { channel: 'one-manulife-sync', payload };
-      advisorFrameRef.current?.contentWindow?.postMessage(envelope, origin);
-      clientFrameRef.current?.contentWindow?.postMessage(envelope, origin);
+      relaySyncToSiblingFrames(event, window.location.origin, [
+        advisorFrameRef.current?.contentWindow,
+        clientFrameRef.current?.contentWindow,
+      ]);
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -58,14 +56,27 @@ export default function ExecutiveDemoStagePage() {
 
   function notifyPanes(payload: Record<string, unknown>) {
     const origin = typeof window !== 'undefined' ? window.location.origin : '*';
-    const envelope = { channel: 'one-manulife-sync', payload };
-    advisorFrameRef.current?.contentWindow?.postMessage(envelope, origin);
-    clientFrameRef.current?.contentWindow?.postMessage(envelope, origin);
+    const stampedPayload =
+      typeof payload.timestamp === 'number'
+        ? payload
+        : { ...payload, timestamp: Date.now() };
+    const envelope = { channel: 'one-manulife-sync', payload: stampedPayload };
+    const frames = [
+      advisorFrameRef.current?.contentWindow,
+      clientFrameRef.current?.contentWindow,
+    ].filter((win): win is Window => Boolean(win));
+
+    if (frames.length > 0) {
+      for (const win of frames) {
+        win.postMessage(envelope, origin);
+      }
+      return;
+    }
 
     if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
       try {
         const ch = new BroadcastChannel('one-manulife-sync');
-        ch.postMessage(payload);
+        ch.postMessage(stampedPayload);
         ch.close();
       } catch {
         // ignore

@@ -18,16 +18,44 @@ export function queueClientSectionOpen(clientId: string, section: AdvisorOpenSec
 
 export function consumeClientSectionOpen(expectedClientId?: string): AdvisorOpenSection | null {
   if (typeof window === 'undefined') return null
+  let raw: string | null = null
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { clientId?: string; section?: AdvisorOpenSection; at?: number }
-    sessionStorage.removeItem(STORAGE_KEY)
-    if (!parsed.section) return null
-    if (expectedClientId && parsed.clientId && parsed.clientId !== expectedClientId) return null
-    if (parsed.at && Date.now() - parsed.at > 60_000) return null
-    return parsed.section
+    raw = sessionStorage.getItem(STORAGE_KEY)
   } catch {
     return null
   }
+  if (!raw) return null
+
+  const clearStored = () => {
+    try {
+      sessionStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // ignore quota / private mode
+    }
+  }
+
+  let parsed: { clientId?: string; section?: AdvisorOpenSection; at?: number } | null = null
+  try {
+    parsed = JSON.parse(raw) as { clientId?: string; section?: AdvisorOpenSection; at?: number }
+  } catch {
+    clearStored()
+    return null
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !parsed.section) {
+    clearStored()
+    return null
+  }
+
+  if (typeof parsed.at === 'number' && Date.now() - parsed.at > 60_000) {
+    clearStored()
+    return null
+  }
+
+  if (expectedClientId && parsed.clientId && parsed.clientId !== expectedClientId) {
+    return null
+  }
+
+  clearStored()
+  return parsed.section
 }

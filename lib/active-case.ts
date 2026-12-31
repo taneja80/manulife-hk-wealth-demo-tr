@@ -1,4 +1,5 @@
 import type { SharedCaseRecord } from '@/components/one-manulife/EpistemicPrimitives'
+import { isConsentActive, type ConsentRecord, type PillarKey } from '@/lib/quant/holisticSummary'
 import type { EnrichedClient } from '@/lib/types'
 
 export function getActiveCase(person: EnrichedClient | null | undefined): SharedCaseRecord | null {
@@ -20,10 +21,16 @@ export function getActiveCase(person: EnrichedClient | null | undefined): Shared
 }
 
 export function mpfSharedFromConsents(
-  consents: Array<{ pillar: string; shared_with_advisor: boolean }> | undefined,
+  consents:
+    | Array<{ pillar: string; shared_with_advisor: boolean; expires_at?: string | null }>
+    | undefined,
   surface: 'client' | 'advisor' | 'co_browse',
+  nowMs?: number,
 ) {
-  if (surface === 'client') return true
-  const row = consents?.find((consent) => consent.pillar === 'mpf')
-  return row ? row.shared_with_advisor : true
+  const normalized: ConsentRecord[] = (consents || []).map((consent) => ({
+    pillar: consent.pillar as PillarKey,
+    shared_with_advisor: consent.shared_with_advisor,
+    expires_at: consent.expires_at ?? undefined,
+  }))
+  return isConsentActive(normalized, 'mpf', surface, nowMs)
 }

@@ -191,7 +191,8 @@ export function SharedCaseBanner({
 
 export function emitCaseSync(clientId: string, reason: string) {
   if (typeof window === 'undefined') return;
-  const payload = { type: 'CLIENT_REFRESH' as const, clientId, reason, timestamp: Date.now() };
+  const timestamp = Date.now();
+  const payload = { type: 'CLIENT_REFRESH' as const, clientId, reason, timestamp };
   try {
     if ('BroadcastChannel' in window) {
       const ch = new BroadcastChannel('one-manulife-sync');

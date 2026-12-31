@@ -7,7 +7,6 @@ import { hkdMillions } from '@/lib/format';
 import { HolisticSummaryStrip } from './HolisticSummaryStrip';
 import { HoldingsDrilldownPanel } from './HoldingsDrilldownPanel';
 import { GoalsWorkspace } from './GoalsWorkspace';
-import { FourPillarGrid } from './FourPillarGrid';
 import { SharedCaseBanner } from './EpistemicPrimitives';
 import { Protection360Wheel } from './Protection360Wheel';
 import { RetirementReadinessCard } from './RetirementReadinessCard';
@@ -124,13 +123,6 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
               riskProfile={person.risk_profile}
               surface="co_browse"
               excludedPillars={holistic.managedWealthAum.excludedPillars}
-            />
-            <FourPillarGrid
-              clientId={person.id}
-              pillars={holistic.pillars}
-              consents={consents}
-              surface="co_browse"
-              onConsentMutated={onRefresh}
             />
           </>
         ) : null}

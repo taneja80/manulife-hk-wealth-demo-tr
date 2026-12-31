@@ -6,10 +6,16 @@ import Link from 'next/link';
 interface SupportCentreModalProps {
   open: boolean;
   onClose: () => void;
+  surface?: 'advisor' | 'client';
 }
 
-export function SupportCentreModal({ open, onClose }: SupportCentreModalProps) {
+export function SupportCentreModal({
+  open,
+  onClose,
+  surface = 'advisor',
+}: SupportCentreModalProps) {
   if (!open) return null;
+  const isAdvisor = surface === 'advisor';
 
   return (
     <div
@@ -22,10 +28,14 @@ export function SupportCentreModal({ open, onClose }: SupportCentreModalProps) {
         <div className="bg-[#282B3E] text-white p-5 flex items-start justify-between gap-3">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-widest text-[#06C7BA]">
-              One Manulife Hong Kong · Support &amp; Governance Reference
+              {isAdvisor
+                ? 'One Manulife Hong Kong · Support & Governance Reference'
+                : 'One Manulife Hong Kong · Client Privacy & Support'}
             </div>
             <h2 className="text-base sm:text-lg font-bold mt-1">
-              Advisor Support Centre &amp; Hong Kong Regulatory Guardrails
+              {isAdvisor
+                ? 'Advisor Support Centre & Hong Kong Regulatory Guardrails'
+                : 'Support Centre & Your Privacy Protections'}
             </h2>
           </div>
           <button
@@ -51,7 +61,7 @@ export function SupportCentreModal({ open, onClose }: SupportCentreModalProps) {
               <div className="font-bold text-[#282B3E]">HK PDPO &amp; Principle 9 (Health Privacy)</div>
               <p className="text-[#5B6172]">
                 Medical claims, diagnoses, and receipts live exclusively in the client&apos;s Private Health Vault and
-                are physically stripped from Advisor 360, Presentation Mode, and Vertex AI prompts.
+                are kept strictly private from Advisor View, Presentation Mode, and AI reference tools.
               </p>
             </div>
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3.5 space-y-1">
@@ -70,24 +80,30 @@ export function SupportCentreModal({ open, onClose }: SupportCentreModalProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#E2E6EA]">
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/demo-stage"
-                onClick={onClose}
-                className="min-h-[38px] px-3.5 py-2 bg-[#00A758] text-white font-semibold inline-flex items-center"
-              >
-                Open 12-Scene Split-Screen Stage ↗
-              </Link>
-              <a
-                href="/api/health"
-                target="_blank"
-                rel="noreferrer"
-                className="min-h-[38px] px-3.5 py-2 border border-[#282B3E] text-[#282B3E] font-semibold inline-flex items-center"
-              >
-                Inspect /api/health JSON ↗
-              </a>
-            </div>
+          <div
+            className={`flex flex-wrap items-center gap-2 pt-3 border-t border-[#E2E6EA] ${
+              isAdvisor ? 'justify-between' : 'justify-end'
+            }`}
+          >
+            {isAdvisor ? (
+              <div className="flex flex-wrap gap-2">
+                <Link
+                  href="/demo-stage"
+                  onClick={onClose}
+                  className="min-h-[38px] px-3.5 py-2 bg-[#00A758] text-white font-semibold inline-flex items-center"
+                >
+                  Open 12-Scene Split-Screen Stage ↗
+                </Link>
+                <a
+                  href="/api/health"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="min-h-[38px] px-3.5 py-2 border border-[#282B3E] text-[#282B3E] font-semibold inline-flex items-center"
+                >
+                  Inspect /api/health JSON ↗
+                </a>
+              </div>
+            ) : null}
             <button
               type="button"
               onClick={onClose}

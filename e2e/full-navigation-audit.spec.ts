@@ -1,30 +1,5 @@
-import { test, expect, type Page } from '@playwright/test';
-
-const DEMO_PIN = process.env.DEMO_ACCESS_PIN || process.env.E2E_DEMO_PIN || '';
-
-async function unlockIfNeeded(page: Page, targetPath: string) {
-  await page.goto(targetPath, { waitUntil: 'domcontentloaded' });
-  if (!page.url().includes('/login')) return;
-
-  const pinInput = page.locator('input#pin');
-  const submit = page.getByRole('button', { name: /Enter Executive Demo/i });
-  await pinInput.waitFor({ state: 'visible' });
-  // Wait for hydration so the controlled React form (not native GET) handles submit.
-  await page.waitForFunction(() => {
-    const input = document.querySelector('input#pin') as HTMLInputElement | null;
-    return Boolean(input && Object.keys(input).some((key) => key.startsWith('__react')));
-  });
-  await pinInput.fill('');
-  await pinInput.type(DEMO_PIN, { delay: 20 });
-  await expect(pinInput).toHaveValue(DEMO_PIN);
-  await Promise.all([
-    page.waitForResponse((res) => res.url().includes('/api/auth') && res.request().method() === 'POST', {
-      timeout: 20_000,
-    }),
-    submit.click(),
-  ]);
-  await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 20_000 });
-}
+import { test, expect } from '@playwright/test';
+import { unlockDemoIfNeeded as unlockIfNeeded } from './demo-auth';
 
 test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate Audit', () => {
   test('1. All /advisor sidebar routes (Today, Clients, Actions, Library, Support) and Actions tabs work with zero dead links', async ({
@@ -106,7 +81,10 @@ test.describe('PR 12: Repo-Verified Navigation, Advisory Tools & Zero-Duplicate 
     ).toBeVisible({ timeout: 10_000 });
 
     // Switch to Activity -> Documents & Tax toggle reveals Documents Vault
-    await page.getByRole('button', { name: /^Activity$/i }).first().click();
+    await page
+      .getByRole('navigation', { name: 'Client portal sections' })
+      .getByRole('button', { name: /^Activity/i })
+      .click();
     await page.getByRole('tab', { name: /Documents\s*&\s*Tax/i }).click();
     await expect(page.getByText(/Documents Vault|Documents & Tax Receipts/i)).toBeVisible({
       timeout: 10_000,

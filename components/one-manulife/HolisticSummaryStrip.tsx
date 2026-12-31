@@ -62,13 +62,19 @@ export function HolisticSummaryStrip({
               </span>
             </div>
             {aum.excludedPillars.length > 0 ? (
-              <button
-                type="button"
-                onClick={onOpenConsentCentre}
-                className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1] hover:bg-[#FDEBD2] transition-colors cursor-pointer"
-              >
-                Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
-              </button>
+              onOpenConsentCentre ? (
+                <button
+                  type="button"
+                  onClick={onOpenConsentCentre}
+                  className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1] hover:bg-[#FDEBD2] transition-colors cursor-pointer"
+                >
+                  Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
+                </button>
+              ) : (
+                <span className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1]">
+                  Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
+                </span>
+              )
             ) : (
               <span className="text-[11px] text-[#5B6172]">All wealth pillars consented</span>
             )}

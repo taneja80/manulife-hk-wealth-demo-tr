@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Activity, BarChart3, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Users, X } from 'lucide-react'
-import { COHORTS, COHORT_LABELS } from '@/lib/types'
+import { COHORTS, COHORT_LABELS, type Cohort } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { getActiveCase } from '@/lib/active-case'
@@ -17,6 +17,42 @@ import { AdvisorSettingsPopover } from '@/components/one-manulife/AdvisorSetting
 import { SupportCentreModal } from '@/components/one-manulife/SupportCentreModal'
 
 const ADVISOR_HASH_VIEWS = new Set(['#knowledge', '#cases', '#activity', '#policy-xray', '#protection-review'])
+const PRESENTER_ROSTER_KEY = 'one-manulife:presenter-roster'
+
+interface PresenterRosterEntry {
+  id: string
+  full_name: string
+  cohort: string
+}
+
+function readPresenterRoster(): PresenterRosterEntry[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.sessionStorage.getItem(PRESENTER_ROSTER_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (item): item is PresenterRosterEntry =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as PresenterRosterEntry).id === 'string' &&
+        typeof (item as PresenterRosterEntry).full_name === 'string' &&
+        typeof (item as PresenterRosterEntry).cohort === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+function clearPresenterRoster() {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(PRESENTER_ROSTER_KEY)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface AuthSessionState {
   loaded: boolean
@@ -64,6 +100,7 @@ export function AppShell({
     canSwitchSurface: false,
     localBypass: false,
   })
+  const [cachedRoster, setCachedRoster] = useState<PresenterRosterEntry[]>([])
   const coBrowse = path.includes('co-browse')
   const clientPortal = path === '/client'
   const routeId = path.match(/clients\/([^/]+)/)?.[1]
@@ -139,6 +176,8 @@ export function AppShell({
   }
 
   async function signOut() {
+    clearPresenterRoster()
+    setCachedRoster([])
     try {
       await fetch('/api/auth', { method: 'DELETE' })
     } catch {
@@ -194,6 +233,32 @@ export function AppShell({
   }, [clientPortal, coBrowse])
 
   useEffect(() => {
+    const canCache = authState.canSwitchSurface || authState.localBypass
+    if (!canCache) {
+      if (authState.loaded) {
+        clearPresenterRoster()
+        setCachedRoster([])
+      }
+      return
+    }
+    if (demo.clients.length > 1) {
+      const roster: PresenterRosterEntry[] = demo.clients.map((client) => ({
+        id: client.id,
+        full_name: client.full_name,
+        cohort: client.cohort,
+      }))
+      try {
+        window.sessionStorage.setItem(PRESENTER_ROSTER_KEY, JSON.stringify(roster))
+      } catch {
+        // ignore storage errors
+      }
+      setCachedRoster(roster)
+      return
+    }
+    setCachedRoster(readPresenterRoster())
+  }, [authState.canSwitchSurface, authState.localBypass, authState.loaded, demo.clients])
+
+  useEffect(() => {
     const syncHash = () => setHash(typeof window !== 'undefined' ? window.location.hash : '')
     syncHash()
     window.addEventListener('hashchange', syncHash)
@@ -216,6 +281,8 @@ export function AppShell({
       })
       if (!response.ok) {
         if (response.status === 401 || response.status === 403) {
+          clearPresenterRoster()
+          setCachedRoster([])
           setAuthState((prev) => ({ ...prev, canSwitchSurface: false }))
         }
         setDemoBarNotice('Unable to switch session view. Please try again.')
@@ -252,7 +319,7 @@ export function AppShell({
     if (!nextId) return
     setDemoBarNotice('')
     selectPersona(nextId)
-    if (path === '/advisor') {
+    if (path === '/advisor' && !selectedId) {
       return
     }
     if (clientPortal) {
@@ -335,6 +402,45 @@ export function AppShell({
     }
   }
 
+  const useCachedRoster =
+    clientPortal &&
+    (authState.canSwitchSurface || authState.localBypass) &&
+    cachedRoster.length > demo.clients.length
+  const baseRoster = useCachedRoster
+    ? cachedRoster.map((entry) => {
+        const live = demo.clients.find((client) => client.id === entry.id)
+        const label =
+          live?.cohort_label ||
+          (entry.cohort in COHORT_LABELS
+            ? COHORT_LABELS[entry.cohort as Cohort]
+            : COHORT_LABELS.cross_sell)
+        return {
+          id: entry.id,
+          full_name: entry.full_name,
+          cohort_label: label,
+          age_label: live?.age_label || '',
+        }
+      })
+    : demo.clients.map((client) => ({
+        id: client.id,
+        full_name: client.full_name,
+        cohort_label: client.cohort_label,
+        age_label: client.age_label,
+      }))
+  const activePersona = current || (clientPortal ? clientPerson : undefined)
+  const rosterOptions =
+    activePersona && !baseRoster.some((entry) => entry.id === activePersona.id)
+      ? [
+          {
+            id: activePersona.id,
+            full_name: activePersona.full_name,
+            cohort_label: activePersona.cohort_label,
+            age_label: activePersona.age_label,
+          },
+          ...baseRoster,
+        ]
+      : baseRoster
+
   return <div className={`app-frame${embedMobile ? ' embed-mobile' : ''}${embedStage ? ' embed-stage' : ''}`}>
     {!hideDemoBar && (
       <div className="demo-bar">
@@ -375,11 +481,21 @@ export function AppShell({
               value={current?.id || (clientPortal ? clientPerson?.id || '' : '')}
               onChange={(event) => { void handlePersonaChange(event.target.value) }}
             >
-              {demo.clients.length === 0 && <option value="">Loading personas</option>}
+              {rosterOptions.length === 0 && <option value="">Loading personas</option>}
               {COHORT_ORDER.map((label) => {
-                const group = demo.clients.filter((client) => client.cohort_label === label)
+                const group = rosterOptions.filter((client) => client.cohort_label === label)
                 if (group.length === 0) return null
-                return <optgroup key={label} label={label}>{group.map((client) => <option key={client.id} value={client.id}>{client.full_name} ({client.age_label})</option>)}</optgroup>
+                return (
+                  <optgroup key={label} label={label}>
+                    {group.map((client) => (
+                      <option key={client.id} value={client.id}>
+                        {client.age_label
+                          ? `${client.full_name} (${client.age_label})`
+                          : client.full_name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )
               })}
             </select><ChevronDown size={13} /></label>
           <button onClick={() => { setNotice(''); setNoticeIsError(false); setModal(true) }} className="demo-add"><Plus size={14} /> New Client</button>

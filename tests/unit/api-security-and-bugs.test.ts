@@ -892,6 +892,51 @@ describe('Task 3: Client APIs, Cross-Client IDOR, Role Guards, Validation & Erro
     expect(kelvinPolicies.every((p) => p.payment_mode === 'Annual Cheque')).toBe(true)
   })
 
+  it('POST /api/ai/advisor-chat fail-safe book answers follow the asked chip topic', async () => {
+    const expiredRes = await advisorChatPost(
+      makeReq('POST', 'http://localhost:3000/api/ai/advisor-chat', {
+        headers: { 'x-demo-surface': 'advisor', 'x-forwarded-for': '203.0.113.122' },
+        cookie: advisorCookie,
+        body: {
+          question: 'Which clients across my 20-client book have expired risk profiles or >50% HK/China concentration?',
+          scope: 'book',
+          failSafeMode: true,
+        },
+      }),
+    )
+    const consentRes = await advisorChatPost(
+      makeReq('POST', 'http://localhost:3000/api/ai/advisor-chat', {
+        headers: { 'x-demo-surface': 'advisor', 'x-forwarded-for': '203.0.113.123' },
+        cookie: advisorCookie,
+        body: {
+          question: 'Which clients have unshared pillars where I should send a value-exchange consent request?',
+          scope: 'book',
+          failSafeMode: true,
+        },
+      }),
+    )
+    expect(expiredRes.status).toBe(200)
+    expect(consentRes.status).toBe(200)
+    const expired = (await expiredRes.json()) as { answer?: string }
+    const consent = (await consentRes.json()) as { answer?: string }
+    expect(expired.answer).toMatch(/Expired Risk Profiles/)
+    expect(expired.answer).toMatch(/ILP concentration flags/)
+    expect(consent.answer).toMatch(/Partial Consent Opportunities/)
+    expect(consent.answer).not.toEqual(expired.answer)
+  })
+
+  it('POST /api/ai/advisor-chat returns 400 when selected-client scope has no clientId', async () => {
+    const res = await advisorChatPost(
+      makeReq('POST', 'http://localhost:3000/api/ai/advisor-chat', {
+        headers: { 'x-demo-surface': 'advisor', 'x-forwarded-for': '203.0.113.121' },
+        cookie: advisorCookie,
+        body: { question: 'Prep this meeting', scope: 'client', failSafeMode: true },
+      }),
+    )
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'Client is required for selected-client questions' })
+  })
+
   it('POST /api/ai/advisor-chat throws/returns 500 when a book query returns an error', async () => {
     mockDb.tableErrors.holdings = { message: 'Holdings query failed' }
     const res = await advisorChatPost(

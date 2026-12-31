@@ -85,7 +85,13 @@ describe('Task 7: Static regressions for Advisor Workbench & Client Workspace', 
 
   it('resets AdvisorCopilotDrawer messages on clientId change and removes forced-AI/demo wording', () => {
     const src = readRepoFile('components/one-manulife/AdvisorCopilotDrawer.tsx');
-    expect(src).toMatch(/useEffect\([\s\S]*?setMessages\(\[\]\)[\s\S]*?\[clientId\]/);
+    expect(src).toMatch(/useEffect\([\s\S]*?resetConversation\(\)[\s\S]*?\[clientId\]/);
+    expect(src).toContain('function resetConversation()');
+    expect(src).toMatch(/function resetConversation\(\) \{[\s\S]*?setMessages\(\[\]\)/);
+    expect(src).toContain('function selectScope(');
+    expect(src).toMatch(/function selectScope\([\s\S]*?resetConversation\(\)/);
+    expect(src).toContain('replaceConversation: true');
+    expect(src).toContain('feedRef');
     expect(src).not.toContain('/api/timeline');
     expect(src).not.toContain('Live Vertex AI');
     expect(src).not.toContain('16-client');

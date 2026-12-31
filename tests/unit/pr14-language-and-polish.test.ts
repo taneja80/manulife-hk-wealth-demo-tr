@@ -49,14 +49,26 @@ describe('PR 14: Plain-Language Formatters & Human Display Copy', () => {
     );
   });
 
-  it('humanizes AI mode tokens so advisors never see deterministic_guardrail in chat chrome', () => {
+  it('humanizes AI mode tokens so advisors never see deterministic_guardrail or vendor hype in chat chrome', () => {
     expect(formatAiModeLabel('deterministic_guardrail')).toBe('Privacy Boundary');
     expect(formatAiModeLabel('privacy_boundary')).toBe('Privacy Boundary');
-    expect(formatAiModeLabel('live_vertex_ai')).toBe('Live Vertex AI');
-    expect(formatAiModeLabel('fail_safe_fallback')).toBe('Fail-Safe Cache');
+    expect(formatAiModeLabel('live_vertex_ai')).toBe('Verified Records');
+    expect(formatAiModeLabel('fail_safe_fallback')).toBe('Offline Reference');
+    expect(formatAiModeLabel('auto_recovered_fallback')).toBe('Offline Reference');
+    expect(formatAiModeLabel('auto_recovered')).toBe('Offline Reference');
+    expect(formatAiModeLabel('deterministic_cache')).toBe('Offline Reference');
+    expect(formatAiModeLabel('fallback')).toBe('Offline Reference');
     expect(humanizeDisplayCopy('HK PDPO Guardrail Engine · deterministic_guardrail')).toBe(
       'HK PDPO Privacy Rules · Privacy Boundary'
     );
+  });
+
+  it('strips journey tags, J8 escalation tags, provider rail exceptions, Provider Rail, and AI Memory', () => {
+    expect(
+      humanizeDisplayCopy(
+        'Provider rail exception: Switch (Journey J3) escalated (J8 Escalation) via Provider Rail using AI Memory.'
+      )
+    ).toBe('Service follow-up needed: Switch escalated via Manulife Processing using Prep Notes.');
   });
 
   it('strips residual cockpit/spine/rails engineering phrasing from display copy', () => {
@@ -85,6 +97,9 @@ describe('PR 14: Trilingual Dictionary Cleanliness (Zero Jargon, Zero Alex Chan,
     expect(serialized).not.toContain('JOURNEY J3');
     expect(serialized).not.toContain('C14');
     expect(serialized).not.toContain('A15');
+    expect(serialized).not.toMatch(
+      /Live Vertex|Advisor Copilot|Intelligence Cockpit|智能行動中心|AI 顧問助手|->|rail status/i
+    );
     expect(findProhibitedBankingTerms(serialized)).toEqual([]);
   });
 });

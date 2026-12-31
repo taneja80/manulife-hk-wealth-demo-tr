@@ -55,7 +55,34 @@ describe('Wave 2: Simplified 4-Destination IA, Trilingual Dictionary & 9-Scene S
       const serialized = JSON.stringify(dict.wave1Copy);
       expect(findProhibitedBankingTerms(serialized)).toEqual([]);
       expect(serialized).not.toMatch(/Warm AI Handoff|Closing-Velocity|deterministic|notional units|Alex Chan/i);
+
+      const fullSerialized = JSON.stringify(dict);
+      expect(fullSerialized).not.toMatch(
+        /Live Vertex|Advisor Copilot|Intelligence Cockpit|智能行動中心|AI 顧問助手|->|rail status/i
+      );
+      expect(findProhibitedBankingTerms(fullSerialized)).toEqual([]);
     }
+
+    expect(HK_COPY.en.navAdvisor.copilot).toBe('Advisor Reference');
+    expect(HK_COPY.en.wave1Copy.cockpit.tabTitle).toBe("Today's Focus");
+    expect(HK_COPY.en.wave1Copy.cockpit.lane2Title).toBe('2. Market Views · Affected Consented Clients');
+    expect(HK_COPY.en.wave1Copy.cockpit.railUpdatedNotice).toBe(
+      'Updated submission status reflected in client book.'
+    );
+    expect(HK_COPY.en.copilot.title).toBe('Advisor Client & Fund Reference');
+    expect(HK_COPY.en.copilot.send).toBe('Ask');
+
+    expect(HK_COPY['zh-HK'].navAdvisor.copilot).toBe('顧問參考');
+    expect(HK_COPY['zh-HK'].wave1Copy.cockpit.tabTitle).toBe('今日重點');
+    expect(HK_COPY['zh-HK'].wave1Copy.cockpit.lane2Title).toBe('2. 市場觀點 · 受影響已授權客戶');
+    expect(HK_COPY['zh-HK'].copilot.title).toBe('顧問客戶與基金參考');
+    expect(HK_COPY['zh-HK'].copilot.send).toBe('查詢');
+
+    expect(HK_COPY['yue-HK'].navAdvisor.copilot).toBe('顧問參考');
+    expect(HK_COPY['yue-HK'].wave1Copy.cockpit.tabTitle).toBe('今日重點');
+    expect(HK_COPY['yue-HK'].wave1Copy.cockpit.lane2Title).toBe('2. 市場觀點 · 受影響已授權客戶');
+    expect(HK_COPY['yue-HK'].copilot.title).toBe('顧問客戶同基金參考');
+    expect(HK_COPY['yue-HK'].copilot.send).toBe('查詢');
   });
 
   it('maps legacy storyboard tabs and Wave 2 client destinations cleanly in resolveClientPortalTab', () => {

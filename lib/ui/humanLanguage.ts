@@ -60,11 +60,16 @@ export function formatAiModeLabel(mode?: string | null): string {
   const m = String(mode || '').trim();
   if (!m) return '';
   if (m === 'deterministic_guardrail' || m === 'privacy_boundary') return 'Privacy Boundary';
-  if (m === 'live_vertex_ai') return 'Live Vertex AI';
-  if (m === 'fail_safe_fallback') return 'Fail-Safe Cache';
-  if (m === 'auto_recovered_fallback' || m === 'auto_recovered') return 'Recovered Cache';
-  if (m === 'deterministic_cache') return 'Cached Answer';
-  if (m === 'fallback') return 'Fail-Safe Cache';
+  if (m === 'live_vertex_ai') return 'Verified Records';
+  if (
+    m === 'fail_safe_fallback' ||
+    m === 'auto_recovered_fallback' ||
+    m === 'auto_recovered' ||
+    m === 'deterministic_cache' ||
+    m === 'fallback'
+  ) {
+    return 'Offline Reference';
+  }
   return m.replace(/_/g, ' ');
 }
 
@@ -81,6 +86,7 @@ export function humanizeDisplayCopy(text?: string | null): string {
     .replace(/\bInbound AI Handoff\b/gi, 'Inbound Client Callback')
     .replace(/\bPlan v1\b/gi, 'Current Annual Review')
     .replace(/\bPlan v(\d+)\b/gi, 'Updated Proposal (Rev. $1)')
+    .replace(/\bProvider rail exception:\s*/gi, 'Service follow-up needed: ')
     .replace(/\bProvider Rails?\b/gi, 'Manulife Processing')
     .replace(/\bproposal rails\b/gi, 'proposal tracking')
     .replace(/\bshared case spine\b/gi, 'shared case')
@@ -91,6 +97,9 @@ export function humanizeDisplayCopy(text?: string | null): string {
     .replace(/\bdeterministic_guardrail\b/gi, 'Privacy Boundary')
     .replace(/\bHK PDPO Guardrail Engine\b/gi, 'HK PDPO Privacy Rules')
     .replace(/\bHK IA GL27 Guardrails\b/gi, 'HK IA GL27 Suitability Rules')
+    .replace(/\bAI Memory\b/gi, 'Prep Notes')
+    .replace(/\s*\(Journey\s+J\d+\)/gi, '')
+    .replace(/\s*\(J8\s+Escalation\)/gi, '')
     .replace(/\b\(A15\)\b/g, '')
     .replace(/\b\(C14\)\b/g, '')
     .replace(/\b\(J[1-9]\)\b/g, '')

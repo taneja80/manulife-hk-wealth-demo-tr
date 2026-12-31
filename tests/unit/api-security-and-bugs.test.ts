@@ -31,6 +31,7 @@ type MockDbState = {
   lastUpdates: Array<{ table: string; patch: Record<string, unknown>; filters: Array<[string, string, unknown]> }>
   lastInserts: Array<{ table: string; payload: unknown }>
   lastDeletes: Array<{ table: string; filters: Array<[string, string, unknown]> }>
+  lastSelectFilters: Array<{ table: string; filters: Array<[string, string, unknown]> }>
 }
 
 const mockDb = vi.hoisted((): MockDbState => ({
@@ -52,6 +53,7 @@ const mockDb = vi.hoisted((): MockDbState => ({
   lastUpdates: [],
   lastInserts: [],
   lastDeletes: [],
+  lastSelectFilters: [],
 }))
 
 const mockEnrichedClients = vi.hoisted(() => new Map<string, EnrichedClient>())
@@ -61,6 +63,7 @@ function seedMockDb() {
   mockDb.lastUpdates = []
   mockDb.lastInserts = []
   mockDb.lastDeletes = []
+  mockDb.lastSelectFilters = []
   mockDb.clients = [
     {
       id: KELVIN_WONG_ID,
@@ -329,6 +332,7 @@ function makeQueryBuilder(table: keyof MockDbState & string) {
       return { data: matched, error: null }
     }
 
+    mockDb.lastSelectFilters.push({ table, filters: [...filters] })
     const matched = rows()
     if (headCount) return { data: null, error: null, count: matched.length }
     if (isSingle) {
@@ -429,6 +433,7 @@ vi.mock('@react-pdf/renderer', () => ({
 import { POST as lifeEventsPost } from '@/app/api/life-events/route'
 import { GET as externalPoliciesGet, POST as externalPoliciesPost } from '@/app/api/external-policies/route'
 import { GET as proposalPdfGet } from '@/app/api/proposals/[id]/pdf/route'
+import { GET as proposalsGet, POST as proposalsPost } from '@/app/api/proposals/route'
 import { GET as casesGet, PATCH as casesPatch } from '@/app/api/cases/route'
 import { GET as timelineGet, POST as timelinePost } from '@/app/api/timeline/route'
 import { GET as telemetryGet, POST as telemetryPost } from '@/app/api/telemetry/route'
@@ -996,5 +1001,77 @@ describe('Task 3: Client APIs, Cross-Client IDOR, Role Guards, Validation & Erro
     )
     expect(railRes.status).toBe(403)
     expect(mockDb.lastInserts).toEqual([])
+  })
+
+  it('POST /api/proposals rejects malformed JSON (400) and rejects a foreign case_id (403)', async () => {
+    const malformedRes = await proposalsPost(
+      makeReq('POST', 'http://localhost:3000/api/proposals', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        rawBody: '{bad-json',
+      }),
+    )
+    expect(malformedRes.status).toBe(400)
+    expect(await malformedRes.json()).toEqual({ error: 'Invalid JSON request body' })
+
+    const foreignCaseRes = await proposalsPost(
+      makeReq('POST', 'http://localhost:3000/api/proposals', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        body: {
+          client_id: KELVIN_WONG_ID,
+          case_id: PATRICK_CASE_ID,
+          title: 'Cross-client case attempt',
+        },
+      }),
+    )
+    expect(foreignCaseRes.status).toBe(403)
+    expect(await foreignCaseRes.json()).toEqual({ error: 'Forbidden: case_id does not belong to client' })
+    expect(mockDb.lastInserts).toEqual([])
+  })
+
+  it('GET /api/proposals resolves a slug-bound client.kelvin-wong session and slug query param to canonical UUIDs', async () => {
+    const slugCookie = await createDemoAuthCookieValue('246810', 'client', 'kelvin-wong')
+    const sessionRes = await proposalsGet(
+      makeReq('GET', 'http://localhost:3000/api/proposals', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: slugCookie,
+      }),
+    )
+    expect(sessionRes.status).toBe(200)
+    const sessionJson = await sessionRes.json()
+    expect(sessionJson.proposals).toHaveLength(1)
+    expect(sessionJson.proposals[0].client_id).toBe(KELVIN_WONG_ID)
+
+    const sessionQuery = mockDb.lastSelectFilters.find((entry) => entry.table === 'proposals')
+    expect(sessionQuery).toBeDefined()
+    const sessionClientFilter = sessionQuery!.filters.find(([, col]) => col === 'client_id')
+    expect(sessionClientFilter).toBeDefined()
+    expect(['eq', 'in']).toContain(sessionClientFilter![0])
+    const filterValues = Array.isArray(sessionClientFilter![2])
+      ? sessionClientFilter![2]
+      : [sessionClientFilter![2]]
+    expect(filterValues).toContain(KELVIN_WONG_ID)
+    expect(filterValues).not.toContain('kelvin-wong')
+
+    mockDb.lastSelectFilters = []
+    const queryRes = await proposalsGet(
+      makeReq('GET', 'http://localhost:3000/api/proposals?clientId=kelvin-wong', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: slugCookie,
+      }),
+    )
+    expect(queryRes.status).toBe(200)
+    const queryJson = await queryRes.json()
+    expect(queryJson.proposals).toHaveLength(1)
+    expect(queryJson.proposals[0].client_id).toBe(KELVIN_WONG_ID)
+
+    const paramQuery = mockDb.lastSelectFilters.find((entry) => entry.table === 'proposals')
+    const paramClientFilter = paramQuery!.filters.find(([, col]) => col === 'client_id')
+    const paramValues = Array.isArray(paramClientFilter![2])
+      ? paramClientFilter![2]
+      : [paramClientFilter![2]]
+    expect(paramValues).toContain(KELVIN_WONG_ID)
+    expect(paramValues).not.toContain('kelvin-wong')
   })
 })

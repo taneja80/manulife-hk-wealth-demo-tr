@@ -31,6 +31,7 @@ import {
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { getActiveCase, mpfSharedFromConsents } from '@/lib/active-case'
+import { isConsentActive } from '@/lib/quant/holisticSummary'
 import { evaluateGoalTrajectory } from '@/lib/quant/goalTracker'
 import {
   ILLUSTRATIVE_FX_RATES,
@@ -138,7 +139,9 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const pendingApprovalsCount = person.proposals.filter(
     (proposal) => proposal.status !== 'Approved for Execution' && proposal.rail_status !== 'Confirmed',
   ).length
-  const unsharedPillarsCount = consents.filter((consent) => !consent.shared_with_advisor).length
+  const unsharedPillarsCount = (['life', 'ilp', 'mpf', 'investment'] as const).filter(
+    (pillar) => !isConsentActive(consents, pillar, 'advisor'),
+  ).length
   const hasAdvisorAccessRequest = consents.some(
     (consent) => !consent.shared_with_advisor && Boolean(consent.access_requested_at),
   )
@@ -302,7 +305,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           >
             <span>⚙ {copy.navClient.privacyHealth}</span>
             {unsharedPillarsCount > 0 ? (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#EC6453] text-white text-[9px] font-bold">
+              <span className="px-1.5 py-0.5 rounded-full bg-[#EC6453] text-white text-[9px] font-bold">
                 {unsharedPillarsCount}
               </span>
             ) : null}

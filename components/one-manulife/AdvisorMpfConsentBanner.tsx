@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { ConsentRecord } from '@/lib/types/one-manulife';
 import { broadcastOneManulifeSync } from '@/lib/types/one-manulife';
+import { isConsentActive } from '@/lib/quant/holisticSummary';
 import { emitCaseSync } from './EpistemicPrimitives';
 
 interface AdvisorMpfConsentBannerProps {
@@ -28,7 +29,7 @@ export function AdvisorMpfConsentBanner({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const mpfConsent = consents.find((c) => c.pillar === 'mpf');
-  const mpfUnshared = Boolean(mpfConsent && !mpfConsent.shared_with_advisor);
+  const mpfUnshared = !isConsentActive(consents || [], 'mpf', 'advisor');
 
   if (!mpfUnshared) return null;
 
@@ -78,7 +79,7 @@ export function AdvisorMpfConsentBanner({
           </span>
         </div>
         <p className="text-[#7A4500] leading-relaxed">
-          MPF holdings and fund fees are excluded from both this workspace and Advisor Copilot until {clientName} grants
+          MPF holdings and fund fees are excluded from both this workspace and Advisor Reference until {clientName} grants
           purpose-based sharing in their Client Portal.
         </p>
         {errorMsg ? <p className="text-[#C63D2F] font-semibold">{errorMsg}</p> : null}

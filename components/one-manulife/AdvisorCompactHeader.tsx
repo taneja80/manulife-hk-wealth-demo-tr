@@ -54,7 +54,7 @@ export function AdvisorCompactHeader({
 
   return (
     <header className="bg-white border-b border-[#E2E6EA] px-4 sm:px-6 py-1.5">
-      <div className="flex flex-nowrap items-center justify-between gap-2 min-h-[40px]">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-h-[40px]">
         {/* Left: Compact Greeting + Active Section Context */}
         <div className="flex items-baseline gap-x-2 min-w-0 shrink">
           <div className="flex items-center gap-2 min-w-0">
@@ -74,7 +74,7 @@ export function AdvisorCompactHeader({
         </div>
 
         {/* Right: Single-Row Controls — nowrap so boardroom 1440×900 keeps one band */}
-        <div className="flex flex-nowrap items-center gap-1 shrink-0">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1 min-w-0">
           <button
             type="button"
             onClick={onOpenTodayQueue}

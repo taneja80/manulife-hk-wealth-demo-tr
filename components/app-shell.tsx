@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Activity, BarChart3, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS, type Cohort } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
@@ -101,6 +101,15 @@ export function AppShell({
     localBypass: false,
   })
   const [cachedRoster, setCachedRoster] = useState<PresenterRosterEntry[]>([])
+  const reconcileKeyRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const coBrowse = path.includes('co-browse')
   const clientPortal = path === '/client'
   const routeId = path.match(/clients\/([^/]+)/)?.[1]
@@ -273,7 +282,7 @@ export function AppShell({
     return () => window.removeEventListener('one-manulife:open-copilot', openCopilot)
   }, [])
 
-  async function patchAuthRole(role: 'advisor' | 'client', clientId?: string): Promise<boolean> {
+  const patchAuthRole = useCallback(async (role: 'advisor' | 'client', clientId?: string): Promise<boolean> => {
     setDemoBarNotice('')
     try {
       const response = await fetch('/api/auth', {
@@ -300,7 +309,80 @@ export function AppShell({
       setDemoBarNotice('Unable to reach session switcher. Please try again.')
       return false
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (hideChrome || !authState.loaded || !authState.canSwitchSurface || authState.localBypass) {
+      return
+    }
+
+    if (!clientPortal) {
+      if (authState.role !== 'client') {
+        reconcileKeyRef.current = null
+        return
+      }
+      const desiredKey = 'advisor:'
+      if (reconcileKeyRef.current === desiredKey) return
+      reconcileKeyRef.current = desiredKey
+      void (async () => {
+        const ok = await patchAuthRole('advisor')
+        if (ok && mountedRef.current) {
+          await refreshClients('advisor')
+        }
+      })()
+      return
+    }
+
+    const targetClientId = selectedId || navId
+    if (authState.role === 'client') {
+      if (!selectedId) {
+        reconcileKeyRef.current = null
+        return
+      }
+      const normalizedTarget = selectedId.toLowerCase()
+      const normalizedAuth = authState.clientId?.toLowerCase() || ''
+      const sameClient =
+        Boolean(normalizedAuth) &&
+        (normalizedAuth === normalizedTarget ||
+          demo.clients.some(
+            (client) =>
+              (client.id.toLowerCase() === normalizedTarget ||
+                client.slug?.toLowerCase() === normalizedTarget) &&
+              (client.id.toLowerCase() === normalizedAuth ||
+                client.slug?.toLowerCase() === normalizedAuth),
+          ))
+      if (sameClient) {
+        reconcileKeyRef.current = null
+        return
+      }
+      if (!demo.loaded) {
+        return
+      }
+    }
+
+    const desiredKey = `client:${targetClientId}`
+    if (reconcileKeyRef.current === desiredKey) return
+    reconcileKeyRef.current = desiredKey
+    void (async () => {
+      const ok = await patchAuthRole('client', targetClientId)
+      if (ok && mountedRef.current) {
+        await refreshClients('client')
+      }
+    })()
+  }, [
+    hideChrome,
+    authState.loaded,
+    authState.canSwitchSurface,
+    authState.localBypass,
+    authState.role,
+    authState.clientId,
+    clientPortal,
+    selectedId,
+    navId,
+    demo.clients,
+    demo.loaded,
+    patchAuthRole,
+  ])
 
   async function handleSurfaceSwitch(
     event: React.MouseEvent<HTMLAnchorElement>,

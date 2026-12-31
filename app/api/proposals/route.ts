@@ -1,17 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { deterministicUuid } from '@/data/ids'
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers'
 import {
   getDemoSession,
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveCanonicalClientIdentifiers,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const emptyImpact = { annualFeeDeltaPct: 0, estimatedTaxSavingHkd: 0, monthlyIncomeBoostHkd: 0 }
+
+function applyClientIdFilter<
+  T extends { eq: (col: string, val: string) => T; in: (col: string, vals: string[]) => T },
+>(query: T, idOrSlug: string): T {
+  const canonicalIds = Array.from(resolveCanonicalClientIdentifiers(idOrSlug))
+  const uuidIds = canonicalIds.filter((id) => UUID_RE.test(id))
+  if (uuidIds.length === 1) return query.eq('client_id', uuidIds[0])
+  if (uuidIds.length > 1) return query.in('client_id', uuidIds)
+  return query.eq('client_id', idOrSlug)
+}
 
 async function boostClientDraft(clientId: string, initiatedBy: string) {
   if (initiatedBy !== 'Client') return
@@ -37,9 +50,9 @@ export async function GET(req: NextRequest) {
     const supabase = getSupabaseAdmin()
     let query = supabase.from('proposals').select('*, proposal_comments(*)').order('updated_at', { ascending: false })
     if (clientId) {
-      query = query.eq('client_id', clientId)
+      query = applyClientIdFilter(query, clientId)
     } else if (!localBypass && session?.role === 'client' && session.clientId) {
-      query = query.eq('client_id', session.clientId)
+      query = applyClientIdFilter(query, session.clientId)
     }
     const { data, error } = await query
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -48,8 +61,7 @@ export async function GET(req: NextRequest) {
     )
     return NextResponse.json({ proposals: rows })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to load proposals'
-    return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
+    return apiErrorResponse(error, 'Unable to load proposals')
   }
 }
 
@@ -57,7 +69,9 @@ export async function POST(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    const body = await req.json()
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     if (!body.client_id || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
@@ -66,6 +80,17 @@ export async function POST(req: NextRequest) {
     }
     const initiatedBy = body.initiated_by === 'Client' ? 'Client' : 'Advisor'
     const supabase = getSupabaseAdmin()
+    const rawCaseId = body.case_id ?? body.caseId
+    const normalizedCaseId =
+      rawCaseId !== undefined && rawCaseId !== null ? String(rawCaseId).trim() : ''
+    if (normalizedCaseId) {
+      const caseBlock = await verifyCaseBelongsToClient(
+        supabase,
+        normalizedCaseId,
+        String(body.client_id),
+      )
+      if (caseBlock) return caseBlock
+    }
     const row: Record<string, unknown> = {
       id: deterministicUuid(`proposal:${body.client_id}:${Date.now()}`),
       client_id: body.client_id,
@@ -79,7 +104,11 @@ export async function POST(req: NextRequest) {
       is_seed_data: false,
       updated_at: new Date().toISOString(),
     }
-    if (body.case_id !== undefined || body.caseId !== undefined) row.case_id = body.case_id ?? body.caseId
+    if (normalizedCaseId) {
+      row.case_id = normalizedCaseId
+    } else if (rawCaseId === null) {
+      row.case_id = null
+    }
     if (body.plan_version !== undefined || body.planVersion !== undefined) {
       row.plan_version = Number(body.plan_version ?? body.planVersion)
     }
@@ -105,17 +134,20 @@ export async function POST(req: NextRequest) {
     const { error } = await supabase.from('proposals').insert(row)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     await boostClientDraft(String(row.client_id), initiatedBy)
-    if (body.comment?.message) {
+    const comment =
+      body.comment && typeof body.comment === 'object' && !Array.isArray(body.comment)
+        ? (body.comment as { message?: unknown; author_role?: unknown })
+        : null
+    if (comment?.message) {
       await supabase.from('proposal_comments').insert({
         proposal_id: row.id,
-        author_role: body.comment.author_role || initiatedBy,
-        message: String(body.comment.message),
+        author_role: comment.author_role || initiatedBy,
+        message: String(comment.message),
       })
     }
     return NextResponse.json({ proposal: row }, { status: 201 })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to create proposal'
-    return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
+    return apiErrorResponse(error, 'Unable to create proposal')
   }
 }
 
@@ -123,7 +155,9 @@ export async function PATCH(req: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
-    const body = await req.json()
+    const parsed = await readJsonBody(req)
+    if (!parsed.ok) return parsed.response
+    const body = parsed.data
     if (!body.id) return NextResponse.json({ error: 'Proposal id is required' }, { status: 400 })
     const supabase = getSupabaseAdmin()
     const session = await getDemoSession(req)
@@ -146,16 +180,19 @@ export async function PATCH(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     const initiatedBy = String(body.initiated_by || data.initiated_by || '')
     if (initiatedBy === 'Client' || body.client_draft === true) await boostClientDraft(data.client_id, 'Client')
-    if (body.comment?.message) {
+    const comment =
+      body.comment && typeof body.comment === 'object' && !Array.isArray(body.comment)
+        ? (body.comment as { message?: unknown; author_role?: unknown })
+        : null
+    if (comment?.message) {
       await supabase.from('proposal_comments').insert({
         proposal_id: body.id,
-        author_role: body.comment.author_role || 'Advisor',
-        message: String(body.comment.message),
+        author_role: comment.author_role || 'Advisor',
+        message: String(comment.message),
       })
     }
     return NextResponse.json({ proposal: data })
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to update proposal'
-    return NextResponse.json({ error: message }, { status: message.startsWith('Missing runtime secret') ? 503 : 500 })
+    return apiErrorResponse(error, 'Unable to update proposal')
   }
 }

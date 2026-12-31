@@ -175,7 +175,7 @@ export function AdvisorSettingsPopover({
                 }}
                 className="w-full min-h-[36px] px-3 py-1.5 border border-[#EC6453] text-[#C63D2F] hover:bg-[#FFF2F0] font-semibold cursor-pointer"
               >
-                Reset Synthetic Demo Data
+                Reset Demo Book
               </button>
             ) : null}
           </div>

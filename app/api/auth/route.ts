@@ -27,34 +27,44 @@ const DEMO_COOKIE_OPTIONS = {
 export async function GET(req: NextRequest) {
   const localBypass = localPinBypassEnabled(req)
   if (localBypass) {
-    return NextResponse.json({
-      authenticated: true,
-      role: 'advisor' as DemoAuthRole,
-      clientId: null,
-      canSwitchSurface: true,
-      localBypass: true,
-    })
+    return NextResponse.json(
+      {
+        authenticated: true,
+        role: 'advisor' as DemoAuthRole,
+        clientId: null,
+        canSwitchSurface: true,
+        localBypass: true,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   }
 
   const session = await getDemoSession(req)
   const canSwitchSurface = session ? await hasValidPresenterSession(req) : false
-  return NextResponse.json({
-    authenticated: Boolean(session),
-    role: session?.role ?? null,
-    clientId: session?.clientId ?? null,
-    canSwitchSurface,
-    localBypass: false,
-  })
+  return NextResponse.json(
+    {
+      authenticated: Boolean(session),
+      role: session?.role ?? null,
+      clientId: session?.clientId ?? null,
+      canSwitchSurface,
+      localBypass: false,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
 
 export async function POST(req: NextRequest) {
   const rateLimited = enforceAuthRateLimit(req)
   if (rateLimited) return rateLimited
 
-  const body = await req.json().catch(() => ({}))
-  const pin = String((body as { pin?: unknown }).pin || '')
-  const nextPath = safeInternalNextPath(String((body as { next?: unknown }).next || '/advisor'))
-  const requestedRole = (body as { role?: unknown }).role
+  const raw = await req.json().catch(() => null)
+  const body =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {}
+  const pin = String(body.pin || '')
+  const nextPath = safeInternalNextPath(String(body.next || '/advisor'))
+  const requestedRole = body.role
   const role: DemoAuthRole =
     requestedRole === 'client' || requestedRole === 'advisor'
       ? requestedRole
@@ -69,7 +79,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid executive demo PIN.' }, { status: 401 })
   }
 
-  const rawClientId = (body as { clientId?: unknown }).clientId
+  const rawClientId = body.clientId
   const boundClientId =
     role === 'client'
       ? (typeof rawClientId === 'string' && rawClientId.trim()) ||
@@ -94,9 +104,13 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const body = await req.json().catch(() => ({}))
-  const rawRole = (body as { role?: unknown }).role
-  const rawClientId = (body as { clientId?: unknown }).clientId
+  const raw = await req.json().catch(() => null)
+  const body =
+    raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {}
+  const rawRole = body.role
+  const rawClientId = body.clientId
 
   if (localPinBypassEnabled(req)) {
     if (rawRole !== 'advisor' && rawRole !== 'client') {

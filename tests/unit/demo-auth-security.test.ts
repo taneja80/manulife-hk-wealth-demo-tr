@@ -642,4 +642,41 @@ describe('/api/auth route hardening & presenter session-switch', () => {
     expect(authCleared?.value).toBe('')
     expect(presenterCleared?.value).toBe('')
   })
+
+  it('POST and PATCH guard JSON null bodies without returning 500, and GET sends Cache-Control: no-store', async () => {
+    process.env.DEMO_ACCESS_PIN = '246810'
+    const presenterCookie = await createPresenterCookieValue('246810')
+
+    const postNullRes = await POST(
+      makeJsonReq('POST', 'http://localhost:3000/api/auth', null, {
+        headers: { 'x-forwarded-for': '203.0.113.221' },
+      }),
+    )
+    expect(postNullRes.status).toBe(401)
+
+    const patchNullForbiddenRes = await PATCH(
+      makeJsonReq('PATCH', 'http://localhost:3000/api/auth', null),
+    )
+    expect(patchNullForbiddenRes.status).toBe(403)
+
+    const patchNullBadRoleRes = await PATCH(
+      makeJsonReq('PATCH', 'http://localhost:3000/api/auth', null, {
+        cookies: { [DEMO_PRESENTER_COOKIE]: presenterCookie },
+      }),
+    )
+    expect(patchNullBadRoleRes.status).toBe(400)
+
+    const getRes = await GET(makeJsonReq('GET', 'http://localhost:3000/api/auth'))
+    expect(getRes.status).toBe(200)
+    expect(getRes.headers.get('Cache-Control')).toBe('no-store')
+
+    delete process.env.DEMO_ACCESS_PIN
+    const getLocalBypassRes = await GET(
+      makeJsonReq('GET', 'http://localhost:3000/api/auth', undefined, {
+        headers: { host: 'localhost:3000' },
+      }),
+    )
+    expect(getLocalBypassRes.status).toBe(200)
+    expect(getLocalBypassRes.headers.get('Cache-Control')).toBe('no-store')
+  })
 })

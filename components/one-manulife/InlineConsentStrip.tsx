@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { ConsentRecord, PillarKey } from '@/lib/types/one-manulife';
 import { PILLAR_LABELS, broadcastOneManulifeSync } from '@/lib/types/one-manulife';
+import { isConsentActive } from '@/lib/quant/holisticSummary';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 
 interface InlineConsentStripProps {
@@ -30,10 +31,7 @@ export function InlineConsentStrip({
   const [busyPillar, setBusyPillar] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const isShared = (pillar: PillarKey) => {
-    const row = consents.find((c) => c.pillar === pillar);
-    return row ? row.shared_with_advisor : true;
-  };
+  const isShared = (pillar: PillarKey) => isConsentActive(consents, pillar, 'advisor');
 
   const sharedCount = SHAREABLE_PILLARS.filter((p) => isShared(p)).length;
   const allFourShared = sharedCount === SHAREABLE_PILLARS.length;
@@ -69,7 +67,7 @@ export function InlineConsentStrip({
       setToast(
         nextShared
           ? `${PILLAR_LABELS[pillar].short} summary shared with ${advisorName}.`
-          : `${PILLAR_LABELS[pillar].short} kept separate from ${advisorName} & AI immediately (standalone Manulife / eMPF access unaffected).`
+          : `${PILLAR_LABELS[pillar].short} kept separate from ${advisorName} immediately (standalone Manulife / eMPF access unaffected).`
       );
       await onConsentMutated?.();
     } catch {

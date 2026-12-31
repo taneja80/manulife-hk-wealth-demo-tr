@@ -19,7 +19,7 @@ interface TelemetrySummary {
 const DEMO_VS_PRODUCTION_GATES = [
   {
     capability: 'Cross-entity single view',
-    demo: 'Full 4-pillar view on 16 synthetic HK personas',
+    demo: 'Full 4-pillar view on 20 synthetic HK personas',
     production: 'Purpose-based PDPO consent, entity rights, certified EDL lineage',
   },
   {

@@ -2,14 +2,55 @@ import { NextRequest, NextResponse } from 'next/server'
 import { KELVIN_WONG_ID } from '@/data/seed-kelvin-wong'
 import {
   DEMO_AUTH_COOKIE,
+  DEMO_PRESENTER_COOKIE,
+  constantTimeEqual,
   createDemoAuthCookieValue,
+  createPresenterCookieValue,
   demoRoleFromNextPath,
+  enforceAuthRateLimit,
   extractClientIdFromNextPath,
+  getDemoSession,
+  hasValidPresenterSession,
+  localPinBypassEnabled,
   safeInternalNextPath,
   type DemoAuthRole,
 } from '@/lib/demo-auth'
 
+const DEMO_COOKIE_OPTIONS = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+  maxAge: 60 * 60 * 24 * 7, // 7 days
+}
+
+export async function GET(req: NextRequest) {
+  const localBypass = localPinBypassEnabled(req)
+  if (localBypass) {
+    return NextResponse.json({
+      authenticated: true,
+      role: 'advisor' as DemoAuthRole,
+      clientId: null,
+      canSwitchSurface: true,
+      localBypass: true,
+    })
+  }
+
+  const session = await getDemoSession(req)
+  const canSwitchSurface = session ? await hasValidPresenterSession(req) : false
+  return NextResponse.json({
+    authenticated: Boolean(session),
+    role: session?.role ?? null,
+    clientId: session?.clientId ?? null,
+    canSwitchSurface,
+    localBypass: false,
+  })
+}
+
 export async function POST(req: NextRequest) {
+  const rateLimited = enforceAuthRateLimit(req)
+  if (rateLimited) return rateLimited
+
   const body = await req.json().catch(() => ({}))
   const pin = String((body as { pin?: unknown }).pin || '')
   const nextPath = safeInternalNextPath(String((body as { next?: unknown }).next || '/advisor'))
@@ -24,7 +65,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Demo access PIN not configured' }, { status: 503 })
   }
 
-  if (pin.trim() !== expectedPin.trim()) {
+  if (!constantTimeEqual(pin.trim(), expectedPin.trim())) {
     return NextResponse.json({ error: 'Invalid executive demo PIN.' }, { status: 401 })
   }
 
@@ -42,18 +83,72 @@ export async function POST(req: NextRequest) {
     role,
     ...(boundClientId ? { clientId: boundClientId } : {}),
   })
-  res.cookies.set(DEMO_AUTH_COOKIE, sessionValue, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 7, // 7 days
+  res.cookies.set(DEMO_AUTH_COOKIE, sessionValue, DEMO_COOKIE_OPTIONS)
+  if (role === 'advisor') {
+    const presenterValue = await createPresenterCookieValue(expectedPin)
+    res.cookies.set(DEMO_PRESENTER_COOKIE, presenterValue, DEMO_COOKIE_OPTIONS)
+  } else {
+    res.cookies.delete(DEMO_PRESENTER_COOKIE)
+  }
+  return res
+}
+
+export async function PATCH(req: NextRequest) {
+  const body = await req.json().catch(() => ({}))
+  const rawRole = (body as { role?: unknown }).role
+  const rawClientId = (body as { clientId?: unknown }).clientId
+
+  if (localPinBypassEnabled(req)) {
+    if (rawRole !== 'advisor' && rawRole !== 'client') {
+      return NextResponse.json({ error: 'Invalid role' }, { status: 400 })
+    }
+    const boundClientId =
+      rawRole === 'client'
+        ? (typeof rawClientId === 'string' && rawClientId.trim()) || KELVIN_WONG_ID
+        : undefined
+    return NextResponse.json({
+      ok: true,
+      role: rawRole,
+      ...(boundClientId ? { clientId: boundClientId } : {}),
+      localBypass: true,
+    })
+  }
+
+  const expectedPin = process.env.DEMO_ACCESS_PIN
+  if (!expectedPin) {
+    return NextResponse.json({ error: 'Demo access PIN not configured' }, { status: 503 })
+  }
+
+  if (!(await hasValidPresenterSession(req))) {
+    return NextResponse.json(
+      { error: 'Forbidden: presenter session required to switch role or persona' },
+      { status: 403 },
+    )
+  }
+
+  if (rawRole !== 'advisor' && rawRole !== 'client') {
+    return NextResponse.json({ error: 'Invalid role' }, { status: 400 })
+  }
+
+  const role: DemoAuthRole = rawRole
+  const boundClientId =
+    role === 'client'
+      ? (typeof rawClientId === 'string' && rawClientId.trim()) || KELVIN_WONG_ID
+      : undefined
+
+  const sessionValue = await createDemoAuthCookieValue(expectedPin, role, boundClientId)
+  const res = NextResponse.json({
+    ok: true,
+    role,
+    ...(boundClientId ? { clientId: boundClientId } : {}),
   })
+  res.cookies.set(DEMO_AUTH_COOKIE, sessionValue, DEMO_COOKIE_OPTIONS)
   return res
 }
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true })
   res.cookies.delete(DEMO_AUTH_COOKIE)
+  res.cookies.delete(DEMO_PRESENTER_COOKIE)
   return res
 }

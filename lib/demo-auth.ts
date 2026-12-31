@@ -10,11 +10,13 @@ import {
 import type { DemoSurface } from '@/lib/demo-surface'
 
 export const DEMO_AUTH_COOKIE = 'manulife_demo_auth'
+export const DEMO_PRESENTER_COOKIE = 'manulife_demo_presenter'
 export type { DemoAuthRole }
 export type DemoSession = { role: DemoAuthRole; clientId?: string }
 export { demoRoleFromNextPath, extractClientIdFromNextPath, safeInternalNextPath }
 
 const SESSION_MESSAGE = 'one-manulife-demo-session-v1'
+const PRESENTER_MESSAGE = 'one-manulife-demo-presenter-v1'
 
 const EXPLICIT_SLUG_UUID_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['kelvin-wong', '11111111-1111-4111-8111-000000000000'],
@@ -104,6 +106,19 @@ async function hmacHex(secret: string, message: string): Promise<string> {
   return toHex(sig)
 }
 
+/** Edge-safe constant-time byte XOR comparison (no early return on length mismatch). */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const ab = enc.encode(a)
+  const bb = enc.encode(b)
+  const maxLen = Math.max(ab.length, bb.length)
+  let diff = ab.length ^ bb.length
+  for (let i = 0; i < maxLen; i += 1) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0)
+  }
+  return diff === 0
+}
+
 /** Opaque role-bound (and optionally client-subject-bound) session token — never store the raw PIN in the cookie. */
 export async function createDemoAuthCookieValue(
   pin: string,
@@ -119,6 +134,25 @@ export async function createDemoAuthCookieValue(
   return `${role}.${token}`
 }
 
+/** Opaque HMAC-SHA256 presenter capability token — never embeds the raw PIN and uses a distinct domain message. */
+export async function createPresenterCookieValue(pin: string): Promise<string> {
+  return hmacHex(pin.trim(), PRESENTER_MESSAGE)
+}
+
+export async function parsePresenterCookie(
+  cookieValue: string | undefined,
+  pin: string | undefined,
+): Promise<boolean> {
+  if (!cookieValue || !pin) return false
+  const expected = await hmacHex(pin.trim(), PRESENTER_MESSAGE)
+  return constantTimeEqual(cookieValue, expected)
+}
+
+export async function hasValidPresenterSession(req: NextRequest): Promise<boolean> {
+  const pin = process.env.DEMO_ACCESS_PIN
+  return parsePresenterCookie(req.cookies.get(DEMO_PRESENTER_COOKIE)?.value, pin)
+}
+
 export async function parseDemoAuthCookie(
   cookieValue: string | undefined,
   pin: string | undefined,
@@ -130,7 +164,7 @@ export async function parseDemoAuthCookie(
     if (role !== 'advisor' && role !== 'client') return null
     if (!token) return null
     const expected = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:${role}`)
-    if (token !== expected) return null
+    if (!constantTimeEqual(token, expected)) return null
     return { role }
   }
   if (parts.length === 3) {
@@ -144,7 +178,7 @@ export async function parseDemoAuthCookie(
     }
     if (!clientId) return null
     const expected = await hmacHex(pin.trim(), `${SESSION_MESSAGE}:client:${clientId}`)
-    if (token !== expected) return null
+    if (!constantTimeEqual(token, expected)) return null
     return { role: 'client', clientId }
   }
   return null
@@ -187,6 +221,17 @@ export function localPinBypassEnabled(req: NextRequest): boolean {
   if (process.env.DEMO_ACCESS_PIN) return false
   if (process.env.NODE_ENV === 'production') return false
   return isLocalDemoHost(req)
+}
+
+/** Auth PIN attempt limiter (10 attempts per 5 minutes per IP, per isolate). */
+export function enforceAuthRateLimit(req: NextRequest): NextResponse | null {
+  const ip = clientIpFromRequest(req)
+  const limited = allowRateLimitedRequest(`auth:${ip}`, 10, 300_000)
+  if (limited.allowed) return null
+  return NextResponse.json(
+    { error: 'Too many authentication attempts. Please retry later.' },
+    { status: 429, headers: { 'Retry-After': String(limited.retryAfterSec) } },
+  )
 }
 
 /** Shared Vertex / AI call limiter (per isolate). */
@@ -276,6 +321,13 @@ export function allowRateLimitedRequest(
   windowMs: number,
 ): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now()
+  if (rateBuckets.size > 500) {
+    for (const [k, v] of rateBuckets) {
+      if (now >= v.resetAt) {
+        rateBuckets.delete(k)
+      }
+    }
+  }
   const entry = rateBuckets.get(key)
   if (!entry || now >= entry.resetAt) {
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs })

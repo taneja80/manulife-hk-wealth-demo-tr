@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 export async function readJsonBody<T = Record<string, unknown>>(
   req: NextRequest,
@@ -18,6 +19,27 @@ export async function readJsonBody<T = Record<string, unknown>>(
       response: NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 }),
     }
   }
+}
+
+export async function verifyCaseBelongsToClient(
+  supabase: SupabaseClient,
+  caseId: string,
+  clientId: string,
+): Promise<NextResponse | null> {
+  const { data, error } = await supabase
+    .from('cases')
+    .select('id')
+    .eq('id', caseId)
+    .eq('client_id', clientId)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) {
+    return NextResponse.json(
+      { error: 'Forbidden: case_id does not belong to client' },
+      { status: 403 },
+    )
+  }
+  return null
 }
 
 export function apiErrorResponse(error: unknown, fallback: string): NextResponse {

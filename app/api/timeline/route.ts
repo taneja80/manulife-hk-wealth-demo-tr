@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers'
 import { appendCaseTimeline } from '@/lib/case-timeline'
 import {
   getDemoSession,
@@ -110,8 +110,13 @@ export async function POST(req: NextRequest) {
     if (!isClientAuthorizedForId(session, clientId, localBypass)) {
       return NextResponse.json({ error: 'Forbidden: cross-client timeline write denied' }, { status: 403 })
     }
+    const normalizedCaseId = body.case_id || body.caseId ? String(body.case_id || body.caseId).trim() : ''
+    if (normalizedCaseId) {
+      const caseBlock = await verifyCaseBelongsToClient(getSupabaseAdmin(), normalizedCaseId, clientId)
+      if (caseBlock) return caseBlock
+    }
     const event = await appendCaseTimeline({
-      case_id: body.case_id || body.caseId ? String(body.case_id || body.caseId) : null,
+      case_id: normalizedCaseId || null,
       client_id: clientId,
       pillar: String(body.pillar || 'all'),
       actor_role: String(body.actor_role || body.actorRole || 'System'),

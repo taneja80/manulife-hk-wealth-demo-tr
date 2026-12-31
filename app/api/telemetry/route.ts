@@ -3,6 +3,9 @@ import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import {
   allowRateLimitedRequest,
   clientIpFromRequest,
+  getDemoSession,
+  isClientAuthorizedForId,
+  localPinBypassEnabled,
   requireDemoMutationAccess,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
@@ -83,12 +86,6 @@ export async function POST(request: NextRequest) {
   try {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
-    if ((await resolveDemoSurface(request)) !== 'advisor') {
-      return NextResponse.json(
-        { error: 'Forbidden: telemetry is advisor-only' },
-        { status: 403 },
-      );
-    }
 
     const ip = clientIpFromRequest(request);
     const limited = allowRateLimitedRequest(`telemetry:${ip}`, TELEMETRY_LIMIT, TELEMETRY_WINDOW_MS);
@@ -113,6 +110,17 @@ export async function POST(request: NextRequest) {
         { error: 'session_id and event_name are required' },
         { status: 400 }
       );
+    }
+
+    if (client_id !== undefined && client_id !== null && String(client_id).trim() !== '') {
+      const session = await getDemoSession(request);
+      const localBypass = localPinBypassEnabled(request);
+      if (!isClientAuthorizedForId(session, String(client_id), localBypass)) {
+        return NextResponse.json(
+          { error: 'Forbidden: cross-client telemetry write denied' },
+          { status: 403 },
+        );
+      }
     }
 
     const supabase = getSupabaseAdmin();

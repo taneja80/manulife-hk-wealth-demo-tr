@@ -431,7 +431,7 @@ import { GET as externalPoliciesGet, POST as externalPoliciesPost } from '@/app/
 import { GET as proposalPdfGet } from '@/app/api/proposals/[id]/pdf/route'
 import { GET as casesGet, PATCH as casesPatch } from '@/app/api/cases/route'
 import { GET as timelineGet, POST as timelinePost } from '@/app/api/timeline/route'
-import { GET as telemetryGet } from '@/app/api/telemetry/route'
+import { GET as telemetryGet, POST as telemetryPost } from '@/app/api/telemetry/route'
 import { POST as aiActionPost } from '@/app/api/ai/[action]/route'
 import { PATCH as consentsPatch } from '@/app/api/consents/route'
 import { POST as railsSubmitPost } from '@/app/api/rails/submit/route'
@@ -897,5 +897,104 @@ describe('Task 3: Client APIs, Cross-Client IDOR, Role Guards, Validation & Erro
       }),
     )
     expect(res.status).toBe(500)
+  })
+
+  it('POST /api/life-events rejects a foreign case_id with 403 without mutating client, case, or timeline', async () => {
+    const res = await lifeEventsPost(
+      makeReq('POST', 'http://localhost:3000/api/life-events', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        body: { client_id: KELVIN_WONG_ID, case_id: PATRICK_CASE_ID, event_key: 'promotion_20' },
+      }),
+    )
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'Forbidden: case_id does not belong to client' })
+    expect(mockDb.lastUpdates).toEqual([])
+    expect(mockDb.lastInserts).toEqual([])
+  })
+
+  it('PATCH /api/consents rejects toggling shared_with_advisor when x-demo-surface is co_browse (403)', async () => {
+    const coBrowseToggle = await consentsPatch(
+      makeReq('PATCH', 'http://localhost:3000/api/consents', {
+        headers: { 'x-demo-surface': 'co_browse' },
+        cookie: advisorCookie,
+        body: { clientId: KELVIN_WONG_ID, pillar: 'ilp', shared_with_advisor: true },
+      }),
+    )
+    expect(coBrowseToggle.status).toBe(403)
+  })
+
+  it('POST /api/telemetry allows authenticated client logging own client_id and rejects cross-client client_id (403)', async () => {
+    const ownRes = await telemetryPost(
+      makeReq('POST', 'http://localhost:3000/api/telemetry', {
+        headers: { 'x-demo-surface': 'client', 'x-forwarded-for': '203.0.113.150' },
+        cookie: kelvinCookie,
+        body: {
+          session_id: 'sess-kelvin-1',
+          client_id: KELVIN_WONG_ID,
+          event_name: 'consent_toggle',
+        },
+      }),
+    )
+    expect(ownRes.status).toBe(200)
+    expect(await ownRes.json()).toEqual({ ok: true })
+
+    const crossRes = await telemetryPost(
+      makeReq('POST', 'http://localhost:3000/api/telemetry', {
+        headers: { 'x-demo-surface': 'client', 'x-forwarded-for': '203.0.113.151' },
+        cookie: kelvinCookie,
+        body: {
+          session_id: 'sess-kelvin-1',
+          client_id: PATRICK_CHEUNG_ID,
+          event_name: 'consent_toggle',
+        },
+      }),
+    )
+    expect(crossRes.status).toBe(403)
+  })
+
+  it('POST /api/timeline, /api/external-policies, and /api/rails/submit reject foreign case_id with 403', async () => {
+    const timelineRes = await timelinePost(
+      makeReq('POST', 'http://localhost:3000/api/timeline', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        body: {
+          client_id: KELVIN_WONG_ID,
+          case_id: PATRICK_CASE_ID,
+          event_type: 'note',
+          title: 'Test',
+          status_badge: 'Fact',
+          source_system: 'Test',
+        },
+      }),
+    )
+    expect(timelineRes.status).toBe(403)
+
+    const extRes = await externalPoliciesPost(
+      makeReq('POST', 'http://localhost:3000/api/external-policies', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        body: {
+          client_id: KELVIN_WONG_ID,
+          case_id: PATRICK_CASE_ID,
+          preset_id: 'preset-external-1',
+        },
+      }),
+    )
+    expect(extRes.status).toBe(403)
+
+    const railRes = await railsSubmitPost(
+      makeReq('POST', 'http://localhost:3000/api/rails/submit', {
+        headers: { 'x-demo-surface': 'client' },
+        cookie: kelvinCookie,
+        body: {
+          action: 'empf_handoff',
+          client_id: KELVIN_WONG_ID,
+          case_id: PATRICK_CASE_ID,
+        },
+      }),
+    )
+    expect(railRes.status).toBe(403)
+    expect(mockDb.lastInserts).toEqual([])
   })
 })

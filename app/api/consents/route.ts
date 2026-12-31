@@ -63,7 +63,7 @@ export async function PATCH(req: NextRequest) {
     const requesting = body.requestAccess === true || body.action === 'requested_by_advisor' || body.requested_by_advisor === true
     if (!toggling && !requesting) return NextResponse.json({ error: 'Provide shared_with_advisor or requestAccess' }, { status: 400 })
     const surface = await resolveDemoSurface(req)
-    if (toggling && surface === 'advisor') {
+    if (toggling && surface !== 'client') {
       return NextResponse.json(
         { error: 'Forbidden: only the client surface may grant or withdraw consent' },
         { status: 403 },

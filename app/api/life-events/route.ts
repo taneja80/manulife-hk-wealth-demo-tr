@@ -45,17 +45,25 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
+    const normalizedCaseId = typeof case_id === 'string' ? case_id.trim() : '';
     const [clientRes, policiesRes, holdingsRes, caseRes] = await Promise.all([
       supabase.from('clients').select('*').eq('id', client_id).single(),
       supabase.from('policies').select('*').eq('client_id', client_id),
       supabase.from('holdings').select('*').eq('client_id', client_id),
-      case_id
-        ? supabase.from('cases').select('*').eq('id', case_id).maybeSingle()
+      normalizedCaseId
+        ? supabase.from('cases').select('*').eq('id', normalizedCaseId).eq('client_id', client_id).maybeSingle()
         : supabase.from('cases').select('*').eq('client_id', client_id).maybeSingle(),
     ]);
 
     if (clientRes.error || !clientRes.data) {
       return NextResponse.json({ error: 'Client not found' }, { status: 404 });
+    }
+    if (caseRes.error) throw caseRes.error;
+    if (normalizedCaseId && !caseRes.data) {
+      return NextResponse.json(
+        { error: 'Forbidden: case_id does not belong to client' },
+        { status: 403 }
+      );
     }
 
     const client = clientRes.data;
@@ -134,7 +142,7 @@ export async function POST(request: NextRequest) {
         : `Protection 360° score ${simulation.beforeProtection360.overallScore} -> ${simulation.afterProtection360.overallScore}/100`;
 
     await supabase.from('case_timeline_events').insert({
-      case_id: activeCase?.id || case_id || null,
+      case_id: activeCase?.id ?? null,
       client_id,
       pillar: event_key === 'planning_retirement' ? 'mpf' : 'life',
       actor_role: 'Client',

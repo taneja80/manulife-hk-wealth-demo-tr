@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers';
 import {
   getDemoSession,
   isClientAuthorizedForId,
@@ -53,6 +53,11 @@ export async function POST(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin();
+    const normalizedCaseId = typeof case_id === 'string' ? case_id.trim() : '';
+    if (normalizedCaseId) {
+      const caseBlock = await verifyCaseBelongsToClient(supabase, normalizedCaseId, client_id);
+      if (caseBlock) return caseBlock;
+    }
     const railName = external_rail_name || 'LifeCo ILAS Policy Admin';
 
     if (action === 'client_esign' && proposal_id) {
@@ -68,7 +73,7 @@ export async function POST(request: NextRequest) {
       }
 
       await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: 'ilp',
         actor_role: 'Client',
@@ -97,7 +102,7 @@ export async function POST(request: NextRequest) {
       }
 
       await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: 'ilp',
         actor_role: 'Supervisor',
@@ -131,7 +136,7 @@ export async function POST(request: NextRequest) {
       }
 
       await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: 'ilp',
         actor_role: 'Advisor',
@@ -159,7 +164,7 @@ export async function POST(request: NextRequest) {
         .eq('payment_mode', 'Annual Cheque');
 
       await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: 'life',
         actor_role: 'Client',
@@ -177,7 +182,7 @@ export async function POST(request: NextRequest) {
 
     if (action === 'empf_handoff') {
       await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: 'mpf',
         actor_role: 'Client',

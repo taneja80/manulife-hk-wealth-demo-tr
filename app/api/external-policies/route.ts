@@ -6,7 +6,7 @@ import {
   type ExternalPolicyRecord,
   type Gl27Mode,
 } from '@/data/sample-external-policies';
-import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers';
 import {
   getDemoSession,
   isClientAuthorizedForId,
@@ -199,6 +199,12 @@ export async function POST(request: NextRequest) {
     };
 
     const supabase = getSupabaseAdmin();
+    const normalizedCaseId = typeof case_id === 'string' ? case_id.trim() : '';
+    if (normalizedCaseId) {
+      const caseBlock = await verifyCaseBelongsToClient(supabase, normalizedCaseId, client_id);
+      if (caseBlock) return caseBlock;
+    }
+
     // Persist against live schema.sql shape (file_name / insurer_name / extracted_terms).
     const insertPayload = {
       client_id,
@@ -249,7 +255,7 @@ export async function POST(request: NextRequest) {
 
     // Log privacy-safe event on shared timeline (never naming competitor in client-visible timeline)
     await supabase.from('case_timeline_events').insert({
-      case_id: case_id || null,
+      case_id: normalizedCaseId || null,
       client_id,
       pillar: 'life',
       actor_role: surface === 'advisor' ? 'Advisor' : 'Client',

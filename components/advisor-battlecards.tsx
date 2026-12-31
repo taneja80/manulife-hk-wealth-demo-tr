@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { postAi } from '@/lib/api-client'
-import { useDemoState } from '@/lib/demo-state'
 import type { Battlecard } from '@/lib/types'
 
 type Coach = {
@@ -13,9 +12,10 @@ type Coach = {
 }
 
 export function AdvisorBattlecards({ clientId }: { clientId: string }) {
-  const demo = useDemoState()
   const [cards, setCards] = useState<Battlecard[]>([])
   const [error, setError] = useState('')
+  const [coachError, setCoachError] = useState('')
+  const [coachingId, setCoachingId] = useState<string | null>(null)
   const [coach, setCoach] = useState<Coach | null>(null)
   const [active, setActive] = useState<string>('')
 
@@ -40,8 +40,17 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
 
   async function coachCard(card: Battlecard) {
     setActive(card.id)
-    const result = await postAi<Coach>('battlecard-coach', { clientId, battlecardId: card.id })
-    setCoach(result.data)
+    setCoachError('')
+    setCoachingId(card.id)
+    try {
+      const result = await postAi<Coach>('battlecard-coach', { clientId, battlecardId: card.id })
+      setCoach(result.data)
+    } catch {
+      setCoach(null)
+      setCoachError('Unable to prepare coaching notes right now. Please try again.')
+    } finally {
+      setCoachingId(null)
+    }
   }
 
   return (
@@ -58,9 +67,17 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
           <p><b>Where they win.</b> {card.where_they_win.join(' ')}</p>
           <p><b>Where Manulife wins.</b> {card.where_manulife_wins.join(' ')}</p>
           <p><b>Guardrail.</b> {card.compliance_guardrail}</p>
-          <button className="outline-button" onClick={() => coachCard(card)}>Coach for this client</button>
+          <button
+            type="button"
+            className="outline-button"
+            disabled={coachingId === card.id}
+            onClick={() => { void coachCard(card) }}
+          >
+            {coachingId === card.id ? 'Preparing...' : 'Coach for this client'}
+          </button>
         </div>
       ))}
+      {coachError && <p role="alert" className="text-xs font-semibold text-[#C63D2F] mt-3">{coachError}</p>}
       {coach && active && (
         <div className="brief-highlight" style={{ marginTop: 12 }}>
           <div>
@@ -68,7 +85,7 @@ export function AdvisorBattlecards({ clientId }: { clientId: string }) {
             <p>{coach.clientSpecificProofPoint}</p>
             <p>{coach.twoDiagnosticQuestions?.join(' ')}</p>
             <p>{coach.complianceReminder}</p>
-            <p className="small-disclaimer">{demo.fallbackMode ? 'Fail-safe response. No live model call.' : 'Grounded in the verified client file.'}</p>
+            <p className="small-disclaimer">Prepared from verified client records.</p>
           </div>
         </div>
       )}

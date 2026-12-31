@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { CircleHelp, LogOut } from 'lucide-react';
 import { useHkLocale, LanguageAndA11yControls } from './LanguageAndA11yProvider';
 import { AdvisorNotificationsPopover } from './AdvisorNotificationsPopover';
 import { AdvisorSettingsPopover } from './AdvisorSettingsPopover';
@@ -20,6 +21,8 @@ interface AdvisorCompactHeaderProps {
   onOpenCopilot: () => void;
   onSelectAlert: (clientId: string, targetSection: 'review' | 'builder' | 'rails' | 'xray') => void;
   onResetDemo?: () => Promise<void> | void;
+  onOpenSupport?: () => void;
+  onSignOut?: () => void;
   compactEmbed?: boolean;
 }
 
@@ -43,6 +46,8 @@ export function AdvisorCompactHeader({
   onOpenCopilot,
   onSelectAlert,
   onResetDemo,
+  onOpenSupport,
+  onSignOut,
   compactEmbed = false,
 }: AdvisorCompactHeaderProps) {
   const { copy } = useHkLocale();
@@ -104,7 +109,7 @@ export function AdvisorCompactHeader({
             onClick={onOpenCopilot}
             className="min-h-[32px] px-2.5 py-1 text-[11px] font-bold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer whitespace-nowrap"
           >
-            ✦ {copy.navAdvisor.copilot}
+            {copy.navAdvisor.copilot}
           </button>
 
           <AdvisorNotificationsPopover clients={clients} onSelectAlert={onSelectAlert} />
@@ -113,7 +118,31 @@ export function AdvisorCompactHeader({
             failSafeMode={failSafeMode}
             onToggleFailSafeMode={onToggleFailSafeMode}
             onResetDemo={onResetDemo}
+            onExportOverview={!compactEmbed ? onExportOverview : undefined}
+            onOpenClientWorkspace={!compactEmbed ? onOpenClientWorkspace : undefined}
           />
+
+          {!compactEmbed && onOpenSupport ? (
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              aria-label="Help and support"
+              className="min-[1001px]:hidden min-h-[32px] min-w-[32px] inline-flex items-center justify-center border border-[#D4DAE2] bg-white text-[#5B6172] hover:border-[#00A758] hover:text-[#282B3E] cursor-pointer shrink-0"
+            >
+              <CircleHelp size={15} />
+            </button>
+          ) : null}
+
+          {!compactEmbed && onSignOut ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label="Sign out"
+              className="min-[1001px]:hidden min-h-[32px] min-w-[32px] inline-flex items-center justify-center border border-[#D4DAE2] bg-white text-[#5B6172] hover:border-[#282B3E] hover:text-[#282B3E] cursor-pointer shrink-0"
+            >
+              <LogOut size={15} />
+            </button>
+          ) : null}
 
           {!compactEmbed ? (
             <button

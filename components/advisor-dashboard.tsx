@@ -28,6 +28,7 @@ import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase } from '@/lib/active-case'
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry'
 import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage'
+import { SupportCentreModal } from '@/components/one-manulife/SupportCentreModal'
 
 type AdvisorView = 'workbench' | 'knowledge' | 'cases' | 'policy-xray' | 'protection-review'
 
@@ -86,6 +87,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [nudgeNotice, setNudgeNotice] = useState<string | null>(null)
+  const [resetNotice, setResetNotice] = useState<string | null>(null)
+  const [supportOpen, setSupportOpen] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [customizeClientId, setCustomizeClientId] = useState<string | null>(null)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
@@ -117,10 +120,10 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     filter?: 'all' | PriorityFilterTag
     hash?: string
   }> = [
-    { id: 'aum', label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length}`, icon: CircleDollarSign, filter: 'all' },
+    { id: 'aum', label: copy.advisorOverview.kpiBookAum, value: bookMillions(aum), change: copy.advisorOverview.kpiBookAumSub, note: `${clients.length} clients`, icon: CircleDollarSign, filter: 'all' },
     { id: 'protection', label: copy.advisorOverview.kpiProtectionInForce, value: bookMillions(protection), change: copy.advisorOverview.kpiProtectionInForceSub, note: '', icon: ShieldCheck, filter: 'zero_protection' },
     { id: 'underwater', label: copy.advisorOverview.kpiUnderwaterClients, value: String(underwater.length), change: copy.advisorOverview.kpiUnderwaterClientsSub, note: '', icon: TrendingDown, alert: underwater.length > 0, filter: 'underwater' },
-    { id: 'proposals', label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length}`, icon: FileText, hash: '#cases' },
+    { id: 'proposals', label: copy.advisorOverview.kpiActiveProposals, value: String(activeProposals), change: copy.advisorOverview.kpiActiveProposalsSub, note: `${hot.length} high-intent`, icon: FileText, hash: '#cases' },
   ]
 
   const priorityRows = useMemo(
@@ -205,10 +208,35 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   }
 
   async function handleResetDemo() {
-    await fetch('/api/clients/reset', { method: 'POST' })
-    resetLocalDemo()
-    await refreshClients('advisor')
-    router.push('/advisor')
+    setResetNotice(null)
+    try {
+      const res = await fetch('/api/clients/reset', { method: 'POST' })
+      if (!res.ok) {
+        const payload = (await res.json().catch(() => ({}))) as { error?: string }
+        setResetNotice(payload.error || 'Unable to reset the client book right now. Please try again.')
+        return
+      }
+      resetLocalDemo()
+      await refreshClients('advisor')
+      router.push('/advisor')
+      router.refresh()
+    } catch {
+      setResetNotice('Unable to reach the reset service right now. Please try again.')
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      window.sessionStorage.removeItem('one-manulife:presenter-roster')
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      await fetch('/api/auth', { method: 'DELETE' })
+    } catch {
+      // still redirect to login
+    }
+    router.push('/login')
     router.refresh()
   }
 
@@ -348,6 +376,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       onOpenCopilot={() => window.dispatchEvent(new CustomEvent('one-manulife:open-copilot'))}
       onSelectAlert={(clientId, section) => openClient(clientId, section)}
       onResetDemo={handleResetDemo}
+      onOpenSupport={() => setSupportOpen(true)}
+      onSignOut={() => { void handleSignOut() }}
       compactEmbed={embedStage}
     />
   )
@@ -359,6 +389,11 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         onClose={() => setQueueOpen(false)}
         clients={priorityRows}
         onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
+      />
+      <SupportCentreModal
+        open={supportOpen}
+        onClose={() => setSupportOpen(false)}
+        surface="advisor"
       />
       {customizeClient ? (
         <CustomizeAndSendProposalModal
@@ -430,86 +465,100 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
 
   if (view === 'knowledge') {
     return (
-      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
-        <div className="-mx-7 mb-3">{compactHeader}</div>
-        <section className="panel queue-panel" id="knowledge">
-          <HkFundCatalogPanel />
-        </section>
-        {sharedDrawers}
-      </main>
+      <div className="min-w-0 w-full">
+        {compactHeader}
+        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+          {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
+          <section className="panel queue-panel" id="knowledge">
+            <HkFundCatalogPanel onModelForClient={() => openClient(openTargetId, 'builder')} />
+          </section>
+          {sharedDrawers}
+        </main>
+      </div>
     )
   }
 
   if (view === 'cases') {
     return (
-      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
-        <div className="-mx-7 mb-3">{compactHeader}</div>
-        {actionSubTabs}
-        <CasesHubView
-          clients={clients}
-          onOpenClientCase={(clientId, section) => openClient(clientId, section)}
-          onMutated={async () => { await refreshClients('advisor') }}
-        />
-        {sharedDrawers}
-      </main>
+      <div className="min-w-0 w-full">
+        {compactHeader}
+        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+          {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
+          {actionSubTabs}
+          <CasesHubView
+            clients={clients}
+            onOpenClientCase={(clientId, section) => openClient(clientId, section)}
+            onMutated={async () => { await refreshClients('advisor') }}
+          />
+          {sharedDrawers}
+        </main>
+      </div>
     )
   }
 
   if (view === 'policy-xray') {
     return (
-      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
-        <div className="-mx-7 mb-3">{compactHeader}</div>
-        {actionSubTabs}
-        <PolicyXRayWorkbench
-          clients={clients}
-          initialClientId={workbenchClientId || selected || null}
-          onSelectClient={(clientId) => {
-            selectPersona(clientId)
-            setWorkbenchClientId(clientId)
-          }}
-          onFastTrackProposal={openCustomizeFromWorkbench}
-          onLaunchCoBrowse={(clientId) => {
-            selectPersona(clientId)
-            router.push(`/advisor/clients/${clientId}/co-browse`)
-          }}
-        />
-        {sharedDrawers}
-      </main>
+      <div className="min-w-0 w-full">
+        {compactHeader}
+        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+          {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
+          {actionSubTabs}
+          <PolicyXRayWorkbench
+            clients={clients}
+            initialClientId={workbenchClientId || selected || null}
+            onSelectClient={(clientId) => {
+              selectPersona(clientId)
+              setWorkbenchClientId(clientId)
+            }}
+            onFastTrackProposal={openCustomizeFromWorkbench}
+            onLaunchCoBrowse={(clientId) => {
+              selectPersona(clientId)
+              router.push(`/advisor/clients/${clientId}/co-browse`)
+            }}
+          />
+          {sharedDrawers}
+        </main>
+      </div>
     )
   }
 
   if (view === 'protection-review') {
     return (
-      <main className={`content dashboard-content overflow-x-hidden !pt-0${embedStage ? ' embed-stage-workspace' : ''}`}>
-        <div className="-mx-7 mb-3">{compactHeader}</div>
-        {actionSubTabs}
-        <ProtectionReviewWorkbench
-          clients={clients}
-          initialClientId={workbenchClientId || selected || null}
-          onSelectClient={(clientId) => {
-            selectPersona(clientId)
-            setWorkbenchClientId(clientId)
-          }}
-          onCustomizeProtectionProposal={openCustomizeFromWorkbench}
-          onOpenPolicyXRay={(clientId) => {
-            selectPersona(clientId)
-            setWorkbenchClientId(clientId)
-            if (typeof window !== 'undefined') {
-              window.location.hash = 'policy-xray'
-            }
-          }}
-          onLaunchCoBrowse={(clientId) => {
-            selectPersona(clientId)
-            router.push(`/advisor/clients/${clientId}/co-browse`)
-          }}
-        />
-        {sharedDrawers}
-      </main>
+      <div className="min-w-0 w-full">
+        {compactHeader}
+        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+          {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
+          {actionSubTabs}
+          <ProtectionReviewWorkbench
+            clients={clients}
+            initialClientId={workbenchClientId || selected || null}
+            onSelectClient={(clientId) => {
+              selectPersona(clientId)
+              setWorkbenchClientId(clientId)
+            }}
+            onCustomizeProtectionProposal={openCustomizeFromWorkbench}
+            onOpenPolicyXRay={(clientId) => {
+              selectPersona(clientId)
+              setWorkbenchClientId(clientId)
+              if (typeof window !== 'undefined') {
+                window.location.hash = 'policy-xray'
+              }
+            }}
+            onLaunchCoBrowse={(clientId) => {
+              selectPersona(clientId)
+              router.push(`/advisor/clients/${clientId}/co-browse`)
+            }}
+          />
+          {sharedDrawers}
+        </main>
+      </div>
     )
   }
 
-  return <main className={`content dashboard-content boardroom-dense overflow-x-hidden !pt-0 !pb-3${embedStage ? ' embed-stage-workspace' : ''}`}>
-    <div className="-mx-7 mb-2">{compactHeader}</div>
+  return <div className="min-w-0 w-full">
+    {compactHeader}
+    <main className={`content dashboard-content boardroom-dense overflow-x-hidden !pt-2 !pb-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+    {resetNotice ? <p role="alert" className="mb-2 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
 
@@ -552,15 +601,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       })}
     </div>
 
-    <TodayActionQueueDrawer
-      open={queueOpen}
-      onClose={() => setQueueOpen(false)}
-      clients={priorityRows}
-      onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
-    />
-
     <section className="panel queue-panel boardroom-queue-panel w-full min-w-0" id="prioritization-queue">
-      {urgentOps.length > 0 && tab === 'queue' ? (
+      {urgentOps.length > 0 ? (
         <div
           className="mx-3 mt-2 mb-1 flex flex-wrap items-center gap-2 border border-[#F5D3A1] bg-[#FFF6EB] px-3 py-1.5"
           aria-label="Urgent Operations Bar"
@@ -587,7 +629,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           {copy.wave1Copy.cockpit.tabTitle} <span>{copy.wave1Copy.cockpit.tabCountLabel}</span>
         </button>
         <button className={tab === 'queue' ? 'active' : ''} onClick={() => setTab('queue')}>Priority queue <span>{clients.length}</span></button>
-        <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Long-tail autopilot</button>
+        <button className={tab === 'autopilot' ? 'active' : ''} onClick={() => setTab('autopilot')}>Periodic Check-Ins</button>
       </div>
       {tab === 'cockpit' ? (
           <div className="p-3">
@@ -615,15 +657,25 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           <div className="autopilot-content">
             <div className="autopilot-intro">
               <div>
-                <span className="eyebrow">DIGITAL LONG-TAIL</span>
+                <span className="eyebrow">PERIODIC CLIENT CHECK-INS</span>
                 <h3>Lower-priority digital clients (score &lt; 65).</h3>
                 <p>Keep nurture motion alive without stealing focus from ready-to-close cases.</p>
               </div>
               <span className="intent-badge high">{longTailDigital.length} nurture</span>
             </div>
             <div className="campaign-grid">
-              <Campaign title="Q1 tax season check-in" text="QDAP, TVC and VHIS headroom still open" count={`${taxCount} clients`}/>
-              <Campaign title="MPF contribution review" text="Fragmented or fee-heavy MPF holdings" count={`${mpfCount} clients`}/>
+              <Campaign
+                title="Q1 tax season check-in"
+                text="QDAP, TVC and VHIS headroom still open"
+                count={`${taxCount} clients`}
+                onClick={() => applyQueueFilter('ready_to_close')}
+              />
+              <Campaign
+                title="MPF contribution review"
+                text="Fragmented or fee-heavy MPF holdings"
+                count={`${mpfCount} clients`}
+                onClick={() => applyQueueFilter('mpf_consent_needed')}
+              />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
               <h3 className="subheading m-0">Nurture queue</h3>
@@ -654,11 +706,11 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             <h3 className="subheading">Hot inbound leads</h3>
             {hot.length === 0 && <p className="empty-state">No client draft has crossed the inbound threshold yet.</p>}
             {hot.map((client) => (
-              <Link className="lead-row" href={`/advisor/clients/${client.id}`} key={client.id}>
+              <Link className="lead-row" href={`/advisor/clients/${client.id}`} key={client.id} onClick={() => queueClientSectionOpen(client.id, 'review')}>
                 <span className={`avatar ${client.color}`}>{client.initials}</span>
                 <div>
                   <b>{client.full_name}</b>
-                  <small>Digital intent {client.digital_intent_score} · {client.proposals[0]?.title || client.opportunity}</small>
+                  <small>Digital intent {client.digital_intent_score} · {humanizeDisplayCopy(client.proposals[0]?.title || client.opportunity)}</small>
                 </div>
                 <ArrowRight size={16}/>
               </Link>
@@ -666,8 +718,10 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           </div>
         )}
     </section>
+    {sharedDrawers}
     <div className="page-footnote"><ShieldCheck size={13}/> For advisor use only. Figures are calculated from the book, not by a model. <span>MANULIFE WEALTH ADVISORY</span></div>
-  </main>
+    </main>
+  </div>
 }
 
-function Campaign({ title, text, count }: { title: string; text: string; count: string }) { return <div className="campaign"><Layers3 size={18}/><h4>{title}</h4><p>{text}</p><b>{count}</b><span>Scheduled · Q1</span></div> }
+function Campaign({ title, text, count, onClick }: { title: string; text: string; count: string; onClick: () => void }) { return <button type="button" onClick={onClick} className="campaign text-left cursor-pointer w-full hover:border-[#00A758] transition-colors"><Layers3 size={18}/><h4>{title}</h4><p>{text}</p><b>{count}</b><span>Filter queue →</span></button> }

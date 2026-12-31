@@ -122,7 +122,7 @@ export function PolicyXRayWorkbench({
               Policy X-Ray Workbench (HK IA GL27 Suitability Rules Active)
             </h2>
             <p className="text-xs text-[#D7DCE6] mt-1 max-w-3xl">
-              Upload or simulate external competitor schedules across your 20-client book, surface sub-limit &amp;
+              Upload or simulate external competitor schedules across your {`${clients.length}-client book`}, surface sub-limit &amp;
               multi-stage coverage gaps, and close cleanly via GL27-safe additive layering. Competitor names and
               battlecards are automatically masked on Presentation Mode &amp; Client Portal.
             </p>

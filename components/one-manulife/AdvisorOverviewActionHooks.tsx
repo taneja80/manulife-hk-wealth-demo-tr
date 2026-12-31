@@ -81,7 +81,7 @@ interface AdvisorOverviewActionHooksProps {
   zeroManulifeProtection?: boolean;
   externalPolicyScansCount?: number;
   onOpenCallPitch: () => void;
-  onOpenQuickNote: () => void;
+  onOpenQuickNote?: () => void;
   onOpenPolicyXRay: () => void;
 }
 
@@ -93,7 +93,6 @@ export function AdvisorOverviewActionHooks({
   zeroManulifeProtection = false,
   externalPolicyScansCount = 0,
   onOpenCallPitch,
-  onOpenQuickNote,
   onOpenPolicyXRay,
 }: AdvisorOverviewActionHooksProps) {
   const hint = buildAmbientCoachingHint({
@@ -129,13 +128,6 @@ export function AdvisorOverviewActionHooks({
             className="min-h-[32px] px-3 py-1 bg-[#282B3E] hover:bg-[#1A1C29] text-white text-[11px] font-semibold cursor-pointer"
           >
             {hint.ctaLabel} →
-          </button>
-          <button
-            type="button"
-            onClick={onOpenQuickNote}
-            className="min-h-[32px] px-2.5 py-1 border border-[#D4DAE2] bg-white hover:border-[#00A758] text-[#282B3E] text-[11px] font-semibold cursor-pointer"
-          >
-            + Quick Note
           </button>
         </div>
       </div>

@@ -70,14 +70,14 @@ export function VerbatimTalkingPointsCard({
 
   return (
     <section
-      aria-label="Advisor AI Call Pitch and Objection Guide"
+      aria-label="Advisor Conversation Guide and Objection Responses"
       className="bg-white border border-[#E2E6EA] border-l-4 border-l-[#00A758] rounded-md p-5 space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EEF0F5] text-[#282B3E]">
-              AI Call Pitch · Private to Advisor
+              Conversation Guide · Advisor Only
             </span>
             {memoryNotesUsedCount > 0 ? (
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F7F4] text-[#007A40] border border-[#CFE8DA]">

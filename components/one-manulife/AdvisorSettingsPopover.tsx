@@ -3,19 +3,25 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { resetDemoPrepTimer } from '@/lib/telemetry/demoTelemetry';
+import { Scene12ImpactModal } from './Scene12ImpactModal';
 
 interface AdvisorSettingsPopoverProps {
   failSafeMode: boolean;
   onToggleFailSafeMode: (next: boolean) => void;
   onResetDemo?: () => Promise<void> | void;
+  onExportOverview?: () => void;
+  onOpenClientWorkspace?: () => void;
 }
 
 export function AdvisorSettingsPopover({
   failSafeMode,
   onToggleFailSafeMode,
   onResetDemo,
+  onExportOverview,
+  onOpenClientWorkspace,
 }: AdvisorSettingsPopoverProps) {
   const [open, setOpen] = useState(false);
+  const [impactOpen, setImpactOpen] = useState(false);
   const [healthText, setHealthText] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -72,12 +78,12 @@ export function AdvisorSettingsPopover({
           <label className="flex items-center justify-between gap-2 cursor-pointer">
             <div>
               <div className="font-semibold text-[#282B3E]">
-                {failSafeMode ? 'Fail-Safe Mode' : 'Live Vertex AI'}
+                {failSafeMode ? 'Fail-Safe Mode' : 'Live Advisory Assist'}
               </div>
               <div className="text-[11px] text-[#5B6172]">
                 {failSafeMode
-                  ? 'Cached advisory answers when Vertex is unavailable'
-                  : 'Live Vertex AI · gemini-3.8-flash'}
+                  ? 'Offline reference responses when live assist is unavailable'
+                  : 'Verified records & live reference assist active'}
               </div>
             </div>
             <input
@@ -90,6 +96,32 @@ export function AdvisorSettingsPopover({
           </label>
 
           <div className="pt-2 border-t border-[#E2E6EA] space-y-2">
+            {onExportOverview ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onExportOverview();
+                }}
+                className="lg:hidden w-full min-h-[36px] px-3 py-1.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-left font-semibold text-[#282B3E] cursor-pointer"
+              >
+                Export CSV
+              </button>
+            ) : null}
+
+            {onOpenClientWorkspace ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenClientWorkspace();
+                }}
+                className="2xl:hidden w-full min-h-[36px] px-3 py-1.5 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-left font-semibold text-[#282B3E] cursor-pointer"
+              >
+                Open Client File →
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={runQuickHealthCheck}
@@ -115,6 +147,17 @@ export function AdvisorSettingsPopover({
               Restart Session Prep Timer
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setImpactOpen(true);
+              }}
+              className="w-full min-h-[36px] px-3 py-1.5 border border-[#00A758] bg-[#E9F7F0] hover:bg-[#D5F2E3] text-left font-semibold text-[#007A40] cursor-pointer"
+            >
+              Pilot &amp; Governance Summary
+            </button>
+
             <Link
               href="/demo-stage"
               onClick={() => setOpen(false)}
@@ -138,6 +181,7 @@ export function AdvisorSettingsPopover({
           </div>
         </div>
       ) : null}
+      <Scene12ImpactModal open={impactOpen} onClose={() => setImpactOpen(false)} />
     </div>
   );
 }

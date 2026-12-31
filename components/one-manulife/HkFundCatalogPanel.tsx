@@ -12,7 +12,11 @@ const SHELF_LABEL: Record<CatalogShelf | 'ALL', string> = {
   ILAS_WRAPPER: 'ILAS wrappers',
 }
 
-export function HkFundCatalogPanel() {
+export function HkFundCatalogPanel({
+  onModelForClient,
+}: {
+  onModelForClient?: () => void
+} = {}) {
   const { locale } = useHkLocale()
   const [query, setQuery] = useState('')
   const [shelf, setShelf] = useState<CatalogShelf | 'ALL'>('ALL')
@@ -34,9 +38,20 @@ export function HkFundCatalogPanel() {
           <div className="title-with-icon">
             <h2>HK Fund &amp; Compliance Shelf</h2>
           </div>
-          <p>29 MPF + 15 flagship MGF/ILAS · Synthetic Demo Reference Metrics</p>
+          <p>29 MPF + 15 flagship MGF/ILAS · Indicative HK Reference Figures</p>
         </div>
-        <EpistemicBadge kind="ILLUSTRATION" />
+        <div className="flex items-center gap-2">
+          {onModelForClient ? (
+            <button
+              type="button"
+              onClick={onModelForClient}
+              className="min-h-[34px] px-3 py-1 bg-[#00A758] hover:bg-[#008F4B] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              Model for Client →
+            </button>
+          ) : null}
+          <EpistemicBadge kind="ILLUSTRATION" />
+        </div>
       </div>
       <div className="table-toolbar">
         <div>
@@ -95,7 +110,7 @@ export function HkFundCatalogPanel() {
         {rows.length === 0 && <p className="empty-state">No catalog entries match your search.</p>}
       </div>
       <div className="table-footer">
-        <span>Indicative fees are synthetic demo reference metrics only — not for live client use.</span>
+        <span>Indicative HK reference figures only — not a live quotation or solicitation.</span>
       </div>
     </section>
   )

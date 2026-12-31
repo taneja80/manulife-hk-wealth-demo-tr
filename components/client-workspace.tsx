@@ -2,15 +2,15 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ShieldCheck, Sparkles } from 'lucide-react'
-import { modeLabel, postAi } from '@/lib/api-client'
+import { ArrowLeft, ShieldCheck } from 'lucide-react'
+import { postAi } from '@/lib/api-client'
 import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
 import {
   useOneManulifeSync,
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
 import { hkd, hkdMillions } from '@/lib/format'
-import { computeNoChangeBaseline } from '@/lib/quant/holisticSummary'
+import { computeNoChangeBaseline, inferHoldingPillar } from '@/lib/quant/holisticSummary'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
 import { AdvisorBattlecards } from './advisor-battlecards'
@@ -26,6 +26,7 @@ import { AdvisorCoachAndNotesDock } from '@/components/one-manulife/AdvisorCoach
 import { AdvisorOverviewActionHooks } from '@/components/one-manulife/AdvisorOverviewActionHooks'
 import { AnnualReviewAndFactFind } from '@/components/one-manulife/AnnualReviewAndFactFind'
 import { Protection360Wheel } from '@/components/one-manulife/Protection360Wheel'
+import { ProtectionNeedsCalculatorCard } from '@/components/one-manulife/ProtectionNeedsCalculatorCard'
 import { RetirementReadinessCard } from '@/components/one-manulife/RetirementReadinessCard'
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
@@ -105,14 +106,18 @@ export function ClientWorkspace({
   const person = findClient(demo.clients, id)
   const [diagnosticsSegment, setDiagnosticsSegment] = useState<DiagnosticsSegment>('Protection 360°')
   const [proposalsMode, setProposalsMode] = useState<ProposalsMode>(forcedProposalsMode || 'Build Proposal')
-  const [openedDrawdown, setOpenedDrawdown] = useState(false)
   const [drawdown, setDrawdown] = useState<{ mode: string; data: DrawdownCopy } | null>(null)
+  const [drawdownBusy, setDrawdownBusy] = useState(false)
+  const [drawdownError, setDrawdownError] = useState<string | null>(null)
   const [translation, setTranslation] = useState<{ mode: string; data: Translation } | null>(null)
+  const [translationBusy, setTranslationBusy] = useState(false)
+  const [translationError, setTranslationError] = useState<string | null>(null)
   const [section, setSection] = useState('Explainer')
   const [taxWhatIf, setTaxWhatIf] = useState(0)
   const [vhisWhatIf, setVhisWhatIf] = useState(0)
   const [transcriptId, setTranscriptId] = useState('')
   const [debrief, setDebrief] = useState<{ mode: string; data: Debrief } | null>(null)
+  const [debriefError, setDebriefError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [reviewTab, setReviewTab] = useState<ReviewTab>(
     forceOpenXray ? 'Policy X-Ray' : forcedReviewTab || 'Overview',
@@ -221,25 +226,43 @@ export function ClientWorkspace({
   }, [])
 
   useOneManulifeSync(onSync)
-  useEffect(() => { if (person) selectPersona(person.id) }, [person?.id])
   useEffect(() => {
-    if (person?.health.isUnderwaterAlert && !openedDrawdown) {
-      setReviewTab('Diagnostics')
-      setDiagnosticsSegment('Drawdown & HK Tax')
-      setOpenedDrawdown(true)
-      onReviewTabChange?.('Diagnostics')
+    if (person) selectPersona(person.id)
+    setDrawdown(null)
+    setDrawdownError(null)
+    setTranslation(null)
+    setTranslationError(null)
+    setDebrief(null)
+    setDebriefError(null)
+    setTaxWhatIf(0)
+    setVhisWhatIf(0)
+  }, [person?.id])
+
+  async function handleDraftDrawdown(clientId: string) {
+    setDrawdownBusy(true)
+    setDrawdownError(null)
+    try {
+      const result = await postAi<DrawdownCopy>('drawdown', { clientId })
+      setDrawdown(result)
+    } catch {
+      setDrawdownError('Unable to prepare the drawdown conversation guide right now. Please try again.')
+    } finally {
+      setDrawdownBusy(false)
     }
-  }, [person?.health.isUnderwaterAlert, openedDrawdown, onReviewTabChange])
-  useEffect(() => {
-    if (!person || reviewTab !== 'Diagnostics') return
-    let cancel = false
-    const run = diagnosticsSegment === 'Drawdown & HK Tax'
-      ? postAi<DrawdownCopy>('drawdown', { clientId: person.id }).then((result) => { if (!cancel) setDrawdown(result) })
-      : diagnosticsSegment === 'Translator & Debrief' && section === 'Explainer'
-        ? postAi<Translation>('translate', { clientId: person.id }).then((result) => { if (!cancel) setTranslation(result) })
-        : Promise.resolve()
-    return () => { cancel = true; void run }
-  }, [person?.id, reviewTab, diagnosticsSegment, section, demo.fallbackMode])
+  }
+
+  async function handleDraftTranslation(clientId: string) {
+    setTranslationBusy(true)
+    setTranslationError(null)
+    try {
+      const result = await postAi<Translation>('translate', { clientId })
+      setTranslation(result)
+    } catch {
+      setTranslationError('Unable to prepare the plain-language explainer right now. Please try again.')
+    } finally {
+      setTranslationBusy(false)
+    }
+  }
 
   if (!demo.loaded) return <main className="content"><p className="empty-state">Loading the client file…</p></main>
   if (!person) return <main className="content"><p className="empty-state">{demo.error || 'This client is not on the book.'}</p></main>
@@ -269,6 +292,9 @@ export function ClientWorkspace({
   const refreshAdvisor = () => { void refreshClients('advisor') }
   const zeroManulifeProtection = person.policies.length === 0
   const riskProfileExpired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at)
+  const ilpAccountValueHkd = (person.holdings || [])
+    .filter((holding) => inferHoldingPillar(holding) === 'ilp')
+    .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
 
   function selectReviewTab(next: ReviewTab) {
     setReviewTab(next)
@@ -348,7 +374,12 @@ export function ClientWorkspace({
               document.getElementById('annual-review-and-fact-find')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
             }, 50)
           }}
-          onJumpToMpfConsent={() => selectReviewTab('Overview')}
+          onJumpToMpfConsent={() => {
+            selectReviewTab('Overview')
+            window.setTimeout(() => {
+              document.getElementById('advisor-mpf-consent-banner')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }, 50)
+          }}
         />
         <AdvisorCoachAndNotesDock
           open={coachDockOpen}
@@ -400,12 +431,35 @@ export function ClientWorkspace({
 
           {reviewTab === 'Overview' ? (
             <div className="space-y-4">
-              <AdvisorMpfConsentBanner
-                clientId={person.id}
-                clientName={person.full_name}
-                consents={consents}
-                onRequested={refreshAdvisor}
-              />
+              {person.health.isUnderwaterAlert ? (
+                <div
+                  role="region"
+                  aria-label="Drawdown review banner"
+                  className="bg-[#FFF6EB] border border-[#F5D3A1] border-l-4 border-l-[#E89B2D] rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="font-semibold text-[#7A4500]">
+                    Portfolio is {Math.abs(person.health.unrealizedPnlPct).toFixed(1)}% below cost — review recovery paths
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDiagnosticsSegment('Drawdown & HK Tax')
+                      selectReviewTab('Diagnostics')
+                    }}
+                    className="min-h-[34px] px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white font-semibold cursor-pointer"
+                  >
+                    Open Drawdown &amp; HK Tax →
+                  </button>
+                </div>
+              ) : null}
+              <div id="advisor-mpf-consent-banner">
+                <AdvisorMpfConsentBanner
+                  clientId={person.id}
+                  clientName={person.full_name}
+                  consents={consents}
+                  onRequested={refreshAdvisor}
+                />
+              </div>
               <AdvisorOverviewActionHooks
                 clientName={person.full_name}
                 priority={person.computed?.closingPriority ?? (person.priority as ClosingPriorityAssessment)}
@@ -414,7 +468,6 @@ export function ClientWorkspace({
                 zeroManulifeProtection={zeroManulifeProtection}
                 externalPolicyScansCount={(person.external_policy_scans || []).length}
                 onOpenCallPitch={() => openCoachDock('pitch')}
-                onOpenQuickNote={() => openCoachDock('notes')}
                 onOpenPolicyXRay={() => selectReviewTab('Policy X-Ray')}
               />
               <div id="annual-review-and-fact-find">
@@ -522,22 +575,42 @@ export function ClientWorkspace({
               </div>
 
               {diagnosticsSegment === 'Protection 360°' ? (
-                protection360 ? <Protection360Wheel report={protection360} /> : (
-                  <p className="empty-state">Protection 360° report is not available for this client yet.</p>
-                )
+                <div className="space-y-4">
+                  {protection360 ? <Protection360Wheel report={protection360} /> : (
+                    <p className="empty-state">Protection 360° report is not available for this client yet.</p>
+                  )}
+                  <ProtectionNeedsCalculatorCard
+                    clientName={person.full_name}
+                    annualIncomeHkd={person.annual_income_hkd}
+                    policies={person.policies}
+                    ilpAccountValueHkd={ilpAccountValueHkd}
+                    onBuildProposal={(seed) =>
+                      openCustomizeModal({
+                        title: seed.title,
+                        coverNote: seed.coverNote,
+                        actions: seed.actions,
+                        gl27Mode: seed.gl27Mode,
+                        noChangeBaseline: dynamicBaseline,
+                      })
+                    }
+                  />
+                </div>
               ) : null}
 
               {diagnosticsSegment === 'Retirement & MPF' ? (
                 <div id="retirement-readiness" className="space-y-4">
-                  <GoalsWorkspace
-                    clientId={person.id}
-                    caseId={caseRecord?.id}
-                    goals={person.goals}
-                    holdings={person.holdings}
-                    mpfShared={mpfShared}
-                    surface="advisor"
-                    onMutated={refreshAdvisor}
-                  />
+                  <div className="bg-[#F8F9FB] border border-[#E2E6EA] rounded-md px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[#5B6172]">
+                      <strong className="text-[#282B3E]">{person.goals.length}</strong> client goal{person.goals.length === 1 ? '' : 's'} tracked on this file.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => selectReviewTab('Overview')}
+                      className="font-semibold text-[#007A40] hover:underline cursor-pointer"
+                    >
+                      View &amp; edit goals on Overview →
+                    </button>
+                  </div>
                   <RetirementReadinessCard
                     clientId={person.id}
                     caseId={caseRecord?.id}
@@ -563,32 +636,63 @@ export function ClientWorkspace({
                       <span className="internal-badge">INTERNAL ONLY</span>
                     </div>
                     <div className="brief-highlight">
-                      <Sparkles size={19}/>
-                      <div>
-                        <b>Empathy-first opening</b>
-                        <p>{drawdown?.data.empathyOpener || 'Preparing the conversation…'}</p>
+                      <div className="w-full">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <b>Empathy-first opening</b>
+                          <button
+                            type="button"
+                            disabled={drawdownBusy}
+                            onClick={() => { void handleDraftDrawdown(person.id) }}
+                            className="min-h-[34px] px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {drawdownBusy ? 'Drafting...' : drawdown ? 'Refresh Conversation Guide' : 'Draft Conversation Guide'}
+                          </button>
+                        </div>
+                        {drawdownError ? (
+                          <p role="alert" className="text-xs font-semibold text-[#C63D2F] mt-2">{drawdownError}</p>
+                        ) : null}
+                        <p className="mt-1">
+                          {drawdown?.data.empathyOpener || 'Select “Draft Conversation Guide” to prepare a tailored opening from verified client records.'}
+                        </p>
                       </div>
                     </div>
-                    <div className="explanation">
-                      <h3>Behavioral Anchor</h3>
-                      <p>{drawdown?.data.behavioralAnchor}</p>
-                      <p>{drawdown?.data.pathComparisonNarrative}</p>
-                    </div>
+                    {drawdown ? (
+                      <div className="explanation">
+                        <h3>Behavioral Anchor</h3>
+                        <p>{drawdown.data.behavioralAnchor}</p>
+                        <p>{drawdown.data.pathComparisonNarrative}</p>
+                      </div>
+                    ) : null}
                     <h3 className="chart-title">Three forward paths</h3>
                     <p className="side-description">Values are HKD millions calculated from your book. Not a forecast.</p>
                     <FinancialChart series={series}/>
                     <Paths person={person}/>
-                    <span className="live-badge">{modeLabel(drawdown?.mode)}</span>
                   </section>
                   <div className="explanation tax-box">
                     <h3>HK Tax Optimizer</h3>
                     <p>Household QDAP/TVC headroom {hkd(person.tax.remainingQdapTvcCapHkd)} · VHIS headroom {hkd(person.tax.remainingVhisCapHkd)} · marginal band {person.tax.marginalTaxRatePct}%.</p>
-                    <label>Additional QDAP / TVC <b>{hkd(taxWhatIf)}</b>
-                      <input type="range" min="0" max={person.tax.remainingQdapTvcCapHkd} step="1000" value={taxWhatIf} onChange={(event) => setTaxWhatIf(Number(event.target.value))}/>
-                    </label>
-                    <label>Additional VHIS <b>{hkd(vhisWhatIf)}</b>
-                      <input type="range" min="0" max={person.tax.remainingVhisCapHkd} step="500" value={vhisWhatIf} onChange={(event) => setVhisWhatIf(Number(event.target.value))}/>
-                    </label>
+                    {person.tax.remainingQdapTvcCapHkd === 0 ? (
+                      <div className="my-2">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#E9F7F0] border border-[#BFE8D3] text-[11px] font-semibold text-[#007A40]">
+                          Annual HK tax deduction allowance fully utilized (QDAP/TVC)
+                        </span>
+                      </div>
+                    ) : (
+                      <label>Additional QDAP / TVC <b>{hkd(taxWhatIf)}</b>
+                        <input type="range" min="0" max={person.tax.remainingQdapTvcCapHkd} step="1000" value={taxWhatIf} onChange={(event) => setTaxWhatIf(Number(event.target.value))}/>
+                      </label>
+                    )}
+                    {person.tax.remainingVhisCapHkd === 0 ? (
+                      <div className="my-2">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#E9F7F0] border border-[#BFE8D3] text-[11px] font-semibold text-[#007A40]">
+                          Annual HK tax deduction allowance fully utilized (VHIS)
+                        </span>
+                      </div>
+                    ) : (
+                      <label>Additional VHIS <b>{hkd(vhisWhatIf)}</b>
+                        <input type="range" min="0" max={person.tax.remainingVhisCapHkd} step="500" value={vhisWhatIf} onChange={(event) => setVhisWhatIf(Number(event.target.value))}/>
+                      </label>
+                    )}
                     <strong>Illustrative tax saving if this headroom qualifies: {hkd(taxPreview.totalPotentialTaxSavingHkd)}</strong>
                     <p className="small-disclaimer">QDAP and TVC share a HK$60,000 cap per taxpayer. VHIS is generally capped at HK$8,000 per insured person.</p>
                   </div>
@@ -603,7 +707,6 @@ export function ClientWorkspace({
                         <h2>Investment translator</h2>
                         <p>Make the complex feel a little more familiar.</p>
                       </div>
-                      <span className="live-badge">{modeLabel(translation?.mode)}</span>
                     </div>
                     <div className="mini-tabs">
                       {['Explainer', 'Competitive Battlecards'].map((item) => (
@@ -613,20 +716,40 @@ export function ClientWorkspace({
                       ))}
                     </div>
                     {section === 'Explainer' ? (
-                      <div className="paths-grid">
-                        {[['Return engine', translation?.data.oneSentenceEngine || 'Preparing…'], ['Realistic downside', translation?.data.realisticDownside || ''], ['Everyday analogy', translation?.data.everydayAnalogy || '']].map(([title, copy], index) => (
-                          <div className="path-card" key={title}>
-                            <span>0{index + 1} / PLAIN ENGLISH</span>
-                            <h3>{title}</h3>
-                            <p>{copy}</p>
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-[#5B6172]">Generate plain-language talking points on demand from verified client holdings.</span>
+                          <button
+                            type="button"
+                            disabled={translationBusy}
+                            onClick={() => { void handleDraftTranslation(person.id) }}
+                            className="min-h-[34px] px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {translationBusy ? 'Drafting...' : translation ? 'Refresh Plain-Language Explainer' : 'Draft Plain-Language Explainer'}
+                          </button>
+                        </div>
+                        {translationError ? (
+                          <p role="alert" className="text-xs font-semibold text-[#C63D2F]">{translationError}</p>
+                        ) : null}
+                        {translation ? (
+                          <div className="paths-grid">
+                            {[['Return engine', translation.data.oneSentenceEngine], ['Realistic downside', translation.data.realisticDownside], ['Everyday analogy', translation.data.everydayAnalogy]].map(([title, copy], index) => (
+                              <div className="path-card" key={title}>
+                                <span>0{index + 1} / PLAIN ENGLISH</span>
+                                <h3>{title}</h3>
+                                <p>{copy}</p>
+                              </div>
+                            ))}
+                            {translation.data.top3Objections?.map((item) => (
+                              <div className="explanation" key={item.objection}>
+                                <h3>{item.objection}</h3>
+                                <p>{item.compliantResponse}</p>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                        {translation?.data.top3Objections?.map((item) => (
-                          <div className="explanation" key={item.objection}>
-                            <h3>{item.objection}</h3>
-                            <p>{item.compliantResponse}</p>
-                          </div>
-                        ))}
+                        ) : (
+                          <p className="empty-state">Select “Draft Plain-Language Explainer” to prepare client-friendly explanations.</p>
+                        )}
                       </div>
                     ) : null}
                     {section === 'Competitive Battlecards' ? <AdvisorBattlecards clientId={person.id} /> : null}
@@ -637,14 +760,13 @@ export function ClientWorkspace({
                         <h2>Meeting debrief</h2>
                         <p>Turn a sample conversation into a suitability note.</p>
                       </div>
-                      <span className="live-badge">{modeLabel(debrief?.mode)}</span>
                     </div>
                     <label className="field-label" htmlFor="preset">Choose a preset transcript</label>
                     <select
                       id="preset"
                       className="demo-field"
                       value={transcriptId}
-                      onChange={(event) => { setTranscriptId(event.target.value); setDebrief(null) }}
+                      onChange={(event) => { setTranscriptId(event.target.value); setDebrief(null); setDebriefError(null) }}
                     >
                       <option value="">Select a conversation</option>
                       {SAMPLE_TRANSCRIPTS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
@@ -655,18 +777,28 @@ export function ClientWorkspace({
                         <p className="preserve-lines">{SAMPLE_TRANSCRIPTS.find((item) => item.id === transcriptId)?.text}</p>
                       </div>
                     ) : null}
+                    {debriefError ? (
+                      <p role="alert" className="text-xs font-semibold text-[#C63D2F] mb-2">{debriefError}</p>
+                    ) : null}
                     <button
+                      type="button"
                       className="primary-button"
                       disabled={!transcriptId || busy}
                       onClick={async () => {
                         setBusy(true)
-                        const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId })
-                        setDebrief(result)
-                        setBusy(false)
-                        await refreshClients()
+                        setDebriefError(null)
+                        try {
+                          const result = await postAi<Debrief>('debrief', { clientId: person.id, transcriptId })
+                          setDebrief(result)
+                          await refreshClients('advisor')
+                        } catch {
+                          setDebriefError('Unable to generate meeting debrief right now. Please try again.')
+                        } finally {
+                          setBusy(false)
+                        }
                       }}
                     >
-                      <Sparkles size={15}/> Generate debrief
+                      {busy ? 'Generating debrief...' : 'Generate debrief'}
                     </button>
                     {debrief ? (
                       <div className="debrief-results">

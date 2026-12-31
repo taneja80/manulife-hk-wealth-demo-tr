@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
 import type { HkDictionary } from '@/lib/i18n/hkCopy';
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 import type {
   InsightRecord,
   TodayCockpitData,
@@ -67,7 +68,7 @@ export function TodayIntelligenceCockpit({
           </span>
         </div>
 
-        <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+        <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
           {cockpit.clientImpact.slice(0, 6).map((item) => (
             <div
               key={item.signalId}
@@ -93,10 +94,10 @@ export function TodayIntelligenceCockpit({
               </div>
 
               <div className="text-xs font-semibold text-[#1E202B]">
-                {item.headline}
+                {humanizeDisplayCopy(item.headline)}
               </div>
               <p className="text-[11px] text-[#5B6172] leading-snug">
-                {item.evidenceSummary}
+                {humanizeDisplayCopy(item.evidenceSummary)}
               </p>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px] text-[#5B6172]">
@@ -132,7 +133,7 @@ export function TodayIntelligenceCockpit({
           </span>
         </div>
 
-        <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+        <div className="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
           {cockpit.marketBriefings.map(({ briefing, affectedCount, totalConsentedExposureHkd, affectedClients }) => {
             const expanded = expandedBriefingId === briefing.id;
             return (
@@ -234,7 +235,7 @@ export function TodayIntelligenceCockpit({
             {cCopy.noItemsInLane}
           </div>
         ) : (
-          <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
             {cockpit.serviceExceptions.slice(0, 6).map((item) => (
               <div
                 key={item.signalId}
@@ -250,15 +251,15 @@ export function TodayIntelligenceCockpit({
                       {item.dueLabel}
                     </span>
                   </div>
-                  <div className="font-semibold text-[#1E202B]">{item.headline}</div>
-                  <div className="text-[11px] text-[#5B6172]">{item.evidenceSummary}</div>
+                  <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(item.headline)}</div>
+                  <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(item.evidenceSummary)}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onOpenClient(item.clientId, item.targetSection)}
                   className="px-3 py-1.5 rounded border border-[#282B3E] text-[#282B3E] hover:bg-[#282B3E] hover:text-white text-[11px] font-semibold shrink-0 cursor-pointer"
                 >
-                  {item.permittedCtaLabel} →
+                  {humanizeDisplayCopy(item.permittedCtaLabel)} →
                 </button>
               </div>
             ))}
@@ -282,7 +283,7 @@ export function TodayIntelligenceCockpit({
           </span>
         </div>
 
-        <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-[540px] overflow-y-auto pr-1">
           {cockpit.meetingsAndObligations.slice(0, 6).map((item) => (
             <div
               key={item.signalId}
@@ -299,15 +300,15 @@ export function TodayIntelligenceCockpit({
                   </span>
                   <span className="text-[10px] text-[#5B6172]">{item.owner}</span>
                 </div>
-                <div className="font-semibold text-[#1E202B]">{item.headline}</div>
-                <div className="text-[11px] text-[#5B6172]">{item.evidenceSummary}</div>
+                <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(item.headline)}</div>
+                <div className="text-[11px] text-[#5B6172]">{humanizeDisplayCopy(item.evidenceSummary)}</div>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenClient(item.clientId, item.targetSection)}
                 className="px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white text-[11px] font-semibold shrink-0 cursor-pointer"
               >
-                {item.permittedCtaLabel} →
+                {humanizeDisplayCopy(item.permittedCtaLabel)} →
               </button>
             </div>
           ))}

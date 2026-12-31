@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import { EpistemicBadge } from './EpistemicPrimitives';
-import { useOneManulifeSync } from './useOneManulifeSync';
+import { useOneManulifeSync, type OneManulifeSyncMessage } from './useOneManulifeSync';
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 export interface NotificationAlertItem {
   id: string;
@@ -62,9 +63,18 @@ export function AdvisorNotificationsPopover({
     loadAlerts();
   }, [loadAlerts]);
 
-  useOneManulifeSync(() => {
-    loadAlerts();
-  });
+  const handleSync = useCallback((msg: OneManulifeSyncMessage) => {
+    if (
+      msg.type === 'CONSENT_UPDATED' ||
+      msg.type === 'HEALTH_CLAIM_UPDATED' ||
+      msg.type === 'CLIENT_REFRESH' ||
+      msg.type === 'STAGE_RESET_DEMO'
+    ) {
+      void loadAlerts();
+    }
+  }, [loadAlerts]);
+
+  useOneManulifeSync(handleSync);
 
   const unreadCount = alerts.filter((a) => !seenIds.has(a.id)).length;
 
@@ -141,10 +151,10 @@ export function AdvisorNotificationsPopover({
                       <span className="text-xs font-bold text-[#282B3E]">{ev.client_name}</span>
                       <EpistemicBadge kind={ev.status_badge} />
                     </div>
-                    <p className="text-xs text-[#1E202B] mt-1 leading-snug">{ev.title}</p>
+                    <p className="text-xs text-[#1E202B] mt-1 leading-snug">{humanizeDisplayCopy(ev.title)}</p>
                     {ev.next_actor ? (
                       <div className="text-[11px] font-semibold text-[#007A40] mt-1">
-                        Next: {ev.next_actor}
+                        Next: {humanizeDisplayCopy(ev.next_actor)}
                       </div>
                     ) : null}
                   </button>

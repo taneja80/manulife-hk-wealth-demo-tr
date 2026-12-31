@@ -176,7 +176,7 @@ export function ClientCommandHeader({
             onClick={() => onOpenCoachDock('pitch')}
             className="min-h-[38px] px-3 py-1.5 rounded bg-[#282B3E] hover:bg-[#1A1C29] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5"
           >
-            <span>Call Pitch &amp; Notes</span>
+            <span>Call Prep &amp; Notes</span>
             {activeNotesCount > 0 ? (
               <span className="px-1.5 py-0.5 bg-[#00A758] text-white text-[10px] font-bold rounded-full tabular-nums">
                 {activeNotesCount}

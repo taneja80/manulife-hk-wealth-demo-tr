@@ -157,7 +157,7 @@ export function PortfolioBuilderAndComparator({
 
       if (!res.ok) throw new Error('Send failed');
 
-      await fetch('/api/cases', {
+      const caseRes = await fetch('/api/cases', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': surface },
         body: JSON.stringify({
@@ -169,6 +169,7 @@ export function PortfolioBuilderAndComparator({
           summary: `Sent Updated Proposal (Rev. ${nextVersion}): ${flowTitle} to Client Portal`,
         }),
       });
+      if (!caseRes.ok) throw new Error('Case version update failed');
 
       setFeedback(
         `Proposal sent to ${clientName}'s Client Portal (Rev. ${nextVersion}). Any earlier unsigned draft has been superseded.`

@@ -103,7 +103,7 @@ export function AdvisorNotesMemoryPanel({
       text: `spoke with ${firstName.toLowerCase()}, wants capital preservation and steady monthly income payout, concerned about late-career equity drawdowns, requested concise 1-page PDF comparison`,
     },
     {
-      label: 'Test PHI Auto-Blocker',
+      label: 'Check Medical Privacy Rule',
       text: `client mentioned Gleneagles Hospital MRI scan follow-up and L4-L5 diagnosis with HK$4,850 medical claim receipt`,
     },
   ];
@@ -192,8 +192,8 @@ export function AdvisorNotesMemoryPanel({
       } else {
         setStatusBanner(
           data.aiMemoryEnabled
-            ? `Saved (${finalCategory} · ${finalPillarTag}) to AI Memory — Copilot, Call Pitch & Proposal Cover Notes updated.`
-            : `Saved privately (${finalCategory}, AI Memory OFF).`
+            ? `Saved (${finalCategory} · ${finalPillarTag}) and included in prep notes — Reference, Conversation Guide & Proposal Cover Notes updated.`
+            : `Saved privately (${finalCategory}, excluded from prep notes).`
         );
         logDemoEvent(
           'advisor_note_saved',
@@ -262,7 +262,7 @@ export function AdvisorNotesMemoryPanel({
 
   return (
     <section
-      aria-label="Persistent Advisor Discussion Notes and AI Memory"
+      aria-label="Private Advisor Meeting Notes"
       className="bg-white border border-[#E2E6EA] border-t-4 border-t-[#282B3E] p-4 sm:p-5 space-y-4"
     >
       {/* Header */}
@@ -270,17 +270,17 @@ export function AdvisorNotesMemoryPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 bg-[#282B3E] text-[#06C7BA]">
-              PRIVATE ADVISOR MEMORY
+              PRIVATE ADVISOR NOTES
             </span>
             <span className="text-[10px] font-bold uppercase px-2 py-0.5 bg-[#E9F7F0] text-[#007A40] border border-[#BFE8D3] tabular-nums">
-              {activeAiCount} Active in AI Memory
+              {activeAiCount} Included in Prep
             </span>
           </div>
           <h3 className="text-base font-bold text-[#282B3E] mt-1">
-            Client Discussion Memory — {clientName}
+            Client Meeting Notes — {clientName}
           </h3>
           <p className="text-xs text-[#5B6172] mt-0.5">
-            Type one messy sentence after a call — tags are auto-detected, Medical/Health PHI is auto-blocked, and
+            Type one quick sentence after a call — tags are auto-detected, medical details are automatically restricted, and
             private notes never appear on Client Portal or Presentation Mode.
           </p>
         </div>
@@ -289,7 +289,7 @@ export function AdvisorNotesMemoryPanel({
       {/* Quick Shorthand Chips */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[10px] font-bold uppercase tracking-wider text-[#5B6172] mr-1">
-          Quick Demo:
+          Sample notes:
         </span>
         {demoShorthandChips.map((chip) => (
           <button
@@ -346,7 +346,7 @@ export function AdvisorNotesMemoryPanel({
           >
             {showAdvancedTags
               ? 'Hide tag options ▲'
-              : `Auto-tag & options (${manualTagsEdited ? `${category} · ${pillarTag}` : 'Auto-detect'} · AI ${includeInAiMemory ? 'ON' : 'OFF'}) ▼`}
+              : `Auto-tag & options (${manualTagsEdited ? `${category} · ${pillarTag}` : 'Auto-detect'} · Prep ${includeInAiMemory ? 'ON' : 'OFF'}) ▼`}
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -356,7 +356,7 @@ export function AdvisorNotesMemoryPanel({
               onClick={handleStructureShorthand}
               className="min-h-[38px] px-3 py-1.5 border border-[#282B3E] bg-white hover:bg-[#282B3E] hover:text-white disabled:opacity-50 text-[#282B3E] text-xs font-semibold transition-colors cursor-pointer"
             >
-              {structuring ? 'Structuring...' : '✨ Structure'}
+              {structuring ? 'Organizing...' : 'Organize Note'}
             </button>
 
             <button
@@ -441,7 +441,7 @@ export function AdvisorNotesMemoryPanel({
                 onChange={(e) => setIncludeInAiMemory(e.target.checked)}
                 className="w-4 h-4 accent-[#00A758]"
               />
-              <span>Use in Advisor AI Memory (cited as Advisor Note — never shared with client)</span>
+              <span>Include in call prep notes (cited as Advisor Note — never shared with client)</span>
             </label>
           </div>
         ) : null}
@@ -453,7 +453,7 @@ export function AdvisorNotesMemoryPanel({
           role="alert"
           className="p-3.5 bg-[#FFF2F0] border border-[#EC6453] border-l-4 border-l-[#C63D2F] text-xs text-[#6E1E15] font-medium"
         >
-          <strong>Principle 9 Medical-PHI Auto-Blocker:</strong> {phiWarning}
+          <strong>Health Privacy Protection:</strong> {phiWarning}
         </div>
       ) : null}
 
@@ -476,7 +476,7 @@ export function AdvisorNotesMemoryPanel({
           <p className="text-xs text-[#5B6172]">Loading advisor notes...</p>
         ) : notes.length === 0 ? (
           <p className="text-xs text-[#5B6172]">
-            No advisor notes saved yet for {clientName}. Jot a quick note above to personalize AI Copilot &amp; Call Pitch.
+            No advisor notes saved yet for {clientName}. Jot a quick note above to personalize your Reference &amp; Conversation Guide.
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -512,7 +512,7 @@ export function AdvisorNotesMemoryPanel({
                     <div className="flex items-center gap-2">
                       {phiLocked ? (
                         <span className="px-2 py-0.5 bg-[#C63D2F] text-white text-[10px] font-bold uppercase">
-                          🔒 PHI Blocked from AI
+                          🔒 Medical detail restricted
                         </span>
                       ) : (
                         <button
@@ -525,7 +525,7 @@ export function AdvisorNotesMemoryPanel({
                               : 'bg-white text-[#5B6172] border-[#D4DAE2]'
                           }`}
                         >
-                          {isBusy ? '…' : aiOn ? 'AI Memory: ON' : 'AI Memory: OFF'}
+                          {isBusy ? '…' : aiOn ? 'Include in Prep: ON' : 'Include in Prep: OFF'}
                         </button>
                       )}
 

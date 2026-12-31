@@ -95,7 +95,7 @@ export function CustomizeAndSendProposalModal({
   }
 
   async function handleSendCustomizedProposal() {
-    if (expired || activeActions.length === 0) return;
+    if (expired || activeActions.length === 0 || Boolean(publishedProposalId)) return;
     setSending(true);
     setStatusMsg(null);
     try {
@@ -138,7 +138,7 @@ export function CustomizeAndSendProposalModal({
       const createdId = data?.proposal?.id || data?.id || null;
       setPublishedProposalId(createdId);
 
-      await fetch('/api/cases', {
+      const caseRes = await fetch('/api/cases', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
         body: JSON.stringify({
@@ -150,6 +150,9 @@ export function CustomizeAndSendProposalModal({
           summary: `Customized ${planStageHeader} sent to ${clientName} via ${deliveryChannels.join(', ')}`,
         }),
       });
+      if (!caseRes.ok) {
+        throw new Error('Proposal sent, but case version update failed.');
+      }
 
       logDemoEvent(
         'proposal_published',
@@ -180,7 +183,7 @@ export function CustomizeAndSendProposalModal({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#06C7BA]">
-                CUSTOMIZE &amp; SEND · PLAN v{nextVersion}
+                CUSTOMIZE &amp; SEND · {formatPlanStageLabel(nextVersion, 'Sent').label}
               </span>
               <EpistemicBadge kind="RECOMMENDATION" />
             </div>
@@ -323,21 +326,21 @@ export function CustomizeAndSendProposalModal({
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(whatsappText);
-                  setStatusMsg('Copied tailored WhatsApp message to clipboard.');
+                  setStatusMsg('Copied WhatsApp share draft to clipboard.');
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"
               >
-                Copy WhatsApp
+                Copy WhatsApp Draft
               </button>
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(emailText);
-                  setStatusMsg('Copied tailored Email draft to clipboard.');
+                  setStatusMsg('Copied Email share draft to clipboard.');
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"
               >
-                Copy Email
+                Copy Email Draft
               </button>
               {publishedProposalId ? (
                 <a
@@ -354,7 +357,7 @@ export function CustomizeAndSendProposalModal({
             <div className="flex flex-col items-stretch sm:items-end gap-1.5">
               <button
                 type="button"
-                disabled={expired || sending || activeActions.length === 0}
+                disabled={expired || sending || activeActions.length === 0 || Boolean(publishedProposalId)}
                 onClick={handleSendCustomizedProposal}
                 title={
                   expired

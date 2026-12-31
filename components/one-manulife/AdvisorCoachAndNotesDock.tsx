@@ -67,13 +67,13 @@ export function AdvisorCoachAndNotesDock({
               Advisor Assist · Private to Advisor Workspace
             </div>
             <h2 className="text-sm sm:text-base font-bold mt-0.5">
-              Call Pitch &amp; Discussion Memory — {clientName}
+              Call Prep &amp; Client Meeting Notes — {clientName}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Call Pitch and Notes Dock"
+            aria-label="Close Call Prep and Notes Dock"
             className="min-h-[38px] min-w-[38px] text-white hover:bg-white/10 font-bold cursor-pointer"
           >
             ✕
@@ -91,7 +91,7 @@ export function AdvisorCoachAndNotesDock({
                 : 'border-b-transparent text-[#5B6172] hover:text-[#282B3E]'
             }`}
           >
-            AI Call Pitch &amp; Objections
+            Conversation Guide &amp; Objections
           </button>
           <button
             type="button"
@@ -102,7 +102,7 @@ export function AdvisorCoachAndNotesDock({
                 : 'border-b-transparent text-[#5B6172] hover:text-[#282B3E]'
             }`}
           >
-            Discussion Notes &amp; AI Memory
+            Client Meeting Notes
           </button>
         </div>
 

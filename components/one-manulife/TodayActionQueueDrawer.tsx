@@ -36,16 +36,16 @@ export function TodayActionQueueDrawer({
       className="fixed inset-0 z-50 flex justify-end bg-black/40"
       role="dialog"
       aria-modal="true"
-      aria-label="Today's Closing Action Queue"
+      aria-label="Today's Priority Action Queue"
     >
       <div className="w-full max-w-lg bg-white h-full flex flex-col border-l border-[#E2E6EA] shadow-2xl">
         <div className="bg-[#282B3E] text-white p-4 border-b-4 border-b-[#00A758] flex items-start justify-between gap-3">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
-              Today&apos;s Closing Queue · Always Be Closing
+              Today&apos;s Priority Queue · Actionable Reviews
             </div>
             <h2 className="text-base font-bold mt-0.5">
-              Fastest-to-Close Opportunities ({immediate.length} Ready Today)
+              Actionable Reviews ({immediate.length} Ready Today)
             </h2>
             <p className="text-[11px] text-[#D7DCE6] mt-0.5">
               Ranked by maturity/step-up urgency, opportunity size, and zero compliance blockers.

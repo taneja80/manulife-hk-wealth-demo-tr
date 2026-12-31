@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import type { ClosingPriorityAssessment, PriorityFilterTag } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider';
+import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
 export interface PriorityTableClient {
   id: string;
@@ -245,7 +246,7 @@ export function PriorityQueueTable({
                   </td>
 
                   <td className="py-2 px-3 align-middle">
-                    <div className="font-bold text-[#282B3E] leading-tight">{c.priority.primaryTrigger}</div>
+                    <div className="font-bold text-[#282B3E] leading-tight">{humanizeDisplayCopy(c.priority.primaryTrigger)}</div>
                     <div className="text-[11px] font-semibold text-[#007A40] tabular-nums mt-0.5">
                       {c.priority.opportunityLabel}: {formatHkdCompact(c.priority.opportunityValueHkd)}
                     </div>
@@ -290,7 +291,7 @@ export function PriorityQueueTable({
                           }
                           className="min-h-[30px] px-2.5 py-1 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          {c.priority.isReadyToClose ? 'Fast-Track' : 'Unblock'}
+                          {c.priority.isReadyToClose ? 'Model Plan' : 'Review'}
                         </button>
                       )}
                       <button

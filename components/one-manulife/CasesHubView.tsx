@@ -57,7 +57,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
     setNotice(null);
     try {
       if (action === 'callback_confirmed') {
-        await fetch('/api/rails/callback', {
+      const res = await fetch('/api/rails/callback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
           body: JSON.stringify({
@@ -68,11 +68,12 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
             external_rail_name: railName,
           }),
         });
+        if (!res.ok) throw new Error('Failed to confirm callback');
         setNotice(
-          `Confirmed provider callback from ${railName} across both Advisor & Client timelines.`
+          `Confirmed callback from ${formatProcessingChannelName(railName)} across both Advisor & Client timelines.`
         );
       } else {
-        await fetch('/api/rails/submit', {
+        const res = await fetch('/api/rails/submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
           body: JSON.stringify({
@@ -83,14 +84,17 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
             external_rail_name: railName,
           }),
         });
+        if (!res.ok) throw new Error('Failed to submit instruction');
         setNotice(
           action === 'supervisor_approve'
             ? 'Supervisor suitability sign-off recorded.'
-            : `Dispatched to ${railName} ("With Provider: Awaiting confirmation").`
+            : `Dispatched to ${formatProcessingChannelName(railName)} (Submitted · Awaiting Confirmation).`
         );
       }
       emitCaseSync(clientId, action);
       await onMutated?.();
+    } catch {
+      setNotice('Unable to update case status right now. Please try again.');
     } finally {
       setBusyId(null);
     }
@@ -224,6 +228,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
             <div className="divide-y divide-[#E2E6EA]">
               {opsQueue.map(({ client, activeCase, proposal, railState }) => {
                 const railName = proposal.external_rail_name || 'LifeCo ILAS Policy Admin';
+                const channelLabel = formatProcessingChannelName(railName);
                 const isExc = railState === 'Ops Exception';
                 return (
                   <div
@@ -240,11 +245,11 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                           </span>
                         ) : null}
                       </div>
-                      <div className="font-semibold text-[#1E202B]">{proposal.title}</div>
+                      <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(proposal.title)}</div>
                       <div className="text-[11px] text-[#5B6172]">
                         {isExc
-                          ? 'Ops recovery runbook active — blind automated retry disabled.'
-                          : `Waiting for authoritative settlement callback from ${railName}.`}
+                          ? 'Service & Ops team reviewing — duplicate submission prevented.'
+                          : `Awaiting confirmation from ${channelLabel}.`}
                       </div>
                     </div>
 

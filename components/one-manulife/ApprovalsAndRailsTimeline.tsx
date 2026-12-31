@@ -11,6 +11,11 @@ import {
   humanizeDisplayCopy,
 } from '@/lib/ui/humanLanguage';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import {
+  canClientEsignProposal,
+  proposalRailState,
+  proposalsForSurface,
+} from '@/lib/ui/proposalRail';
 
 export interface ProposalSummaryItem {
   id: string;
@@ -67,6 +72,7 @@ export function ApprovalsAndRailsTimeline({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const visibleProposals = proposalsForSurface(proposals, surface);
 
   const loadTimeline = useCallback(async () => {
     setLoadingTimeline(true);
@@ -224,14 +230,14 @@ export function ApprovalsAndRailsTimeline({
           </span>
         </div>
 
-        {proposals.length === 0 ? (
+        {visibleProposals.length === 0 ? (
           <div className="bg-white border border-[#E2E6EA] rounded-md p-5 text-xs text-[#5B6172]">
             No proposals sent yet. Build a comparison against &ldquo;No Change&rdquo; to send an updated proposal for
             client review.
           </div>
         ) : (
-          proposals.map((prop) => {
-            const railState = prop.rail_status || prop.status || 'Draft';
+          visibleProposals.map((prop) => {
+            const railState = proposalRailState(prop);
             const rawChannel = prop.external_rail_name || 'LifeCo ILAS Policy Admin';
             const channelLabel = formatProcessingChannelName(rawChannel);
             const isException = railState === 'Ops Exception';
@@ -248,6 +254,8 @@ export function ApprovalsAndRailsTimeline({
             return (
               <div
                 key={prop.id}
+                data-proposal-id={prop.id}
+                data-rail-status={railState}
                 className="bg-white border border-[#E2E6EA] rounded-md p-5 space-y-4 shadow-[0_1px_2px_rgba(40,43,62,0.04)]"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -376,7 +384,7 @@ export function ApprovalsAndRailsTimeline({
                 {/* Role-Aware Action Controls */}
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E8ECF0]">
                   {/* Client E-Sign */}
-                  {surface === 'client' && (railState === 'Draft' || railState === 'Sent') ? (
+                  {surface === 'client' && canClientEsignProposal(prop) ? (
                     <button
                       type="button"
                       disabled={busyId === `${prop.id}-esign`}

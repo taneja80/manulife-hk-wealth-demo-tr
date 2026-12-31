@@ -18,6 +18,7 @@ import { LifeEventSimulatorCard } from '@/components/one-manulife/LifeEventSimul
 import { PortfolioBuilderAndComparator } from '@/components/one-manulife/PortfolioBuilderAndComparator'
 import { ApprovalsAndRailsTimeline } from '@/components/one-manulife/ApprovalsAndRailsTimeline'
 import { AskManulifePanel } from '@/components/one-manulife/AskManulifePanel'
+import { isDraftProposal } from '@/lib/ui/proposalRail'
 import { ClientDocumentsVault } from '@/components/one-manulife/ClientDocumentsVault'
 import { ExternalPolicyXRayPanel } from '@/components/one-manulife/ExternalPolicyXRayPanel'
 import { useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
@@ -139,7 +140,10 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
     .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
 
   const pendingApprovalsCount = person.proposals.filter(
-    (proposal) => proposal.status !== 'Approved for Execution' && proposal.rail_status !== 'Confirmed',
+    (proposal) =>
+      !isDraftProposal(proposal) &&
+      proposal.status !== 'Approved for Execution' &&
+      proposal.rail_status !== 'Confirmed',
   ).length
   const unsharedPillarsCount = (['life', 'ilp', 'mpf', 'investment'] as const).filter(
     (pillar) => !isConsentActive(consents, pillar, 'advisor'),

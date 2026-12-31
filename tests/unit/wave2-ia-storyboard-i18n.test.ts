@@ -112,4 +112,10 @@ describe('Wave 2: Simplified 4-Destination IA, Trilingual Dictionary & 9-Scene S
     expect(isTextScale('xlarge')).toBe(true);
     expect(isTextScale('huge')).toBe(false);
   });
+
+  it('names the Cantonese Ask Manulife handoff button in the Scene 10 presenter cue', () => {
+    const scene = ONE_MANULIFE_STORYBOARD.find((item) => item.sceneNumber === 10);
+    expect(scene?.presenterCue).toContain(HK_COPY['yue-HK'].askManulife.talkToAdvisor);
+    expect(scene?.presenterCue).not.toContain('聯絡我嘅理財顧問');
+  });
 });

@@ -11,7 +11,7 @@ import {
   localPinBypassEnabled,
   requireDemoMutationAccess,
 } from '@/lib/demo-auth';
-import type { HkLocale } from '@/lib/i18n/hkCopy';
+import { HK_COPY, type HkLocale } from '@/lib/i18n/hkCopy';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,9 +59,9 @@ export async function POST(request: NextRequest) {
     if (refusal.refused) {
       const localizedRefusal =
         locale === 'yue-HK'
-          ? '我可以幫你解釋而家嘅基金持倉、收費同香港扣稅規則，但係我唔可以提供個人投資建議或者幫你揀基金。你可以㩒下面「聯絡我嘅理財顧問」，系統會將呢段對話摘要直接帶俾你嘅持牌顧問（Alex Cheung），你唔使再由頭講過。'
+          ? '我可以幫你解釋而家嘅基金持倉、收費同香港扣稅規則，但係我唔可以提供個人投資建議或者幫你揀基金。你可以㩒下面「預約同 Alex Cheung 通話（帶埋對話摘要）」，系統會將呢段對話摘要直接帶俾你嘅持牌顧問（Alex Cheung），你唔使再由頭講過。'
           : locale === 'zh-HK'
-          ? '我可以為您解釋現有持倉、費用及香港稅務規則，但不能提供個人投資建議或替您挑選基金。請點擊下方「聯絡我的理財顧問」，系統會自動把對話摘要轉交予您的持牌顧問（Alex Cheung），無須重複說明。'
+          ? '我可以為您解釋現有持倉、費用及香港稅務規則，但不能提供個人投資建議或替您挑選基金。請點擊下方「預約與 Alex Cheung 通話（附對話摘要）」，系統會自動把對話摘要轉交予您的持牌顧問（Alex Cheung），無須重複說明。'
           : refusal.response;
 
       return NextResponse.json({
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
         : `**Hong Kong TVC (Tax-Deductible Voluntary Contributions) Explainer:**\n• TVC shares a combined **HK$60,000/year** Hong Kong salaries-tax deduction cap with Qualifying Deferred Annuity Policies (QDAP).\n• At Hong Kong's 17% top marginal tax bracket, contributing HK$60,000 can save up to **HK$${estTvcMaxSaving.toLocaleString()}/year** in salaries tax (actual savings depend on your assessment and whether standard rate applies).\n• This is separate from your **VHIS** tax deduction (up to HK$8,000 per insured person; your linked VHIS premium is HK$${vhisAnnual.toLocaleString()}/yr).\n• TVC balances are preserved until age 65 and administered via Hong Kong's **eMPF Platform**.`
       : locale === 'yue-HK'
       ? `**點解你嘅${ilpHoldings.length > 0 ? '投連險 (ILP)' : '投資組合'}價值有變動（根據你現有帳單事實）：**\n• 你目前總價值約 **HK$${focusValTotal.toLocaleString()}**，對比成本約 HK$${focusCostTotal.toLocaleString()}（帳面變動約 ${focusPnlTotal >= 0 ? '+' : ''}HK$${focusPnlTotal.toLocaleString()}）。\n• 按帳單分佈，約 **${focusAsiaPct}%** 持倉位於香港／大中華股票類別，加權年費約 **${focusWeightedFeePct.toFixed(2)}%**。${ilpHoldings.length > 0 ? '請同時留意保單未來保費分配設定。' : ''}\n• 呢個只係帳單事實解說，並非叫你即刻轉基金。如果你想睇「現有持倉 vs 建議方案 vs 不作改動」三欄對比，可以㩒下面搵你嘅持牌顧問傾。`
-      : `**Why Your ${focusLabel === 'ILP' ? 'ILP Account' : 'Portfolio'} Value Moved (Grounded in Your Statement Facts):**\n• Your linked ${focusLabel} holdings currently total **HK$${focusValTotal.toLocaleString()}** against a cost basis of HK$${focusCostTotal.toLocaleString()} (${focusPnlTotal >= 0 ? '+' : ''}HK$${focusPnlTotal.toLocaleString()} unrealized).\n• Based on your statement breakdown, **${focusAsiaPct}%** of these holdings sit in HK/China equity sub-funds with a weighted annual fee of **${focusWeightedFeePct.toFixed(2)}%**.${ilpHoldings.length > 0 ? ' Future premium allocation should also be reviewed separately from existing units.' : ''}\n• This is a factual explanation only — not a recommendation to switch. Tap **"Talk to My Advisor"** below if you would like a licensed suitability review.`;
+      : `**Why Your ${focusLabel === 'ILP' ? 'ILP Account' : 'Portfolio'} Value Moved (Grounded in Your Statement Facts):**\n• Your linked ${focusLabel} holdings currently total **HK$${focusValTotal.toLocaleString()}** against a cost basis of HK$${focusCostTotal.toLocaleString()} (${focusPnlTotal >= 0 ? '+' : ''}HK$${focusPnlTotal.toLocaleString()} unrealized).\n• Based on your statement breakdown, **${focusAsiaPct}%** of these holdings sit in HK/China equity sub-funds with a weighted annual fee of **${focusWeightedFeePct.toFixed(2)}%**.${ilpHoldings.length > 0 ? ' Future premium allocation should also be reviewed separately from existing units.' : ''}\n• This is a factual explanation only — not a recommendation to switch. Tap **"Book a Call with Alex Cheung (Share Chat Summary)"** below if you would like a licensed suitability review.`;
 
     const langGuide =
       locale === 'yue-HK'
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
 STRICT GUARDRAILS:
 1. Explain facts from CLIENT_STATEMENTS and APPROVED_HK_CATALOG clearly with short bullets and citations.
 2. NEVER give personal investment advice, NEVER recommend switching or buying a specific fund, and NEVER execute transactions.
-3. Remind the client that licensed advice is available via "Talk to My Advisor".`,
+3. Remind the client that licensed advice is available via "${HK_COPY[locale]?.askManulife.talkToAdvisor || HK_COPY.en.askManulife.talkToAdvisor}".`,
       userPrompt: `CLIENT QUESTION: ${question}
 
 CLIENT_STATEMENTS (private to this client only):

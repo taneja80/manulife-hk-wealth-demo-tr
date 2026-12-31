@@ -42,6 +42,13 @@ export function AskManulifePanel({
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [handoffDone, setHandoffDone] = useState(false);
   const lastConsumedPromptRef = useRef<string | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.scrollTop = feed.scrollHeight;
+  }, [messages, loading, handoffDone]);
 
   const sendPrompt = useCallback(
     async (promptText: string) => {
@@ -157,7 +164,7 @@ export function AskManulifePanel({
         ))}
       </div>
 
-      <div className="p-4 space-y-3 min-h-[240px] max-h-[420px] overflow-y-auto bg-[#FAFBFD]">
+      <div ref={feedRef} className="p-4 space-y-3 min-h-[240px] max-h-[420px] overflow-y-auto bg-[#FAFBFD]">
         {messages.length === 0 ? (
           <p className="text-xs text-[#5B6172]">
             Select a question above or type in English, Traditional Chinese, or Cantonese.

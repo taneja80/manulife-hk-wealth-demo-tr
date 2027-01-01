@@ -32,20 +32,34 @@ export function formatCurrencyCompact(
 ): string {
   if (valueHkd === null || valueHkd === undefined) return '—'
   const cfg = ILLUSTRATIVE_FX_RATES[currency] || ILLUSTRATIVE_FX_RATES.HKD
-  const converted = Math.round(Number(valueHkd) * cfg.rateFromHkd)
+  const raw = Number(valueHkd)
+  if (!Number.isFinite(raw)) return `${cfg.symbol}0`
+  const converted = Math.round(raw * cfg.rateFromHkd)
   return `${cfg.symbol}${converted.toLocaleString('en-US')}`
 }
 
 export function hkd(value: number) {
-  return `HK$ ${Math.round(value).toLocaleString('en-HK')}`
+  const num = Number.isFinite(value) ? value : 0
+  return `HK$ ${Math.round(num).toLocaleString('en-HK')}`
 }
 
 export function hkdMillions(value: number) {
-  return `HK$ ${(value / 1_000_000).toFixed(2)}M`
+  const num = Number.isFinite(value) ? value : 0
+  return `HK$ ${(num / 1_000_000).toFixed(2)}M`
 }
 
 export function bookMillions(value: number) {
-  return `HK$ ${(value / 1_000_000).toFixed(1)}M`
+  const num = Number.isFinite(value) ? value : 0
+  return `HK$ ${(num / 1_000_000).toFixed(1)}M`
+}
+
+export function extractFirstName(fullName?: string | null): string {
+  const cleaned = (fullName || '')
+    .trim()
+    .replace(/^(Madam|Dr\.|Uncle|Auntie|Mr\.|Mrs\.|Ms\.)\s+/i, '')
+  const jointMatch = cleaned.match(/^([^\s&]+\s*&\s*[^\s&]+)/)
+  if (jointMatch) return jointMatch[1].replace(/\s*&\s*/, ' & ')
+  return cleaned.split(/\s+/)[0] || 'Client'
 }
 
 export const COHORT_ORDER = [

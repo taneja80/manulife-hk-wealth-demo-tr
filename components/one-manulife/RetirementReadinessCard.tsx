@@ -21,6 +21,7 @@ interface RetirementReadinessCardProps {
   holdings: HoldingRow[];
   mpfShared: boolean;
   surface: 'client' | 'advisor' | 'co_browse';
+  readOnly?: boolean;
   onOpenConsentCentre?: () => void;
   onTimelineMutated?: () => Promise<void> | void;
 }
@@ -33,16 +34,39 @@ export function RetirementReadinessCard({
   holdings,
   mpfShared,
   surface,
+  readOnly = false,
   onOpenConsentCentre,
   onTimelineMutated,
 }: RetirementReadinessCardProps) {
-  const [targetAge, setTargetAge] = useState(65);
+  const [targetAge, setTargetAge] = useState(() => Math.max(65, age + 2));
   const [monthlyContrib, setMonthlyContrib] = useState(18000);
   const [tvcAnnual, setTvcAnnual] = useState(0); // 0 to 60,000 HKD cap
   const [targetMonthlyIncome, setTargetMonthlyIncome] = useState(45000);
   const [empfModalOpen, setEmpfModalOpen] = useState(false);
   const [loggingEmpf, setLoggingEmpf] = useState(false);
   const [empfLoggedMsg, setEmpfLoggedMsg] = useState<string | null>(null);
+  const [empfIsError, setEmpfIsError] = useState(false);
+
+  useEffect(() => {
+    setTargetAge(Math.max(65, age + 2));
+    setEmpfLoggedMsg(null);
+    setEmpfIsError(false);
+  }, [clientId, age]);
+
+  useEffect(() => {
+    if (!empfModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEmpfModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [empfModalOpen]);
+
+  function openEmpfModal() {
+    setEmpfLoggedMsg(null);
+    setEmpfIsError(false);
+    setEmpfModalOpen(true);
+  }
 
   const report = useMemo(() => {
     return calculateRetirementReadiness({
@@ -59,12 +83,6 @@ export function RetirementReadinessCard({
   // HK marginal tax estimate on TVC (up to HK$60,000 cap at 17% max bracket)
   const estTvcTaxSaving = Math.round(Math.min(60000, tvcAnnual) * 0.17);
 
-  useEffect(() => {
-    const openEmpf = () => setEmpfModalOpen(true)
-    window.addEventListener('one-manulife:open-empf', openEmpf)
-    return () => window.removeEventListener('one-manulife:open-empf', openEmpf)
-  }, [])
-
   // Semicircle gauge stroke math
   const radius = 64;
   const circumference = Math.PI * radius;
@@ -73,10 +91,12 @@ export function RetirementReadinessCard({
     report.score >= 80 ? '#00A758' : report.score >= 55 ? '#E89B2D' : '#EC6453';
 
   async function handleLogEmpfHandoff(actionLabel: string) {
+    if (readOnly) return;
     setLoggingEmpf(true);
     setEmpfLoggedMsg(null);
+    setEmpfIsError(false);
     try {
-      await fetch('/api/rails/submit', {
+      const res = await fetch('/api/rails/submit', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -89,12 +109,17 @@ export function RetirementReadinessCard({
           title: `eMPF Handoff initiated: ${actionLabel} (Continue with provider — no assumed callback)`,
         }),
       });
+      if (!res.ok) throw new Error('eMPF handoff log failed');
+      setEmpfIsError(false);
       setEmpfLoggedMsg(
         'Logged on shared case timeline as "Continue with provider (eMPF)". No synthetic completion status assumed.'
       );
       emitCaseSync(clientId, 'empf_handoff');
       void logDemoEvent('empf_handoff_logged', { surface, actionLabel }, clientId);
       await onTimelineMutated?.();
+    } catch {
+      setEmpfIsError(true);
+      setEmpfLoggedMsg('Unable to record the eMPF handoff right now. Please try again.');
     } finally {
       setLoggingEmpf(false);
     }
@@ -103,7 +128,7 @@ export function RetirementReadinessCard({
   return (
     <IllustrationWatermarkFrame label="RETIREMENT READINESS INDEX · SCENARIO ILLUSTRATION">
       <div className="p-5 space-y-4">
-        <MpfFullPortabilityBanner onLaunchEmpfHandoff={() => setEmpfModalOpen(true)} />
+        <MpfFullPortabilityBanner onLaunchEmpfHandoff={openEmpfModal} />
         <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6">
           {/* Semicircular 0-100 Readiness Gauge */}
           <div className="shrink-0 flex flex-col items-center">
@@ -156,7 +181,7 @@ export function RetirementReadinessCard({
               </h3>
               <button
                 type="button"
-                onClick={() => setEmpfModalOpen(true)}
+                onClick={openEmpfModal}
                 className="min-h-[40px] px-3 py-1.5 text-xs font-semibold bg-[#E6FAF8] text-[#006E67] border border-[#06C7BA] hover:bg-[#D2F5F1] transition-colors cursor-pointer"
               >
                 MPF Consolidation &amp; TVC (eMPF Handoff) →
@@ -229,8 +254,8 @@ export function RetirementReadinessCard({
             </div>
             <input
               type="range"
-              min={Math.max(age + 2, 55)}
-              max={70}
+              min={Math.max(age + 1, 55)}
+              max={Math.max(70, age + 10)}
               step={1}
               value={targetAge}
               onChange={(e) => setTargetAge(Number(e.target.value))}
@@ -293,10 +318,13 @@ export function RetirementReadinessCard({
       {/* Honest eMPF Platform Handoff Modal (Journey J5 & Principle 7) */}
       {empfModalOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4 overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="eMPF Platform Handoff"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEmpfModalOpen(false);
+          }}
         >
           <div className="bg-white max-w-lg w-full border border-[#E2E6EA] border-t-4 border-t-[#06C7BA] p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
@@ -308,6 +336,7 @@ export function RetirementReadinessCard({
               </div>
               <button
                 type="button"
+                aria-label="Close eMPF handoff dialog"
                 onClick={() => setEmpfModalOpen(false)}
                 className="text-xs font-bold text-[#5B6172] hover:text-[#282B3E] px-2 py-1 cursor-pointer"
               >
@@ -334,12 +363,24 @@ export function RetirementReadinessCard({
             </div>
 
             {empfLoggedMsg ? (
-              <div className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40]">
+              <div
+                role={empfIsError ? 'alert' : 'status'}
+                className={`p-3 border text-xs ${
+                  empfIsError
+                    ? 'bg-[#FFF3F1] border-[#F5C2BB] text-[#C63D2F]'
+                    : 'bg-[#E9F7F0] border-[#BFE8D3] text-[#007A40]'
+                }`}
+              >
                 {empfLoggedMsg}
               </div>
             ) : null}
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              {readOnly ? (
+                <span className="text-[11px] text-[#5B6172] mr-auto">
+                  Read-only presentation mode — log actions from Advisor Workbench.
+                </span>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setEmpfModalOpen(false)}
@@ -347,18 +388,20 @@ export function RetirementReadinessCard({
               >
                 Close
               </button>
-              <button
-                type="button"
-                disabled={loggingEmpf}
-                onClick={() =>
-                  handleLogEmpfHandoff(
-                    `MPF Consolidation + ${formatHkdCompact(tvcAnnual || 60000)} TVC Setup`
-                  )
-                }
-                className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer"
-              >
-                {loggingEmpf ? 'Logging Handoff...' : 'Log & Continue with Provider (eMPF)'}
-              </button>
+              {!readOnly ? (
+                <button
+                  type="button"
+                  disabled={loggingEmpf}
+                  onClick={() =>
+                    handleLogEmpfHandoff(
+                      `MPF Consolidation + ${formatHkdCompact(tvcAnnual || 60000)} TVC Setup`
+                    )
+                  }
+                  className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer"
+                >
+                  {loggingEmpf ? 'Logging Handoff...' : 'Log & Continue with Provider (eMPF)'}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

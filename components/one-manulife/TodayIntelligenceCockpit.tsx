@@ -114,6 +114,11 @@ export function TodayIntelligenceCockpit({
               </div>
             </div>
           ))}
+          {cockpit.clientImpact.length > 6 ? (
+            <div className="text-[11px] text-[#5B6172] text-right pt-1 tabular-nums">
+              Showing 6 of {cockpit.clientImpact.length}
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -204,6 +209,11 @@ export function TodayIntelligenceCockpit({
                             </button>
                           </div>
                         ))}
+                        {affectedClients.length > 4 ? (
+                          <div className="text-[11px] text-[#5B6172] pt-0.5 tabular-nums">
+                            Showing 4 of {affectedClients.length}
+                          </div>
+                        ) : null}
                       </div>
                     )}
                   </div>
@@ -263,6 +273,11 @@ export function TodayIntelligenceCockpit({
                 </button>
               </div>
             ))}
+            {cockpit.serviceExceptions.length > 6 ? (
+              <div className="text-[11px] text-[#5B6172] pt-0.5 tabular-nums">
+                Showing 6 of {cockpit.serviceExceptions.length}
+              </div>
+            ) : null}
           </div>
         )}
       </section>
@@ -312,6 +327,11 @@ export function TodayIntelligenceCockpit({
               </button>
             </div>
           ))}
+          {cockpit.meetingsAndObligations.length > 6 ? (
+            <div className="text-[11px] text-[#5B6172] pt-0.5 tabular-nums">
+              Showing 6 of {cockpit.meetingsAndObligations.length}
+            </div>
+          ) : null}
         </div>
       </section>
     </div>

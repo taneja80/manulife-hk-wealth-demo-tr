@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { resetDemoPrepTimer } from '@/lib/telemetry/demoTelemetry';
 import { Scene12ImpactModal } from './Scene12ImpactModal';
@@ -23,31 +23,77 @@ export function AdvisorSettingsPopover({
   const [open, setOpen] = useState(false);
   const [impactOpen, setImpactOpen] = useState(false);
   const [healthText, setHealthText] = useState<string | null>(null);
+  const [healthIsError, setHealthIsError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onOtherPopover = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string }>).detail;
+      if (detail?.source !== 'settings') setOpen(false);
+    };
+    window.addEventListener('one-manulife:close-popovers', onOtherPopover);
+    return () => window.removeEventListener('one-manulife:close-popovers', onOtherPopover);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [open]);
 
   async function runQuickHealthCheck() {
     setChecking(true);
     setHealthText(null);
+    setHealthIsError(false);
     try {
       const res = await fetch('/api/health?diagnostics=1', { cache: 'no-store', credentials: 'include' });
       const data = await res.json();
-      setHealthText(
-        data.ok
-          ? `OK · ${data.checks?.clientCount ?? 0} clients · Vertex ${data.checks?.vertexConfigured ? 'Live' : 'Fallback'}`
-          : `Check warning: ${data.checks?.dbError || data.checks?.diagnostics || 'Not fully ready'}`
-      );
+      if (data.ok) {
+        setHealthText(
+          `Ready · ${data.checks?.clientCount ?? 0} clients · Live Assist ${data.checks?.vertexConfigured ? 'Ready' : 'Standby'}`
+        );
+      } else {
+        setHealthIsError(true);
+        setHealthText(
+          `Check warning: ${data.checks?.dbError || data.checks?.diagnostics || 'Not fully ready'}`
+        );
+      }
     } catch {
-      setHealthText('Unable to reach /api/health');
+      setHealthIsError(true);
+      setHealthText('Unable to verify workspace readiness right now.');
     } finally {
       setChecking(false);
     }
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => {
+            const next = !v;
+            if (next) {
+              window.dispatchEvent(
+                new CustomEvent('one-manulife:close-popovers', { detail: { source: 'settings' } })
+              );
+            }
+            return next;
+          });
+        }}
         aria-label="Workspace and Demo Settings"
         aria-expanded={open}
         className="min-h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-[#E2E6EA] bg-white hover:border-[#00A758] text-[#282B3E] cursor-pointer"
@@ -69,6 +115,7 @@ export function AdvisorSettingsPopover({
             <button
               type="button"
               onClick={() => setOpen(false)}
+              aria-label="Close settings"
               className="text-[#5B6172] hover:text-[#282B3E] font-bold cursor-pointer"
             >
               ✕
@@ -128,10 +175,17 @@ export function AdvisorSettingsPopover({
               disabled={checking}
               className="w-full min-h-[36px] px-3 py-1.5 border border-[#D4DAE2] bg-[#F5F7F8] hover:border-[#00A758] text-left font-semibold text-[#282B3E] cursor-pointer"
             >
-              {checking ? 'Checking /api/health...' : 'Run System Diagnostics (/api/health)'}
+              {checking ? 'Checking workspace readiness...' : 'Run Workspace Readiness Check'}
             </button>
             {healthText ? (
-              <div className="text-[11px] font-mono text-[#007A40] bg-[#E9F7F0] px-2.5 py-1.5 border border-[#BFE8D3]">
+              <div
+                role={healthIsError ? 'alert' : 'status'}
+                className={`text-[11px] font-mono px-2.5 py-1.5 border ${
+                  healthIsError
+                    ? 'text-[#C63D2F] bg-[#FFF3F1] border-[#F5C2BB]'
+                    : 'text-[#007A40] bg-[#E9F7F0] border-[#BFE8D3]'
+                }`}
+              >
                 {healthText}
               </div>
             ) : null}

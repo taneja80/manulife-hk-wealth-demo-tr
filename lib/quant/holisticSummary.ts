@@ -4,7 +4,7 @@ export interface ConsentRecord {
   pillar: PillarKey;
   shared_with_advisor: boolean;
   purpose?: string;
-  expires_at?: string;
+  expires_at?: string | null;
   access_requested_at?: string | null;
 }
 
@@ -119,7 +119,7 @@ export function isConsentActive(
   if (!rec || !rec.shared_with_advisor) return false;
   if (rec.expires_at) {
     const exp = new Date(rec.expires_at).getTime();
-    if (Number.isFinite(exp) && exp <= nowMs) return false;
+    if (!Number.isFinite(exp) || exp <= nowMs) return false;
   }
   return true;
 }
@@ -334,7 +334,7 @@ export function buildHolisticSummary(params: {
   if (!ilpAllowed) excludedWealth.push('ilp');
   if (!mpfAllowed) excludedWealth.push('mpf');
   if (!invAllowed) excludedWealth.push('investment');
-  if (!lifeAllowed && endowmentHoldings.length > 0) excludedWealth.push('life');
+  if (!lifeAllowed) excludedWealth.push('life');
 
   const excludedProt: PillarKey[] = [];
   if (!lifeAllowed) excludedProt.push('life');
@@ -404,11 +404,13 @@ export function buildHolisticSummary(params: {
       key: 'ilp',
       title: 'Investment-Linked (ILP)',
       badge: 'FACT',
-      sourceSystem: ilpHoldings[0]?.source_system || 'LifeCo ILAS Policy Admin',
+      sourceSystem: ilpAllowed
+        ? ilpHoldings[0]?.source_system || 'LifeCo ILAS Policy Admin'
+        : 'LifeCo ILAS Policy Admin',
       asOf: ilpFreshness.asOf,
       freshness: ilpFreshness,
       sharingState: !ilpAllowed ? 'Not Shared by Client' : ilpHoldings.length === 0 ? 'Unlinked' : 'Shared',
-      liquidityNote: 'Policy-wrapped notional units (surrender charges may apply; 105% death benefit).',
+      liquidityNote: 'Policy-wrapped indicative units (surrender charges may apply; 105% death benefit).',
       primaryMetricLabel: 'Policy Account Value',
       primaryMetricValueHkd: ilpAllowed ? (ilpHoldings.length > 0 ? ilpVal : null) : null,
       secondaryDetail: ilpAllowed
@@ -422,7 +424,9 @@ export function buildHolisticSummary(params: {
       key: 'retirement',
       title: 'Retirement (MPF & TVC)',
       badge: 'FACT',
-      sourceSystem: mpfHoldings[0]?.source_system || 'HK Retirement / eMPF',
+      sourceSystem: mpfAllowed
+        ? mpfHoldings[0]?.source_system || 'HK Retirement / eMPF'
+        : 'HK Retirement / eMPF',
       asOf: mpfFreshness.asOf,
       freshness: mpfFreshness,
       sharingState: !mpfAllowed ? 'Not Shared by Client' : mpfHoldings.length === 0 ? 'Unlinked' : 'Shared',
@@ -442,7 +446,9 @@ export function buildHolisticSummary(params: {
       key: 'investment',
       title: 'Investments (iFUNDS)',
       badge: 'FACT',
-      sourceSystem: invHoldings[0]?.source_system || 'GWAM iFUNDS / InvestChoice',
+      sourceSystem: invAllowed
+        ? invHoldings[0]?.source_system || 'GWAM iFUNDS / InvestChoice'
+        : 'GWAM iFUNDS / InvestChoice',
       asOf: invFreshness.asOf,
       freshness: invFreshness,
       sharingState: !invAllowed ? 'Not Shared by Client' : invHoldings.length === 0 ? 'Unlinked' : 'Shared',

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { extractFirstName } from '@/lib/format';
 import { evaluateGl27Guidance, type Gl27Mode } from '@/data/sample-external-policies';
 import { EpistemicBadge, emitCaseSync, isRiskProfileExpired, type SharedCaseRecord } from './EpistemicPrimitives';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
@@ -76,6 +77,7 @@ export function CustomizeAndSendProposalModal({
       setCoverNote(initialCoverNote);
       setGl27Mode(initialGl27Mode);
       setSelectedIndexes(initialActions.map((_, i) => i));
+      setChannels({ clientApp: true, whatsapp: true, email: false });
       setPublishedProposalId(null);
       setStatusMsg(null);
       setStatusIsError(false);
@@ -84,6 +86,15 @@ export function CustomizeAndSendProposalModal({
     // passing a fresh initialActions array reference never wipe in-progress state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, clientId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -94,7 +105,7 @@ export function CustomizeAndSendProposalModal({
   const activeActions = initialActions.filter((_, i) => selectedIndexes.includes(i));
   const gl27 = evaluateGl27Guidance(gl27Mode);
 
-  const firstName = clientName.split(' ')[0];
+  const firstName = extractFirstName(clientName);
   const whatsappText =
     initialWhatsappDraft ||
     `Hi ${firstName}, I've just sent your customized Manulife proposal (${planStageHeader}: ${title}) to your One Manulife app with a clear Current / Proposed / No Change comparison. You can review and e-sign in 1 tap whenever ready!`;
@@ -121,6 +132,13 @@ export function CustomizeAndSendProposalModal({
         channels.email ? 'email' : null,
       ].filter(Boolean);
 
+      const baselineCurrTer = Number(noChangeBaseline?.currentWeightedTerPct);
+      const baselinePropTer = Number(noChangeBaseline?.proposedTerPct);
+      const computedFeeDelta =
+        Number.isFinite(baselineCurrTer) && Number.isFinite(baselinePropTer)
+          ? Number((baselinePropTer - baselineCurrTer).toFixed(2))
+          : 0;
+
       const res = await fetch('/api/proposals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'advisor' },
@@ -140,7 +158,7 @@ export function CustomizeAndSendProposalModal({
           recommended_actions: activeActions,
           no_change_baseline: noChangeBaseline || {},
           projected_impact: {
-            annualFeeDeltaPct: -0.45,
+            annualFeeDeltaPct: computedFeeDelta,
             estimatedTaxSavingHkd: 0,
             monthlyIncomeBoostHkd: 0,
             protectionGapClosedHkd: 0,
@@ -198,10 +216,13 @@ export function CustomizeAndSendProposalModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Customize and Send Client Proposal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="bg-white max-w-2xl w-full border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-2xl my-6 overflow-hidden">
         <div className="bg-[#282B3E] text-white p-5 flex items-start justify-between gap-3">
@@ -356,10 +377,16 @@ export function CustomizeAndSendProposalModal({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(whatsappText);
-                  setStatusIsError(false);
-                  setStatusMsg('Copied WhatsApp share draft to clipboard.');
+                onClick={async () => {
+                  try {
+                    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                    await navigator.clipboard.writeText(whatsappText);
+                    setStatusIsError(false);
+                    setStatusMsg('Copied WhatsApp share draft to clipboard.');
+                  } catch {
+                    setStatusIsError(true);
+                    setStatusMsg('Clipboard copy is blocked in this browser. Please select and copy manually.');
+                  }
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"
               >
@@ -367,10 +394,16 @@ export function CustomizeAndSendProposalModal({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard?.writeText(emailText);
-                  setStatusIsError(false);
-                  setStatusMsg('Copied Email share draft to clipboard.');
+                onClick={async () => {
+                  try {
+                    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                    await navigator.clipboard.writeText(emailText);
+                    setStatusIsError(false);
+                    setStatusMsg('Copied Email share draft to clipboard.');
+                  } catch {
+                    setStatusIsError(true);
+                    setStatusMsg('Clipboard copy is blocked in this browser. Please select and copy manually.');
+                  }
                 }}
                 className="min-h-[40px] px-3 py-1.5 border border-[#D4DAE2] text-[#282B3E] font-semibold hover:border-[#282B3E] cursor-pointer"
               >

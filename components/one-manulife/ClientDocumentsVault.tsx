@@ -8,6 +8,7 @@ import { formatPlanStageLabel, humanizeDisplayCopy } from '@/lib/ui/humanLanguag
 interface ClientDocumentsVaultProps {
   clientName: string;
   policies: Array<{
+    id?: string;
     plan_name: string;
     policy_type: string;
     annual_premium_hkd: number;
@@ -16,6 +17,7 @@ interface ClientDocumentsVaultProps {
   proposals: Array<{
     id: string;
     title: string;
+    status?: string | null;
     plan_version?: number | null;
     rail_status?: string | null;
   }>;
@@ -41,6 +43,8 @@ export function ClientDocumentsVault({
     }> = [];
 
     for (const pr of proposals) {
+      // Never expose Draft advisor proposals or their PDFs inside the Client Portal vault.
+      if (pr.status === 'Draft' || pr.rail_status === 'Draft') continue;
       const stage = formatPlanStageLabel(pr.plan_version || 1, pr.rail_status);
       items.push({
         id: `prop-${pr.id}`,
@@ -52,25 +56,26 @@ export function ClientDocumentsVault({
       });
     }
 
-    for (const pol of policies) {
+    policies.forEach((pol, idx) => {
+      const polKey = pol.id || `${pol.plan_name}-${idx}`;
       items.push({
-        id: `pol-${pol.plan_name}`,
+        id: `pol-${polKey}`,
         title: `${pol.plan_name} (Policy Schedule)`,
         category: 'Policy Schedule',
-        source: pol.policy_type === 'VHIS' ? 'LifeCo Health & Claims' : 'LifeCo Policy Admin',
+        source: pol.policy_type === 'VHIS' ? 'Manulife Health & Claims' : 'Manulife Policy Admin',
         explainPrompt: `Explain the key benefits and annual premium (${formatHkdCompact(pol.annual_premium_hkd)}) for my ${pol.plan_name}.`,
       });
 
       if (pol.tax_deductible || pol.policy_type === 'VHIS') {
         items.push({
-          id: `tax-${pol.plan_name}`,
+          id: `tax-${polKey}`,
           title: `FY2025/26 HK IRD Tax Deduction Certificate — ${pol.policy_type}`,
           category: 'HK Tax Receipt (IRD)',
           source: 'Manulife HK Tax Administration',
           explainPrompt: `How much Hong Kong salaries tax deduction can I claim for my ${pol.policy_type} and TVC this year?`,
         });
       }
-    }
+    });
 
     items.push({
       id: 'mpf-stmt-2026',

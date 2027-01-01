@@ -1,3 +1,6 @@
 export function pdfFilename(fullName: string) {
-  return `Manulife_Proposal_${fullName.replace(/[^a-zA-Z0-9]+/g, '_')}.pdf`
+  const cleaned = String(fullName || '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return `Manulife_Proposal_${cleaned || 'Client'}.pdf`
 }

@@ -3,7 +3,7 @@ import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import { evaluateGl27Guidance, type Gl27Mode } from '@/data/sample-external-policies';
 
 const styles = StyleSheet.create({
-  page: { padding: 34, fontSize: 9.2, fontFamily: 'Helvetica', color: '#1E202B', backgroundColor: '#FFFFFF' },
+  page: { padding: 34, paddingBottom: 68, fontSize: 9.2, fontFamily: 'Helvetica', color: '#1E202B', backgroundColor: '#FFFFFF' },
   headerBand: { backgroundColor: '#282B3E', padding: 15, borderLeftWidth: 5, borderLeftColor: '#00A758', marginBottom: 12 },
   brandTag: { color: '#06C7BA', fontSize: 8, fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: 1.2 },
   headerTitle: { color: '#FFFFFF', fontSize: 14.5, fontWeight: 'bold', marginTop: 4 },
@@ -18,6 +18,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 10, fontWeight: 'bold', color: '#282B3E', borderBottomWidth: 1, borderBottomColor: '#E2E6EA', paddingBottom: 3, marginTop: 10, marginBottom: 7 },
   grid3: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   box: { flex: 1, backgroundColor: '#F5F7F8', padding: 7.5, borderWidth: 1, borderColor: '#E2E6EA' },
+  rationaleBox: { backgroundColor: '#F5F7F8', padding: 7.5, borderWidth: 1, borderColor: '#E2E6EA' },
   label: { fontSize: 7.2, color: '#5B6172', textTransform: 'uppercase' },
   val: { fontSize: 9.5, fontWeight: 'bold', color: '#282B3E', marginTop: 2 },
   tableHeader: { flexDirection: 'row', backgroundColor: '#282B3E', color: '#FFFFFF', padding: 5.5, fontSize: 7.8, fontWeight: 'bold' },
@@ -31,6 +32,11 @@ const styles = StyleSheet.create({
   footer: { position: 'absolute', bottom: 24, left: 34, right: 34, borderTopWidth: 1, borderTopColor: '#E2E6EA', paddingTop: 6, fontSize: 6.8, color: '#5B6172', lineHeight: 1.4 },
 });
 
+function safeNum(val: unknown, fallback: number): number {
+  const n = Number(val);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export interface OneManulifePdfProps {
   caseNumber: string;
   planVersion: number;
@@ -43,10 +49,10 @@ export interface OneManulifePdfProps {
   gl27Mode?: Gl27Mode | null;
   actions: Array<{ actionType: string; description: string; amountHkd: number }>;
   comparator?: {
-    currentAsiaConcentrationPct?: number;
-    currentWeightedTerPct?: number;
-    proposedAsiaConcentrationPct?: number;
-    proposedTerPct?: number;
+    currentAsiaConcentrationPct?: number | string;
+    currentWeightedTerPct?: number | string;
+    proposedAsiaConcentrationPct?: number | string;
+    proposedTerPct?: number | string;
     selectedModelCode?: string;
   };
   generatedAtIso: string;
@@ -54,10 +60,10 @@ export interface OneManulifePdfProps {
 
 export function OneManulifeProposalPdf(props: OneManulifePdfProps) {
   const comp = props.comparator || {};
-  const currAsia = comp.currentAsiaConcentrationPct ?? 70;
-  const propAsia = comp.proposedAsiaConcentrationPct ?? 10;
-  const currTer = comp.currentWeightedTerPct ?? 2.02;
-  const propTer = comp.proposedTerPct ?? 1.38;
+  const currAsia = safeNum(comp.currentAsiaConcentrationPct, 70);
+  const propAsia = safeNum(comp.proposedAsiaConcentrationPct, 10);
+  const currTer = safeNum(comp.currentWeightedTerPct, 2.02);
+  const propTer = safeNum(comp.proposedTerPct, 1.38);
   const gl27 = props.gl27Mode && props.gl27Mode !== 'none' ? evaluateGl27Guidance(props.gl27Mode) : null;
 
   return (
@@ -131,13 +137,13 @@ export function OneManulifeProposalPdf(props: OneManulifePdfProps) {
             <Text style={{ width: '16%', fontWeight: 'bold' }}>{act.actionType}</Text>
             <Text style={{ width: '64%' }}>{act.description}</Text>
             <Text style={{ width: '20%', textAlign: 'right', fontWeight: 'bold' }}>
-              HK${Math.round(Number(act.amountHkd || 0)).toLocaleString('en-US')}
+              HK${Math.round(safeNum(act.amountHkd, 0)).toLocaleString('en-US')}
             </Text>
           </View>
         ))}
 
         <Text style={styles.sectionTitle}>3. Basis of Recommendation &amp; Suitability Rationale</Text>
-        <View style={styles.box}>
+        <View style={styles.rationaleBox}>
           <Text style={{ fontSize: 8.2, lineHeight: 1.45 }}>{props.rationale}</Text>
         </View>
 
@@ -148,7 +154,7 @@ export function OneManulifeProposalPdf(props: OneManulifePdfProps) {
           </View>
         ) : null}
 
-        <View style={styles.footer}>
+        <View style={styles.footer} fixed>
           <Text>
             IMPORTANT HONG KONG COMPLIANCE NOTICE (SYNTHETIC EXECUTIVE DEMO): Insurance coverage is never summed with
             managed wealth AUM. ILP/ILAS policies are long-term Class C insurance contracts subject to IA GL15/GL26 and

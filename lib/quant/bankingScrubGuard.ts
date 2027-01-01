@@ -45,15 +45,3 @@ export function sanitizeManulifeObservableCopy(text: string): string {
     .replace(/\bbank\s+accounts?\b/gi, 'Manulife policy account')
     .replace(/\bsitting\s+in\s+cash\b/gi, 'over-allocated in MPF Conservative Fund (SHK125)');
 }
-
-/**
- * Hong Kong Dec 2026 Regulatory Context:
- * Phase One MPF Full Portability ("全自由行") takes effect on 21 December 2026 via eMPF.
- */
-export const HK_MPF_FULL_PORTABILITY_NOTICE = {
-  effectiveDate: '21 Dec 2026',
-  titleEn: 'Phase One MPF Full Portability (21 Dec 2026 · eMPF)',
-  titleZhHk: '強積金「全自由行」第一階段（2026年12月21日 · 積金易）',
-  summaryEn:
-    'Members with multiple employer MPF accounts or over-allocated Conservative Fund (SHK125) balances can review consolidation & fund mix now and execute cleanly via Hong Kong’s eMPF Platform.',
-};

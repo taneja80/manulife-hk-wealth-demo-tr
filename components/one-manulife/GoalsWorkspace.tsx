@@ -31,6 +31,7 @@ interface GoalsWorkspaceProps {
   mpfShared: boolean;
   surface: DemoSurface;
   currency?: DisplayCurrency;
+  readOnly?: boolean;
   onMutated?: () => Promise<void> | void;
   onModelGoalProposal?: (goal: Goal) => void;
 }
@@ -74,6 +75,7 @@ export function GoalsWorkspace({
   mpfShared,
   surface,
   currency = 'HKD',
+  readOnly = false,
   onMutated,
   onModelGoalProposal,
 }: GoalsWorkspaceProps) {
@@ -87,12 +89,14 @@ export function GoalsWorkspace({
   );
   const [savingGoalId, setSavingGoalId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<Record<string, string>>({});
+  const [statusIsError, setStatusIsError] = useState<Record<string, boolean>>({});
   const [addOpen, setAddOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newTargetHkd, setNewTargetHkd] = useState('2000000');
   const [newTargetYear, setNewTargetYear] = useState('2036');
   const [newMonthlyHkd, setNewMonthlyHkd] = useState('5000');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const evaluations = useMemo(
     () =>
@@ -126,10 +130,12 @@ export function GoalsWorkspace({
   }
 
   async function handleSaveGoalPlan(goal: Goal) {
+    if (readOnly) return;
     const ov = overridesByGoal[goal.id];
     if (!ov) return;
     setSavingGoalId(goal.id);
     setStatusNotice((prev) => ({ ...prev, [goal.id]: '' }));
+    setStatusIsError((prev) => ({ ...prev, [goal.id]: false }));
     try {
       const res = await fetch('/api/goals', {
         method: 'PATCH',
@@ -157,6 +163,7 @@ export function GoalsWorkspace({
         delete next[goal.id];
         return next;
       });
+      setStatusIsError((prev) => ({ ...prev, [goal.id]: false }));
       setStatusNotice((prev) => ({
         ...prev,
         [goal.id]: gCopy.savedNotice,
@@ -164,6 +171,7 @@ export function GoalsWorkspace({
       emitCaseSync(clientId, 'goal_plan_saved');
       await onMutated?.();
     } catch {
+      setStatusIsError((prev) => ({ ...prev, [goal.id]: true }));
       setStatusNotice((prev) => ({
         ...prev,
         [goal.id]: 'Could not save goal plan right now.',
@@ -175,8 +183,9 @@ export function GoalsWorkspace({
 
   async function handleCreateGoal(e: React.FormEvent) {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    if (readOnly || !newTitle.trim()) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const res = await fetch('/api/goals', {
         method: 'POST',
@@ -192,14 +201,17 @@ export function GoalsWorkspace({
           target_amount_hkd: Number(newTargetHkd) || 2000000,
           current_allocated_hkd: 0,
           target_year: Number(newTargetYear) || 2036,
-          monthly_contribution_hkd: Number(newMonthlyHkd) || 5000,
+          monthly_contribution_hkd: newMonthlyHkd === '' ? 5000 : Number(newMonthlyHkd),
         }),
       });
       if (!res.ok) throw new Error('Create failed');
       setNewTitle('');
+      setCreateError(null);
       setAddOpen(false);
       emitCaseSync(clientId, 'goal_plan_created');
       await onMutated?.();
+    } catch {
+      setCreateError('Unable to add this goal right now. Please try again.');
     } finally {
       setCreating(false);
     }
@@ -228,14 +240,28 @@ export function GoalsWorkspace({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAddOpen((v) => !v)}
-          className="min-h-[36px] px-3 py-1.5 rounded border border-[#D4DAE2] bg-white hover:border-[#00A758] text-xs font-semibold text-[#282B3E] cursor-pointer"
-        >
-          {addOpen ? gCopy.cancelBtn : gCopy.addGoalBtn}
-        </button>
+        {!readOnly ? (
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError(null);
+              setAddOpen((v) => !v);
+            }}
+            className="min-h-[36px] px-3 py-1.5 rounded border border-[#D4DAE2] bg-white hover:border-[#00A758] text-xs font-semibold text-[#282B3E] cursor-pointer"
+          >
+            {addOpen ? gCopy.cancelBtn : gCopy.addGoalBtn}
+          </button>
+        ) : null}
       </div>
+
+      {createError ? (
+        <div
+          role="alert"
+          className="p-3 bg-[#FFF3F1] border border-[#F5C2BB] border-l-4 border-l-[#EC6453] text-xs text-[#C63D2F] font-medium"
+        >
+          {createError}
+        </div>
+      ) : null}
 
       {addOpen ? (
         <form
@@ -455,9 +481,7 @@ export function GoalsWorkspace({
                             tick={{ fontSize: 11, fill: '#5B6172' }}
                             axisLine={false}
                             tickLine={false}
-                            tickFormatter={(v) =>
-                              `${(Number(v) / 1_000_000).toFixed(1)}M`
-                            }
+                            tickFormatter={(v) => fmt(Number(v))}
                           />
                           <Tooltip
                             formatter={(value) => fmt(Number(value))}
@@ -535,7 +559,7 @@ export function GoalsWorkspace({
                           type="range"
                           aria-label={`${goal.title}: ${gCopy.monthlyContributionLabel}`}
                           min={0}
-                          max={40000}
+                          max={Math.max(40000, goal.monthly_contribution_hkd)}
                           step={1000}
                           value={
                             currentOv.monthlyContributionHkd ??
@@ -559,9 +583,9 @@ export function GoalsWorkspace({
                         </div>
                         <input
                           type="range"
-                          aria-label={`${goal.title}: ${gCopy.formTargetAge}`}
-                          min={2028}
-                          max={2055}
+                          aria-label={`${goal.title}: Target Year`}
+                          min={Math.min(2028, goal.target_year)}
+                          max={Math.max(2055, goal.target_year)}
                           step={1}
                           value={currentOv.targetYear ?? goal.target_year}
                           onChange={(e) =>
@@ -585,9 +609,9 @@ export function GoalsWorkspace({
                         </div>
                         <input
                           type="range"
-                          aria-label={`${goal.title}: ${gCopy.targetIncomeLabel}`}
-                          min={500000}
-                          max={15000000}
+                          aria-label={`${goal.title}: Target Amount`}
+                          min={Math.min(500000, goal.target_amount_hkd)}
+                          max={Math.max(15000000, goal.target_amount_hkd)}
                           step={250000}
                           value={
                             currentOv.targetAmountHkd ?? goal.target_amount_hkd
@@ -604,9 +628,13 @@ export function GoalsWorkspace({
 
                     {statusNotice[goal.id] ? (
                       <div
-                        role="status"
+                        role={statusIsError[goal.id] ? 'alert' : 'status'}
                         aria-live="polite"
-                        className="p-2.5 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40] font-medium"
+                        className={`p-2.5 border text-xs font-medium ${
+                          statusIsError[goal.id]
+                            ? 'bg-[#FFF3F1] border-[#F5C2BB] text-[#C63D2F]'
+                            : 'bg-[#E9F7F0] border-[#BFE8D3] text-[#007A40]'
+                        }`}
                       >
                         {statusNotice[goal.id]}
                       </div>
@@ -636,16 +664,18 @@ export function GoalsWorkspace({
                             >
                               Reset What-If
                             </button>
-                            <button
-                              type="button"
-                              disabled={savingGoalId === goal.id}
-                              onClick={() => handleSaveGoalPlan(goal)}
-                              className="min-h-[36px] px-3.5 py-1.5 rounded bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
-                            >
-                              {savingGoalId === goal.id
-                                ? gCopy.savingBtn
-                                : gCopy.saveGoalBtn}
-                            </button>
+                            {!readOnly ? (
+                              <button
+                                type="button"
+                                disabled={savingGoalId === goal.id}
+                                onClick={() => handleSaveGoalPlan(goal)}
+                                className="min-h-[36px] px-3.5 py-1.5 rounded bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                              >
+                                {savingGoalId === goal.id
+                                  ? gCopy.savingBtn
+                                  : gCopy.saveGoalBtn}
+                              </button>
+                            ) : null}
                           </>
                         ) : null}
                         {surface !== 'client' && onModelGoalProposal ? (

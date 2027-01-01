@@ -56,6 +56,7 @@ export function ClientHomeSummaryCard({
   const [reachSlot, setReachSlot] = useState('Call me today · 3:00 PM HKT');
   const [reachSending, setReachSending] = useState(false);
   const [reachConfirmed, setReachConfirmed] = useState<string | null>(null);
+  const [reachIsError, setReachIsError] = useState(false);
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
   const stage = formatPlanStageLabel(caseRecord?.plan_version, caseRecord?.status);
@@ -66,8 +67,9 @@ export function ClientHomeSummaryCard({
   async function requestDirectCallback() {
     setReachSending(true);
     setReachConfirmed(null);
+    setReachIsError(false);
     try {
-      await fetch('/api/timeline', {
+      const res = await fetch('/api/timeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'client' },
         body: JSON.stringify({
@@ -83,11 +85,14 @@ export function ClientHomeSummaryCard({
           payload: { channel: 'direct_human_reach', preferredSlot: reachSlot },
         }),
       });
+      if (!res.ok) throw new Error('Callback request failed');
+      setReachIsError(false);
       setReachConfirmed(`Callback request sent to ${advisorName} (${reachSlot}).`);
       setReachOpen(false);
       emitCaseSync(clientId, 'client_direct_callback_requested');
       await onAdvisorReachLogged?.();
     } catch {
+      setReachIsError(true);
       setReachConfirmed('Could not send request right now. Please try again.');
     } finally {
       setReachSending(false);
@@ -402,8 +407,12 @@ export function ClientHomeSummaryCard({
 
         {reachConfirmed ? (
           <div
-            role="status"
-            className="p-2.5 rounded bg-[#F2F7F4] border-l-2 border-l-[#00A758] text-xs font-semibold text-[#007A40]"
+            role={reachIsError ? 'alert' : 'status'}
+            className={`p-2.5 rounded border-l-2 text-xs font-semibold ${
+              reachIsError
+                ? 'bg-[#FFF3F1] border-l-[#EC6453] text-[#C63D2F]'
+                : 'bg-[#F2F7F4] border-l-[#00A758] text-[#007A40]'
+            }`}
           >
             {reachConfirmed}
           </div>

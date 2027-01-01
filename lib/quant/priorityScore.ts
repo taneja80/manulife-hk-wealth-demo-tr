@@ -1,5 +1,5 @@
 import type { HoldingRow, PolicyRow, ConsentRecord } from './holisticSummary';
-import { inferHoldingPillar } from './holisticSummary';
+import { inferHoldingPillar, isConsentActive } from './holisticSummary';
 
 export type PriorityFilterTag =
   | 'ready_to_close'
@@ -68,30 +68,34 @@ export function calculateClosingPriority(client: PriorityClientInput): ClosingPr
   const mpfHoldings = holdings.filter((h) => inferHoldingPillar(h) === 'mpf');
   const mpfTotal = mpfHoldings.reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
   const mpfEquity = mpfHoldings
-    .filter((h) => h.asset_class.toLowerCase().includes('equity'))
+    .filter((h) => (h.asset_class || '').toLowerCase().includes('equity'))
     .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
   const mpfEquityPct = mpfTotal > 0 ? Math.round((mpfEquity / mpfTotal) * 100) : 0;
 
   const hasMaturingPolicy =
-    holdings.some((h) => /matur/i.test(h.product_name)) ||
-    policies.some((p) => /matur/i.test(p.plan_name));
+    holdings.some((h) => /matur/i.test(h.product_name || '')) ||
+    policies.some((p) => /matur/i.test(p.plan_name || ''));
   const maturingValue = holdings
-    .filter((h) => /matur/i.test(h.product_name))
+    .filter((h) => /matur/i.test(h.product_name || ''))
     .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
 
-  const hasPremiumStepUp = policies.some((p) => /step-up|jumps|renewable term/i.test(p.plan_name));
+  const hasPremiumStepUp = policies.some((p) => /step-up|jumps|renewable term/i.test(p.plan_name || ''));
   const isPreRetirement = client.age >= 57 && (mpfEquityPct >= 45 || ilpAsiaPct >= 50 || drawdownPct <= -8);
-  const hasZeroManulifeProtection = policies.length === 0 && totalAum > 0;
+  const protectionConsented =
+    consents.length === 0 ||
+    isConsentActive(consents, 'life', 'advisor') ||
+    isConsentActive(consents, 'health', 'advisor');
+  const hasZeroManulifeProtection = protectionConsented && policies.length === 0 && totalAum > 0;
   const isUnderwater = drawdownPct <= -10;
   const hasIlpConcentration = ilpAsiaPct >= 55;
 
   const riskExpired = Boolean(
     client.riskProfileExpiresAt && new Date(client.riskProfileExpiresAt).getTime() < Date.now()
   );
-  const hasMpfUnshared = consents.some((c) => c.pillar === 'mpf' && !c.shared_with_advisor);
-  const hasUnsharedWealth = consents.some(
-    (c) => !c.shared_with_advisor && (c.pillar === 'mpf' || c.pillar === 'ilp' || c.pillar === 'investment')
-  );
+  const hasMpfUnshared = consents.length > 0 && !isConsentActive(consents, 'mpf', 'advisor');
+  const hasUnsharedWealth =
+    consents.length > 0 &&
+    (['mpf', 'ilp', 'investment'] as const).some((p) => !isConsentActive(consents, p, 'advisor'));
 
   const filterTags: PriorityFilterTag[] = [];
   if (hasMaturingPolicy) filterTags.push('maturing_policy');

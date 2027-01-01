@@ -7,6 +7,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { OneManulifeProposalPdf } from '@/lib/pdf/OneManulifeProposalPdf'
@@ -45,6 +46,19 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       return NextResponse.json({ error: 'Forbidden: cross-client proposal PDF access denied' }, { status: 403 })
     }
 
+    const surface = await resolveDemoSurface(req)
+    const railStatus = String(proposal.rail_status || proposal.status || 'Draft')
+    if (
+      (surface === 'client' || session?.role === 'client') &&
+      railStatus === 'Draft' &&
+      proposal.initiated_by === 'Advisor'
+    ) {
+      return NextResponse.json(
+        { error: 'Forbidden: advisor draft proposals are not available to clients until sent' },
+        { status: 403 },
+      )
+    }
+
     const [{ data: client, error: clientError }, { data: caseRows }] = await Promise.all([
       supabase.from('clients').select('*').eq('id', proposal.client_id).single(),
       proposal.case_id
@@ -59,13 +73,10 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     const caseRow = Array.isArray(caseRows) ? caseRows[0] : null
     const caseNumber = String(caseRow?.case_number || 'CASE-PENDING')
     const planVersion = Number(proposal.plan_version || caseRow?.plan_version || 1)
-    const railStatus = String(proposal.rail_status || proposal.status || 'Draft')
     const comparator =
       proposal.no_change_baseline && typeof proposal.no_change_baseline === 'object'
         ? proposal.no_change_baseline
-        : caseRow?.no_change_baseline && typeof caseRow.no_change_baseline === 'object'
-          ? caseRow.no_change_baseline
-          : {}
+        : {}
 
     const element = React.createElement(OneManulifeProposalPdf, {
       caseNumber,

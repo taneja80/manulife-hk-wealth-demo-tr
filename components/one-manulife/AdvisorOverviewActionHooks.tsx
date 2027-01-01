@@ -81,7 +81,6 @@ interface AdvisorOverviewActionHooksProps {
   zeroManulifeProtection?: boolean;
   externalPolicyScansCount?: number;
   onOpenCallPitch: () => void;
-  onOpenQuickNote?: () => void;
   onOpenPolicyXRay: () => void;
 }
 

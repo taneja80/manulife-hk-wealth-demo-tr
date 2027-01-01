@@ -1,7 +1,12 @@
-import { VELOCITY_PERSONA_BUNDLES } from '@/data/seed-velocity-personas'
+import {
+  MARCUS_HO_ID,
+  VELOCITY_PERSONA_BUNDLES,
+  VIVIAN_KWOK_ID,
+} from '@/data/seed-velocity-personas'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const PILLARS = ['life', 'health', 'ilp', 'mpf', 'investment'] as const
+const PROTECTION_PERSONA_IDS = new Set<string>([MARCUS_HO_ID, VIVIAN_KWOK_ID])
 
 /**
  * Idempotent upsert of the 4 PR7 velocity personas (and related seed rows).
@@ -24,12 +29,14 @@ export async function ensureVelocityPersonas(supabase: SupabaseClient) {
     const { error: clientErr } = await supabase.from('clients').upsert(clientRow, { onConflict: 'id' })
     if (clientErr) throw new Error(clientErr.message)
 
-    await Promise.all([
+    const [delH, delP, delG, delN] = await Promise.all([
       supabase.from('holdings').delete().eq('client_id', clientRow.id),
       supabase.from('policies').delete().eq('client_id', clientRow.id),
       supabase.from('goals').delete().eq('client_id', clientRow.id),
       supabase.from('crm_notes').delete().eq('client_id', clientRow.id),
     ])
+    const delErr = delH.error || delP.error || delG.error || delN.error
+    if (delErr) throw new Error(delErr.message)
 
     if (holdings.length > 0) {
       const { error: hErr } = await supabase.from('holdings').insert(
@@ -62,7 +69,7 @@ export async function ensureVelocityPersonas(supabase: SupabaseClient) {
     if (crm_notes.length > 0) {
       const { error: nErr } = await supabase
         .from('crm_notes')
-        .insert(crm_notes.map((n) => ({ ...n, client_id: clientRow.id })))
+        .insert(crm_notes.map((n) => ({ ...n, client_id: clientRow.id, is_seed_data: true })))
       if (nErr) throw new Error(nErr.message)
     }
 
@@ -80,16 +87,22 @@ export async function ensureVelocityPersonas(supabase: SupabaseClient) {
     if (cnsErr) throw new Error(cnsErr.message)
 
     if (initial_proposals?.length) {
+      const isProtectionProposal = PROTECTION_PERSONA_IDS.has(clientRow.id)
       const { error: prErr } = await supabase.from('proposals').upsert(
         initial_proposals.map((pr) => ({
           ...pr,
           client_id: clientRow.id,
           case_id: bundle.caseRecord.id,
           plan_version: 1,
-          pillar: clientRow.cohort === 'protection_gap' ? 'life' : 'ilp',
+          pillar: isProtectionProposal ? 'life' : 'ilp',
           rail_status: 'Draft',
-          external_rail_name:
-            clientRow.cohort === 'protection_gap' ? 'LifeCo Policy Admin' : 'GWAM iFUNDS / LifeCo ILAS',
+          external_rail_name: isProtectionProposal
+            ? 'LifeCo Policy Admin'
+            : 'GWAM iFUNDS / LifeCo ILAS',
+          external_rail_ref: null,
+          custom_cover_note: null,
+          no_change_baseline: {},
+          gl27_mode: 'none',
         })),
         { onConflict: 'id' },
       )
@@ -134,26 +147,7 @@ export async function ensureVelocityPersonas(supabase: SupabaseClient) {
         },
         { onConflict: 'id' },
       )
-      if (scanErr) {
-        // Fallback for alternate column shapes — never fail the whole reset.
-        await supabase.from('external_policy_scans').upsert(
-          {
-            id: scan.id,
-            client_id: scan.client_id,
-            provider_name: scan.insurer_name_internal,
-            policy_type: scan.policy_category,
-            plan_name: scan.plan_name,
-            sum_assured_hkd: scan.sum_assured_hkd,
-            annual_premium_hkd: scan.annual_premium_hkd,
-            extracted_payload: {
-              insurer_name_internal: scan.insurer_name_internal,
-              key_gaps: scan.key_gaps,
-            },
-            is_seed_data: true,
-          },
-          { onConflict: 'id' },
-        )
-      }
+      if (scanErr) throw new Error(scanErr.message)
     }
   }
 }

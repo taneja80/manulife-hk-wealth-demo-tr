@@ -2,13 +2,14 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, BarChart3, BookOpen, ChevronDown, CircleHelp, LayoutDashboard, LogOut, MonitorPlay, Plus, RotateCcw, Users, X } from 'lucide-react'
 import { COHORTS, COHORT_LABELS, type Cohort } from '@/lib/types'
 import { COHORT_ORDER } from '@/lib/format'
 import { refreshClients, resetLocalDemo, selectPersona, setFallbackMode, useDemoState } from '@/lib/demo-state'
 import { getActiveCase } from '@/lib/active-case'
 import { queueClientSectionOpen, type AdvisorOpenSection } from '@/lib/open-client-section'
+import { broadcastOneManulifeSync } from '@/lib/types/one-manulife'
 import { ManulifeLogo } from './manulife-logo'
 import { LanguageAndA11yControls, useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import { AdvisorCopilotDrawer } from '@/components/one-manulife/AdvisorCopilotDrawer'
@@ -119,10 +120,14 @@ export function AppShell({
   const defaultClientId =
     demo.clients.find((client) => client.full_name === 'Kelvin Wong')?.id || 'kelvin-wong'
   const navId = current?.id || currentId || defaultClientId
+  const explicitClient = selectedId
+    ? demo.clients.find((client) => client.id === selectedId || client.slug === selectedId)
+    : undefined
   const clientPerson =
-    current ||
+    explicitClient ||
     demo.clients.find((client) => client.full_name === 'Kelvin Wong') ||
     demo.clients.find((client) => client.slug === 'chloe-tam') ||
+    current ||
     demo.clients[0]
   const clientDisplayName = clientPerson?.full_name || 'My Account'
   const clientInitials = getInitials(clientPerson?.full_name)
@@ -279,9 +284,31 @@ export function AppShell({
 
   useEffect(() => {
     const openCopilot = () => setCopilotOpen(true)
+    const closeCopilot = () => setCopilotOpen(false)
+    const openSupport = () => setSupportOpen(true)
     window.addEventListener('one-manulife:open-copilot', openCopilot)
-    return () => window.removeEventListener('one-manulife:open-copilot', openCopilot)
+    window.addEventListener('one-manulife:close-copilot', closeCopilot)
+    window.addEventListener('one-manulife:open-support', openSupport)
+    return () => {
+      window.removeEventListener('one-manulife:open-copilot', openCopilot)
+      window.removeEventListener('one-manulife:close-copilot', closeCopilot)
+      window.removeEventListener('one-manulife:open-support', openSupport)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!modal) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setModal(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [modal])
+
+  const notifClients = useMemo(
+    () => demo.clients.map((client) => ({ id: client.id, full_name: client.full_name })),
+    [demo.clients],
+  )
 
   const patchAuthRole = useCallback(async (role: 'advisor' | 'client', clientId?: string): Promise<boolean> => {
     setDemoBarNotice('')
@@ -343,7 +370,7 @@ export function AppShell({
       return
     }
 
-    const targetClientId = selectedId || navId
+    const targetClientId = selectedId || defaultClientId
     if (authState.role === 'client') {
       if (!selectedId) {
         reconcileKeyRef.current = null
@@ -377,6 +404,7 @@ export function AppShell({
       const ok = await patchAuthRole('client', targetClientId)
       if (ok && mountedRef.current) {
         await refreshClients('client')
+        broadcastOneManulifeSync({ type: 'CLIENT_REFRESH', clientId: targetClientId })
       }
     })()
   }, [
@@ -408,6 +436,10 @@ export function AppShell({
     if (!ok) {
       surfaceSwitchRef.current = false
       return
+    }
+    const targetPath = new URL(href, window.location.origin).pathname
+    if (targetPath === path) {
+      surfaceSwitchRef.current = false
     }
     router.push(href)
     router.refresh()
@@ -597,7 +629,7 @@ export function AppShell({
                 )
               })}
             </select><ChevronDown size={13} /></label>
-          <button onClick={() => { setNotice(''); setNoticeIsError(false); setModal(true) }} className="demo-add"><Plus size={14} /> New Client</button>
+          <button onClick={() => { setName(''); setAge('45'); setCohort(COHORTS[1]); setNotice(''); setNoticeIsError(false); setModal(true) }} className="demo-add"><Plus size={14} /> New Client</button>
           <button className="reset-button" onClick={() => { void reset() }} disabled={busy}><RotateCcw size={13} /> Reset Demo</button>
         </div>
       </div>
@@ -625,6 +657,9 @@ export function AppShell({
         <nav className="rail-nav">{nav.map((item) => <Link key={item.id} href={item.href} className={isNavActive(item.id) ? 'active' : ''} onClick={(event) => {
           // Same-route hash links do not fire hashchange; sync the advisor view explicitly.
           if (item.id === 'today' && path === '/advisor') {
+            if (window.location.search) {
+              return
+            }
             event.preventDefault()
             if (window.location.hash) {
               window.history.pushState(null, '', '/advisor')
@@ -717,7 +752,7 @@ export function AppShell({
                 </button>
               )}
               <AdvisorNotificationsPopover
-                clients={demo.clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
+                clients={notifClients}
                 onSelectAlert={openClientFromAlert}
               />
               {!embedStage && (
@@ -769,6 +804,26 @@ export function AppShell({
       onClose={() => setSupportOpen(false)}
       surface={clientPortal ? 'client' : 'advisor'}
     />
-    {modal && <div className="modal-backdrop" onClick={() => setModal(false)}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-client-title" onClick={(event) => event.stopPropagation()}><div className="modal-head"><h2 id="new-client-title">Add a new client</h2><button onClick={() => setModal(false)} aria-label="Close"><X size={20}/></button></div><p>Adds a new client record to your book. Use Reset Demo to restore the default book.</p><label htmlFor="client-name">Client name</label><input id="client-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter full name"/><label htmlFor="client-age">Age</label><input id="client-age" value={age} onChange={(event) => setAge(event.target.value)} inputMode="numeric"/><label htmlFor="client-cohort">Client cohort</label><select id="client-cohort" className="demo-field" value={cohort} onChange={(event) => setCohort(event.target.value)}>{COHORTS.map((item) => <option key={item} value={item}>{COHORT_LABELS[item]}</option>)}</select><button className="primary-button" onClick={() => { void createClient() }} disabled={busy || !name.trim()}>Create client</button>{notice && <p role={noticeIsError ? 'alert' : 'status'} className={noticeIsError ? 'text-xs font-medium text-[#C63D2F] mt-3' : 'success-note'}>{notice}</p>}</div></div>}
+    {modal && (
+      <div className="modal-backdrop" onClick={() => setModal(false)}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="new-client-title" onClick={(event) => event.stopPropagation()}>
+          <div className="modal-head">
+            <h2 id="new-client-title">Add a new client</h2>
+            <button type="button" onClick={() => setModal(false)} aria-label="Close"><X size={20}/></button>
+          </div>
+          <p>Adds a new client record to your book. Use Reset Demo to restore the default book.</p>
+          <form onSubmit={(event) => { event.preventDefault(); void createClient() }}>
+            <label htmlFor="client-name">Client name</label>
+            <input id="client-name" autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Enter full name" required/>
+            <label htmlFor="client-age">Age</label>
+            <input id="client-age" value={age} onChange={(event) => setAge(event.target.value)} inputMode="numeric"/>
+            <label htmlFor="client-cohort">Client cohort</label>
+            <select id="client-cohort" className="demo-field mb-3" value={cohort} onChange={(event) => setCohort(event.target.value)}>{COHORTS.map((item) => <option key={item} value={item}>{COHORT_LABELS[item]}</option>)}</select>
+            <button type="submit" className="primary-button" disabled={busy || !name.trim()}>Create client</button>
+            {notice && <p role={noticeIsError ? 'alert' : 'status'} className={noticeIsError ? 'text-xs font-medium text-[#C63D2F] mt-3' : 'success-note'}>{notice}</p>}
+          </form>
+        </div>
+      </div>
+    )}
   </div>
 }

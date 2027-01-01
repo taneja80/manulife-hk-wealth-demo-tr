@@ -43,11 +43,11 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     durationHint: '1 min',
     targetAdvisorTab: 'copilot',
     targetClientTab: 'home',
-    screensLabel: 'Advisor AI Copilot Briefing + Holistic Health Check',
+    screensLabel: 'Advisor Reference Briefing + Holistic Health Check',
     momentToLand:
       'Prep drops from 45 minutes across 4 systems to under 3 minutes; every claim is cited and medical claims are physically excluded.',
     presenterCue:
-      'Open Advisor AI Copilot and click "Prep Kelvin’s meeting (3 bullets)", then click "Health claim details? (Privacy Proof)" to show the live server-side refusal.',
+      'Open Advisor Reference and click "Prep Kelvin’s meeting (3 bullets)", then click "Health claim details? (Privacy Proof)" to show the live server-side refusal.',
     blueprintPrinciples: ['P9 Health Private', 'P10 AI Assists'],
   },
   {
@@ -91,15 +91,15 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
   },
   {
     sceneNumber: 7,
-    title: 'Plan v2 published',
+    title: 'Updated proposal sent',
     durationHint: '1 min',
     targetAdvisorTab: 'rails',
     targetClientTab: 'activity',
-    screensLabel: 'Client receives versioned Plan v2 & Branded A4 Suitability PDF',
+    screensLabel: 'Client receives updated proposal & Branded A4 Suitability PDF',
     momentToLand:
       'One versioned plan across both apps; acknowledging the annual review is explicitly separated from signing a product order.',
     presenterCue:
-      'Click "Publish Plan v2 to Client App" on Advisor, open the Branded PDF to show the 3-column table, and click "Acknowledge Annual Review" on the phone.',
+      'Click "Send Updated Proposal to Client App" on Advisor, open the Branded PDF to show the 3-column table, and click "Acknowledge Annual Review" on the phone.',
     blueprintPrinciples: ['P1 Versioned Plan', 'P5 Fact ≠ Execution'],
   },
   {
@@ -108,11 +108,11 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     durationHint: '1 min',
     targetAdvisorTab: 'rails',
     targetClientTab: 'activity',
-    screensLabel: 'Approvals Inbox → E-Sign → Supervisor A15 → "With LifeCo: Awaiting confirmation"',
+    screensLabel: 'Approvals Inbox → E-Sign → Supervisor Sign-Off → "With Provider: Awaiting confirmation"',
     momentToLand:
       'Honest status at every handoff — next actor is always visible, and the app never says "Done" before a provider callback.',
     presenterCue:
-      'Click "E-Sign & Approve" on the phone, then on Advisor run "Supervisor Sign-Off (A15)" and "Submit to LifeCo ILAS Policy Admin". Also show eMPF "Continue with provider".',
+      'Click "E-Sign & Approve" on the phone, then on Advisor run "Supervisor Sign-Off" and "Submit to Manulife ILAS Policy Admin". Also show eMPF "Continue with provider".',
     blueprintPrinciples: ['P7 Honest Status', 'P3 Federated Rails'],
   },
   {
@@ -151,7 +151,7 @@ export const ONE_MANULIFE_STORYBOARD: StoryboardScene[] = [
     momentToLand:
       'Consent is a living feature, not a static form. Withdrawing MPF removes it from Advisor & AI instantly without breaking standalone eMPF access.',
     presenterCue:
-      'On the phone Profile → Consent Centre, click "Withdraw Sharing" on MPF. Watch Advisor’s Retirement card lock and test Advisor Copilot "Check MPF fund fees" (refused).',
+      'On the phone Privacy & Health → Consent Centre, click "Withdraw Sharing" on MPF. Watch Advisor’s Retirement card lock and test Advisor Reference "Check MPF fund fees" (refused).',
     blueprintPrinciples: ['P8 Consent Feature', 'P9 Privacy by Design'],
   },
   {
@@ -267,7 +267,7 @@ export const LEADERSHIP_9_SCENE_STORYBOARD: StoryboardScene[] = [
     durationHint: '1 min',
     targetAdvisorTab: 'copilot',
     targetClientTab: 'ask',
-    screensLabel: 'Ask Manulife (EN / 繁體 / 粵語) <-> Advisor Copilot',
+    screensLabel: 'Ask Manulife (EN / 繁體 / 粵語) <-> Advisor Reference',
     momentToLand:
       'Natural Hong Kong Cantonese, Traditional Chinese, and English answers grounded in statements — refusing personal fund picking and handing full context to the licensed advisor.',
     presenterCue:

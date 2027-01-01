@@ -98,13 +98,17 @@ export function ApprovalsAndRailsTimeline({
   async function callRailSubmit(payload: Record<string, unknown>, key: string, msg: string) {
     setBusyId(key);
     setBanner(null);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/rails/submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': surface },
         body: JSON.stringify({ client_id: clientId, case_id: caseId, ...payload }),
       });
-      if (!res.ok) throw new Error('Submission failed');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || 'Submission failed');
+      }
       setBanner(msg);
       emitCaseSync(clientId, key);
       if (String(payload.action || key).includes('esign') || key.includes('esign')) {
@@ -112,8 +116,12 @@ export function ApprovalsAndRailsTimeline({
       }
       await loadTimeline();
       await onMutated?.();
-    } catch {
-      setBanner('Action could not be completed right now.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error && err.message !== 'Submission failed'
+          ? err.message
+          : 'Action could not be completed right now.'
+      );
     } finally {
       setBusyId(null);
     }
@@ -200,20 +208,22 @@ export function ApprovalsAndRailsTimeline({
               <strong>Manulife Policy Administration</strong> (tracked until bank setup is confirmed).
             </p>
           </div>
-          <button
-            type="button"
-            disabled={busyId === 'service_autopay'}
-            onClick={() =>
-              callRailSubmit(
-                { action: 'service_autopay' },
-                'service_autopay',
-                'Autopay request submitted to Manulife Policy Administration (Awaiting confirmation).'
-              )
-            }
-            className="min-h-[42px] px-4 py-2 rounded text-xs font-semibold bg-[#282B3E] hover:bg-[#1B1D2A] text-white shrink-0 cursor-pointer"
-          >
-            {busyId === 'service_autopay' ? 'Submitting...' : 'Request Autopay Switch'}
-          </button>
+          {surface !== 'co_browse' ? (
+            <button
+              type="button"
+              disabled={busyId === 'service_autopay'}
+              onClick={() =>
+                callRailSubmit(
+                  { action: 'service_autopay' },
+                  'service_autopay',
+                  'Autopay request submitted to Manulife Policy Administration (Awaiting confirmation).'
+                )
+              }
+              className="min-h-[42px] px-4 py-2 rounded text-xs font-semibold bg-[#282B3E] hover:bg-[#1B1D2A] text-white shrink-0 cursor-pointer"
+            >
+              {busyId === 'service_autopay' ? 'Submitting...' : 'Request Autopay Switch'}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -402,7 +412,7 @@ export function ApprovalsAndRailsTimeline({
                   ) : null}
 
                   {/* Supervisor Suitability Sign-Off */}
-                  {surface !== 'client' && railState === 'Client Approved' ? (
+                  {surface === 'advisor' && railState === 'Client Approved' ? (
                     <button
                       type="button"
                       disabled={busyId === `${prop.id}-sup`}
@@ -420,7 +430,7 @@ export function ApprovalsAndRailsTimeline({
                   ) : null}
 
                   {/* Submit to Manulife Administration */}
-                  {surface !== 'client' &&
+                  {surface === 'advisor' &&
                   (railState === 'Supervisor Approved' || railState === 'Client Approved') ? (
                     <button
                       type="button"

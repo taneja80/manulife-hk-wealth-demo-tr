@@ -65,7 +65,7 @@ const SLICE_COLORS = [
   '#EC6453',
 ];
 
-function toHoldingRow(h: Holding): HoldingRow {
+export function toHoldingRow(h: Holding): HoldingRow {
   return {
     category: h.category,
     product_name: h.product_name,

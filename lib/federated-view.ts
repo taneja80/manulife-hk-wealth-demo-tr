@@ -13,9 +13,10 @@ import { calculatePortfolioHealth } from '@/lib/quant/healthScore'
 import { calculateThreeForwardPaths } from '@/lib/quant/drawdownPaths'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import { advisorHealthClaimSummary, type HealthClaimFlag } from '@/lib/health-claim-privacy'
+import { maskExternalPolicyForSurface } from '@/data/sample-external-policies'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { DemoSurface } from '@/lib/demo-surface'
-import type { EnrichedClient } from '@/lib/types'
+import type { EnrichedClient, ExternalScan } from '@/lib/types'
 
 export type CaseRow = {
   id: string
@@ -31,6 +32,55 @@ export type ConsentRow = ConsentRecord & {
 }
 
 const PILLARS: PillarKey[] = ['life', 'health', 'ilp', 'mpf', 'investment']
+
+function maskScanForCoBrowse(scan: ExternalScan): ExternalScan {
+  const terms = (scan.extracted_terms || {}) as Record<string, unknown>
+  const masked = maskExternalPolicyForSurface(
+    {
+      id: scan.id,
+      client_id: scan.client_id,
+      insurer_name_internal: String(scan.insurer_name || terms.insurerName || 'External Insurer'),
+      policy_category: scan.policy_category || 'Protection',
+      plan_name: String(terms.planName || scan.file_name || 'External Policy'),
+      sum_assured_hkd: Number(terms.sumAssuredHkd || 0),
+      annual_premium_hkd: Number(terms.annualPremiumHkd || 0),
+      key_gaps: Array.isArray(terms.keyGaps) ? (terms.keyGaps as string[]) : [],
+      manulife_additive_option: {
+        title: String(scan.deterministic_gaps?.recommendedManulifeSolution || 'Additive Manulife option'),
+        recommendedActionType: 'New Policy',
+        description: '',
+        indicativeAmountHkd: 0,
+        estimatedAnnualPremiumOrFeeDelta: '',
+        gl27Mode: 'additive_layer',
+      },
+      internal_battlecard_points: [],
+      uploaded_at: scan.created_at,
+    },
+    'co_browse',
+  )
+  const cleanTerms = { ...terms }
+  delete cleanTerms.internal_battlecard_points
+  delete cleanTerms.insurer_name_internal
+  cleanTerms.insurerName = masked.display_provider_label
+  cleanTerms.planName = masked.plan_name
+  return {
+    ...scan,
+    id: masked.id,
+    file_name: scan.file_name.replace(/\b(AIA|Prudential|Sun Life|AXA|FWD)\b/gi, 'External'),
+    insurer_name: masked.display_provider_label,
+    extracted_terms: cleanTerms as ExternalScan['extracted_terms'],
+  }
+}
+
+function redactMpfFromSnapshot(snapshot: unknown): unknown {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return snapshot
+  const cleaned: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(snapshot as Record<string, unknown>)) {
+    if (/(mpf|tvc|empf)/i.test(key)) continue
+    cleaned[key] = value
+  }
+  return cleaned
+}
 
 function hasDependants(summary: string | null) {
   return /son|daughter|child|dependant|spouse|married|wife|husband|family/i.test(summary || '')
@@ -100,18 +150,36 @@ export function projectFederatedClient(
   const sharedPolicies = client.policies.filter((policy) =>
     isConsentActive(consents, inferPolicyPillar(policy), surface, nowMs),
   )
-  const unsharedPillars =
-    surface === 'client'
-      ? []
-      : PILLARS.filter((pillar) => !isConsentActive(consents, pillar, surface, nowMs))
-
-  const riskProfileExpiresAt =
-    clientCases.find((row) => row.risk_profile_expires_at)?.risk_profile_expires_at || null
-  const riskProfileExpired = clientCases.some(
-    (row) =>
-      row.risk_profile_expires_at &&
-      new Date(row.risk_profile_expires_at).getTime() < nowMs,
+  const advisorUnsharedPillars = PILLARS.filter(
+    (pillar) => !isConsentActive(consents, pillar, 'advisor', nowMs),
   )
+
+  const latestCase = clientCases[0]
+  const riskProfileExpiresAt = latestCase?.risk_profile_expires_at || null
+  const riskProfileExpired = Boolean(
+    riskProfileExpiresAt && new Date(riskProfileExpiresAt).getTime() < nowMs,
+  )
+
+  const projectedCases =
+    surface !== 'client' && !mpfAllowed
+      ? clientCases.map((row) =>
+          row.fact_find_snapshot
+            ? { ...row, fact_find_snapshot: redactMpfFromSnapshot(row.fact_find_snapshot) }
+            : row,
+        )
+      : clientCases
+
+  const projectedProposals =
+    surface === 'client'
+      ? (client.proposals || [])
+          .filter((p) => {
+            const state = String(p.rail_status || p.status || 'Draft')
+            return !(state === 'Draft' && p.initiated_by === 'Advisor')
+          })
+          .map((p) => ({ ...p, advisor_suitability_rationale: null }))
+      : !mpfAllowed
+      ? (client.proposals || []).filter((p) => (p as { pillar?: string }).pillar !== 'mpf')
+      : client.proposals || []
 
   const retirementMonthly = client.goals
     .filter((goal) => /retire/i.test(goal.title))
@@ -202,17 +270,21 @@ export function projectFederatedClient(
     holdings: sharedHoldings,
     policies: sharedPolicies,
     goals: client.goals,
-    proposals: client.proposals,
+    proposals: projectedProposals,
     // Advisor discussion notes never leave the advisor surface via the clients API.
     crm_notes: surface === 'advisor' ? client.crm_notes || [] : [],
-    // External policy scan payloads stay advisor/co-browse only.
+    // External policy scan payloads stay advisor-only unmasked; co_browse is masked; client is empty.
     external_policy_scans:
-      surface === 'client' ? [] : client.external_policy_scans || [],
+      surface === 'client'
+        ? []
+        : surface === 'co_browse'
+        ? (client.external_policy_scans || []).map(maskScanForCoBrowse)
+        : client.external_policy_scans || [],
     health: consentedHealth,
     tax: consentedTax,
     drawdown: consentedDrawdown,
     pillars: consentedPillars,
-    cases: clientCases,
+    cases: projectedCases,
     consents,
     priority: {
       ...closingPriority,
@@ -245,7 +317,7 @@ export function projectFederatedClient(
       contextualNudges: generateContextualNudges({
         holdings: sharedHoldings,
         goals: client.goals,
-        unsharedPillars,
+        unsharedPillars: advisorUnsharedPillars,
         riskProfileExpired,
       }),
       closingPriority,

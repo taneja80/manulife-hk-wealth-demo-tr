@@ -46,11 +46,20 @@ export function AdvisorCoachAndNotesDock({
     if (open) setActiveTab(initialTab);
   }, [open, initialTab]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open || surface !== 'advisor') return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/35"
+      className="fixed inset-0 z-[60] flex justify-end bg-black/35 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Advisor Call Pitch and Discussion Notes Dock"

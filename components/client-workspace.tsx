@@ -9,7 +9,7 @@ import {
   useOneManulifeSync,
   type OneManulifeSyncMessage,
 } from '@/components/one-manulife/useOneManulifeSync'
-import { hkd, hkdMillions } from '@/lib/format'
+import { extractFirstName, hkd, hkdMillions } from '@/lib/format'
 import { computeNoChangeBaseline, inferHoldingPillar } from '@/lib/quant/holisticSummary'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import type { EnrichedClient } from '@/lib/types'
@@ -83,8 +83,8 @@ function Paths({ person }: { person: EnrichedClient }) {
   return <div className="paths-grid">{cards.map((card) => <div className="path-card" key={card.n}><span>PATH {card.n}</span><h3>{card.title}</h3><p>{card.text}</p><strong>{hkdMillions(card.value)}</strong><small>Illustrative value in {end?.year}</small></div>)}</div>
 }
 
-type DrawdownCopy = { empathyOpener: string; behavioralAnchor: string; pathComparisonNarrative: string; deEscalationTips: string[] }
-type Translation = { oneSentenceEngine: string; realisticDownside: string; everydayAnalogy: string; vsTimeDepositComparison: string; top3Objections: Array<{ objection: string; compliantResponse: string }> }
+type DrawdownCopy = { empathyOpener: string; behavioralAnchor: string; pathComparisonNarrative: string }
+type Translation = { oneSentenceEngine: string; realisticDownside: string; everydayAnalogy: string; top3Objections: Array<{ objection: string; compliantResponse: string }> }
 type Debrief = { crmSummary: string; updatedGoalsOrLifeEvents: string[]; suitabilityAuditTrail: { clientObjective: string; riskAlignment: string; alternativesConsidered: string; advisorAccountabilityNote: string }; clientFollowUpEmailEn: string; clientFollowUpSummaryZhHK: string }
 
 export function ClientWorkspace({
@@ -129,11 +129,21 @@ export function ClientWorkspace({
   )
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
-  const [forceProtectionXray, setForceProtectionXray] = useState(false)
   const [notesRefreshKey, setNotesRefreshKey] = useState(0)
   const [activeNotesCount, setActiveNotesCount] = useState(0)
   const [coachDockOpen, setCoachDockOpen] = useState(false)
   const [coachDockTab, setCoachDockTab] = useState<'pitch' | 'notes'>('pitch')
+
+  useEffect(() => {
+    if (!person?.crm_notes) {
+      setActiveNotesCount(0)
+      return
+    }
+    const count = person.crm_notes.filter(
+      (n) => !n.contains_health_redaction_flag && n.include_in_ai_memory !== false,
+    ).length
+    setActiveNotesCount(count)
+  }, [person?.id, person?.crm_notes])
 
   function sectionToReviewTab(section: AdvisorOpenSection | string): ReviewTab {
     if (section === 'xray') return 'Policy X-Ray'
@@ -144,10 +154,7 @@ export function ClientWorkspace({
 
   function applyOpenSection(section: AdvisorOpenSection | string) {
     if (section === 'protection') {
-      setForceProtectionXray(true)
       setDiagnosticsSegment('Protection 360°')
-    } else {
-      setForceProtectionXray(false)
     }
     if (section === 'builder') setProposalsMode('Build Proposal')
     if (section === 'rails') setProposalsMode('Submission & Tracking')
@@ -175,13 +182,6 @@ export function ClientWorkspace({
       onReviewTabChange?.('Policy X-Ray')
     }
   }, [forceOpenXray, onReviewTabChange])
-
-  useEffect(() => {
-    if (!forceProtectionXray) return
-    setDiagnosticsSegment('Protection 360°')
-    setReviewTab('Diagnostics')
-    onReviewTabChange?.('Diagnostics')
-  }, [forceProtectionXray, onReviewTabChange])
 
   useEffect(() => {
     const targetId = person?.id || id
@@ -363,7 +363,7 @@ export function ClientWorkspace({
 
   function openDefaultCustomizeProposal() {
     openCustomizeModal({
-      title: `${clientFullName.split(' ')[0]} Personalized Suitability Proposal`,
+      title: `${extractFirstName(clientFullName)} Personalized Suitability Proposal`,
       coverNote: '',
       actions: defaultRecommendedActions(),
       gl27Mode: zeroManulifeProtection ? 'additive_layer' : 'none',
@@ -371,7 +371,7 @@ export function ClientWorkspace({
     })
   }
 
-  return <main className={`content workspace-content overflow-x-hidden${embedStage ? ' embed-stage-workspace' : ''}`}>
+  return <main className={`content workspace-content overflow-x-clip${embedStage ? ' embed-stage-workspace' : ''}`}>
     {!embedStage && <Link className="back-link" href="/advisor"><ArrowLeft size={14}/> Back to overview</Link>}
     {holistic ? (
       <div className="space-y-4 mb-6">
@@ -417,7 +417,7 @@ export function ClientWorkspace({
           }}
           onCustomizeAndSend={(prefill) =>
             openCustomizeModal({
-              title: `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`,
+              title: `${extractFirstName(person.full_name)} Personalized Suitability Proposal`,
               coverNote: prefill.coverNote,
               actions: defaultRecommendedActions(),
               whatsappDraft: prefill.whatsappDraft,
@@ -919,7 +919,7 @@ export function ClientWorkspace({
       clientName={person.full_name}
       riskProfile={person.risk_profile}
       caseRecord={caseRecord}
-      initialTitle={customizeSeed?.title || `${person.full_name.split(' ')[0]} Personalized Suitability Proposal`}
+      initialTitle={customizeSeed?.title || `${extractFirstName(person.full_name)} Personalized Suitability Proposal`}
       initialCoverNote={customizeSeed?.coverNote || ''}
       initialActions={customizeSeed?.actions || defaultRecommendedActions()}
       initialGl27Mode={customizeSeed?.gl27Mode || 'none'}

@@ -432,10 +432,6 @@ export const SEED_PERSONAS: CanonicalSeedPersona[] = [
   }),
 ]
 
-export function personaByName(fullName: string): CanonicalSeedPersona | undefined {
-  return SEED_PERSONAS.find((person) => person.full_name === fullName)
-}
-
 /**
  * Structural persona shape used by the One Manulife hero seed.
  * The 15 HK personas keep the canonical SeedPersona in lib/types.

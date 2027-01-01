@@ -1,49 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deterministicUuid } from '@/data/ids';
-import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers';
 import { appendCaseTimeline } from '@/lib/case-timeline';
 import {
   getDemoSession,
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
+  resolveDemoSurface,
 } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-export async function GET(req: NextRequest) {
-  try {
-    const authBlock = await requireDemoMutationAccess(req);
-    if (authBlock) return authBlock;
-
-    const clientId = req.nextUrl.searchParams.get('clientId');
-    if (!clientId) {
-      return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
-    }
-
-    const session = await getDemoSession(req);
-    const localBypass = localPinBypassEnabled(req);
-    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
-      return NextResponse.json(
-        { error: 'Forbidden: cross-client goals access denied' },
-        { status: 403 },
-      );
-    }
-
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase
-      .from('goals')
-      .select('*')
-      .eq('client_id', clientId)
-      .order('target_year', { ascending: true });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ goals: data || [] });
-  } catch (error) {
-    return apiErrorResponse(error, 'Unable to load goals');
-  }
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -53,7 +22,7 @@ export async function POST(req: NextRequest) {
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
-    const clientId = String(body.client_id || body.clientId || '');
+    const rawClientId = String(body.client_id || body.clientId || '').trim();
     const title = String(body.title || '').trim();
     const targetAmount = Number(body.target_amount_hkd);
     const currentAllocated = Number(body.current_allocated_hkd ?? 0);
@@ -61,7 +30,7 @@ export async function POST(req: NextRequest) {
     const monthlyContribution = Number(body.monthly_contribution_hkd ?? 0);
 
     if (
-      !clientId ||
+      !rawClientId ||
       !title ||
       !Number.isFinite(targetAmount) ||
       !Number.isFinite(targetYear)
@@ -80,16 +49,23 @@ export async function POST(req: NextRequest) {
 
     const session = await getDemoSession(req);
     const localBypass = localPinBypassEnabled(req);
-    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+    if (!isClientAuthorizedForId(session, rawClientId, localBypass)) {
       return NextResponse.json(
         { error: 'Forbidden: cross-client goal creation denied' },
         { status: 403 },
       );
     }
 
+    const clientId = resolveClientUuid(rawClientId);
     const supabase = getSupabaseAdmin();
+    const caseId = typeof body.case_id === 'string' && body.case_id.trim() ? body.case_id.trim() : undefined;
+    if (caseId) {
+      const caseBlock = await verifyCaseBelongsToClient(supabase, caseId, clientId);
+      if (caseBlock) return caseBlock;
+    }
+
     const row = {
-      id: deterministicUuid(`goal:${clientId}:${title}:${Date.now()}`),
+      id: crypto.randomUUID(),
       client_id: clientId,
       title,
       target_amount_hkd: Math.max(10000, targetAmount),
@@ -108,8 +84,8 @@ export async function POST(req: NextRequest) {
       .single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-    const caseId = typeof body.case_id === 'string' ? body.case_id : undefined;
-    const actorRole = String(body.actor_role || (session?.role === 'client' ? 'Client' : 'Advisor'));
+    const surface = await resolveDemoSurface(req);
+    const actorRole = surface === 'advisor' ? 'Advisor' : 'Client';
     await appendCaseTimeline({
       case_id: caseId,
       client_id: clientId,
@@ -137,9 +113,9 @@ export async function PATCH(req: NextRequest) {
     const parsed = await readJsonBody(req);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
-    const goalId = String(body.id || '');
-    const clientId = String(body.client_id || body.clientId || '');
-    if (!goalId || !clientId) {
+    const goalId = String(body.id || '').trim();
+    const rawClientId = String(body.client_id || body.clientId || '').trim();
+    if (!goalId || !rawClientId) {
       return NextResponse.json(
         { error: 'id and client_id are required' },
         { status: 400 },
@@ -148,14 +124,21 @@ export async function PATCH(req: NextRequest) {
 
     const session = await getDemoSession(req);
     const localBypass = localPinBypassEnabled(req);
-    if (!isClientAuthorizedForId(session, clientId, localBypass)) {
+    if (!isClientAuthorizedForId(session, rawClientId, localBypass)) {
       return NextResponse.json(
         { error: 'Forbidden: cross-client goal update denied' },
         { status: 403 },
       );
     }
 
+    const clientId = resolveClientUuid(rawClientId);
     const supabase = getSupabaseAdmin();
+    const caseId = typeof body.case_id === 'string' && body.case_id.trim() ? body.case_id.trim() : undefined;
+    if (caseId) {
+      const caseBlock = await verifyCaseBelongsToClient(supabase, caseId, clientId);
+      if (caseBlock) return caseBlock;
+    }
+
     const { data: existing, error: lookupError } = await supabase
       .from('goals')
       .select('*')
@@ -205,8 +188,8 @@ export async function PATCH(req: NextRequest) {
       .single();
     if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
 
-    const caseId = typeof body.case_id === 'string' ? body.case_id : undefined;
-    const actorRole = String(body.actor_role || (session?.role === 'client' ? 'Client' : 'Advisor'));
+    const surface = await resolveDemoSurface(req);
+    const actorRole = surface === 'advisor' ? 'Advisor' : 'Client';
     await appendCaseTimeline({
       case_id: caseId,
       client_id: clientId,

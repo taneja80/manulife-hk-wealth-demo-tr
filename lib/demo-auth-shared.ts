@@ -17,7 +17,9 @@ export function extractClientIdFromNextPath(nextPath: string): string | null {
   const safe = safeInternalNextPath(nextPath, '/advisor')
   try {
     const url = new URL(safe, 'http://localhost')
-    const clientId = url.searchParams.get('clientId')?.trim()
+    const clientId =
+      url.searchParams.get('clientId')?.trim() ||
+      url.searchParams.get('persona')?.trim()
     return clientId || null
   } catch {
     return null

@@ -134,21 +134,26 @@ export function evaluateGoalTrajectory(params: {
     Number((grossNominalReturnPct - weightedFeePct - inflationPct).toFixed(2)),
   );
 
-  const baseTargetAmount = Math.max(100000, Number(goal.target_amount_hkd || 0));
-  const baseTargetYear = Math.max(currentYear + 1, Number(goal.target_year || currentYear + 10));
-  const baseMonthly = Math.max(0, Number(goal.monthly_contribution_hkd || 0));
+  const finiteOr = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  const baseTargetAmount = Math.max(10000, finiteOr(goal.target_amount_hkd, 10000));
+  const baseTargetYear = Math.max(currentYear + 1, finiteOr(goal.target_year, currentYear + 10));
+  const baseMonthly = Math.max(0, finiteOr(goal.monthly_contribution_hkd, 0));
 
   const targetAmountHkd = Math.max(
-    100000,
-    Number(overrides?.targetAmountHkd ?? baseTargetAmount),
+    10000,
+    finiteOr(overrides?.targetAmountHkd, baseTargetAmount),
   );
   const targetYear = Math.max(
     currentYear + 1,
-    Number(overrides?.targetYear ?? baseTargetYear),
+    finiteOr(overrides?.targetYear, baseTargetYear),
   );
   const monthlyContributionHkd = Math.max(
     0,
-    Number(overrides?.monthlyContributionHkd ?? baseMonthly),
+    finiteOr(overrides?.monthlyContributionHkd, baseMonthly),
   );
 
   const hasScenarioOverrides =
@@ -276,7 +281,7 @@ export function evaluateGoalTrajectory(params: {
       netRealReturnPct,
       sensitivitySpreadPct,
       methodologyNote:
-        'Illustrative deterministic cash-flow model net of weighted fees and 2.2% inflation with ±1.5% sensitivity range. Not a stochastic probability forecast or guarantee.',
+        'Illustrative cash-flow projection net of weighted fees and 2.2% inflation with ±1.5% sensitivity range. Illustrative only — not a guarantee of future returns.',
     },
     timeline,
     hasScenarioOverrides,

@@ -5,6 +5,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
 } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import {
@@ -26,14 +27,15 @@ export async function POST(request: NextRequest) {
       custom_note?: string;
     }>(request);
     if (!parsed.ok) return parsed.response;
-    const { client_id, case_id, event_key, custom_note } = parsed.data;
+    const { client_id: rawClientId, case_id, event_key, custom_note } = parsed.data;
 
-    if (!client_id || !event_key || !LIFE_EVENT_DEFINITIONS[event_key]) {
+    if (!rawClientId || !event_key || !LIFE_EVENT_DEFINITIONS[event_key]) {
       return NextResponse.json(
         { error: 'Valid client_id and event_key are required' },
         { status: 400 }
       );
     }
+    const client_id = resolveClientUuid(rawClientId);
 
     const session = await getDemoSession(request);
     const localBypass = localPinBypassEnabled(request);
@@ -51,15 +53,16 @@ export async function POST(request: NextRequest) {
       supabase.from('policies').select('*').eq('client_id', client_id),
       supabase.from('holdings').select('*').eq('client_id', client_id),
       normalizedCaseId
-        ? supabase.from('cases').select('*').eq('id', normalizedCaseId).eq('client_id', client_id).maybeSingle()
-        : supabase.from('cases').select('*').eq('client_id', client_id).maybeSingle(),
+        ? supabase.from('cases').select('*').eq('id', normalizedCaseId).eq('client_id', client_id).limit(1)
+        : supabase.from('cases').select('*').eq('client_id', client_id).order('updated_at', { ascending: false }).limit(1),
     ]);
 
     if (clientRes.error || !clientRes.data) {
       return NextResponse.json({ error: 'Client not found' }, { status: 404 });
     }
     if (caseRes.error) throw caseRes.error;
-    if (normalizedCaseId && !caseRes.data) {
+    const activeCase = Array.isArray(caseRes.data) ? caseRes.data[0] : caseRes.data;
+    if (normalizedCaseId && !activeCase) {
       return NextResponse.json(
         { error: 'Forbidden: case_id does not belong to client' },
         { status: 403 }
@@ -99,7 +102,6 @@ export async function POST(request: NextRequest) {
     if (updateClientErr) throw updateClientErr;
 
     // 2. Update shared Case fact_find_snapshot so both apps stay synchronized (Principle 1 & 11)
-    const activeCase = caseRes.data;
     if (activeCase) {
       const existingSnapshot = (activeCase.fact_find_snapshot || {}) as Record<
         string,
@@ -125,7 +127,7 @@ export async function POST(request: NextRequest) {
         },
       };
 
-      await supabase
+      const { error: updateCaseErr } = await supabase
         .from('cases')
         .update({
           fact_find_snapshot: nextSnapshot,
@@ -133,6 +135,7 @@ export async function POST(request: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', activeCase.id);
+      if (updateCaseErr) throw updateCaseErr;
     }
 
     // 3. Fire live alert into shared case_timeline_events -> lights up Advisor Notification Bell immediately
@@ -141,7 +144,7 @@ export async function POST(request: NextRequest) {
         ? `Illustrated gap change: Life +HK$${simulation.lifeShortfallDeltaHkd.toLocaleString()}, CI +HK$${simulation.ciShortfallDeltaHkd.toLocaleString()}`
         : `Protection 360° score ${simulation.beforeProtection360.overallScore} -> ${simulation.afterProtection360.overallScore}/100`;
 
-    await supabase.from('case_timeline_events').insert({
+    const { error: timelineErr } = await supabase.from('case_timeline_events').insert({
       case_id: activeCase?.id ?? null,
       client_id,
       pillar: event_key === 'planning_retirement' ? 'mpf' : 'life',
@@ -162,6 +165,7 @@ export async function POST(request: NextRequest) {
       },
       is_seed_data: false,
     });
+    if (timelineErr) throw timelineErr;
 
     return NextResponse.json({
       ok: true,

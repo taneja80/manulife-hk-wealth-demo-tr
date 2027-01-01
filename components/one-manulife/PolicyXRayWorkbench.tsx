@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { EnrichedClient } from '@/lib/types';
 import { getActiveCase } from '@/lib/active-case';
 import {
@@ -66,6 +66,16 @@ export function PolicyXRayWorkbench({
 
   const [activeClientId, setActiveClientId] = useState<string>(defaultId);
   const [filterMode, setFilterMode] = useState<'priority' | 'all'>('priority');
+
+  useEffect(() => {
+    if (initialClientId && clients.some((c) => c.id === initialClientId)) {
+      setActiveClientId(initialClientId);
+    } else if (!activeClientId && defaultId) {
+      setActiveClientId(defaultId);
+    } else if (activeClientId && clients.length > 0 && !clients.some((c) => c.id === activeClientId)) {
+      setActiveClientId(defaultId);
+    }
+  }, [initialClientId, clients, defaultId, activeClientId]);
 
   const activeClient = useMemo(
     () => clients.find((c) => c.id === activeClientId) || clients[0] || null,
@@ -253,6 +263,7 @@ export function PolicyXRayWorkbench({
         <div className="xl:col-span-8 space-y-5">
           {activeClient ? (
             <ExternalPolicyXRayPanel
+              key={activeClient.id}
               clientId={activeClient.id}
               clientName={activeClient.full_name}
               caseId={activeCase?.id}

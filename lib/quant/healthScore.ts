@@ -16,30 +16,31 @@ export function calculatePortfolioHealth(
       pillar: h.pillar ?? null,
     })),
   )
-  const totalCostHkd = holdings.reduce((sum, holding) => sum + Number(holding.cost_basis_hkd), 0)
+  const totalCostHkd = holdings.reduce((sum, holding) => sum + Number(holding.cost_basis_hkd || 0), 0)
   const totalUnrealizedPnlHkd = totalAumHkd - totalCostHkd
   const unrealizedPnlPct = totalCostHkd > 0 ? (totalUnrealizedPnlHkd / totalCostHkd) * 100 : 0
 
   const weightedFeePct =
     totalAumHkd > 0
-      ? holdings.reduce((sum, holding) => sum + (Number(holding.market_value_hkd) / totalAumHkd) * Number(holding.annual_fee_pct), 0)
+      ? holdings.reduce((sum, holding) => sum + (Number(holding.market_value_hkd || 0) / totalAumHkd) * Number(holding.annual_fee_pct || 0), 0)
       : 0
 
   const hkChinaValue = holdings
     .filter((holding) => holding.asset_class === 'HK/China Equity')
-    .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
+    .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
   const hkChinaConcentrationPct = totalAumHkd > 0 ? (hkChinaValue / totalAumHkd) * 100 : 0
 
   const cashValue = holdings
     .filter((holding) => holding.asset_class === 'Cash' || holding.asset_class === 'Money Market')
-    .reduce((sum, holding) => sum + Number(holding.market_value_hkd), 0)
+    .reduce((sum, holding) => sum + Number(holding.market_value_hkd || 0), 0)
   const cashDragPct = totalAumHkd > 0 ? (cashValue / totalAumHkd) * 100 : 0
 
   const concentrationScore = Math.max(20, Math.round(100 - Math.max(0, hkChinaConcentrationPct - 25) * 1.5))
   const feeScore = Math.max(25, Math.round(100 - Math.max(0, weightedFeePct - 0.8) * 40))
   const cashScore = Math.max(30, Math.round(100 - Math.max(0, cashDragPct - 15) * 1.2))
   const drawdownScore = unrealizedPnlPct < 0 ? Math.max(20, Math.round(100 + unrealizedPnlPct * 2.2)) : 92
-  const hasCiOrVhis = policies.some((policy) => policy.policy_type === 'Critical Illness' || policy.policy_type === 'VHIS')
+  const activePolicies = policies.filter((policy) => (policy as { status?: string }).status !== 'Lapsed')
+  const hasCiOrVhis = activePolicies.some((policy) => policy.policy_type === 'Critical Illness' || policy.policy_type === 'VHIS')
   const protectionScore = hasCiOrVhis ? 80 : 35
 
   const overallScore = Math.round(

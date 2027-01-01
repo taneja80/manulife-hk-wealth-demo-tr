@@ -41,6 +41,7 @@ export function AskManulifePanel({
   const [selectedSlot, setSelectedSlot] = useState('Tomorrow 11:00 AM HKT (Video / In-Person)');
   const [handoffBusy, setHandoffBusy] = useState(false);
   const [handoffDone, setHandoffDone] = useState(false);
+  const [handoffError, setHandoffError] = useState<string | null>(null);
   const lastConsumedPromptRef = useRef<string | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -48,7 +49,7 @@ export function AskManulifePanel({
     const feed = feedRef.current;
     if (!feed) return;
     feed.scrollTop = feed.scrollHeight;
-  }, [messages, loading, handoffDone]);
+  }, [messages, loading, handoffDone, handoffError]);
 
   const sendPrompt = useCallback(
     async (promptText: string) => {
@@ -58,6 +59,7 @@ export function AskManulifePanel({
       setInput('');
       setLoading(true);
       setHandoffDone(false);
+      setHandoffError(null);
 
       try {
         const res = await fetch('/api/ai/ask-manulife', {
@@ -108,11 +110,12 @@ export function AskManulifePanel({
 
   async function triggerWarmAdvisorHandoff() {
     setHandoffBusy(true);
+    setHandoffError(null);
     try {
       const lastUserQ =
         [...messages].reverse().find((m) => m.role === 'client')?.text ||
         'Fund switching & annual review question';
-      await fetch('/api/timeline', {
+      const res = await fetch('/api/timeline', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-demo-surface': 'client' },
         body: JSON.stringify({
@@ -128,10 +131,13 @@ export function AskManulifePanel({
           payload: { lastUserQuestion: lastUserQ, preferredSlot: selectedSlot, locale },
         }),
       });
+      if (!res.ok) throw new Error('Handoff failed');
       setHandoffDone(true);
       logDemoEvent('ask_manulife_handoff', { locale, preferredSlot: selectedSlot }, clientId);
       emitCaseSync(clientId, 'client_warm_handoff');
       await onHandoffLogged?.();
+    } catch {
+      setHandoffError('Could not send your callback request right now. Please try again.');
     } finally {
       setHandoffBusy(false);
     }
@@ -232,6 +238,12 @@ export function AskManulifePanel({
         {loading ? (
           <div className="p-3 bg-white border border-[#E2E6EA] text-xs text-[#5B6172]">
             Preparing grounded explanation...
+          </div>
+        ) : null}
+
+        {handoffError ? (
+          <div role="alert" className="p-3 bg-[#FFF3F1] border border-[#F5C2BB] border-l-4 border-l-[#EC6453] text-xs text-[#C63D2F] font-medium">
+            {handoffError}
           </div>
         ) : null}
 

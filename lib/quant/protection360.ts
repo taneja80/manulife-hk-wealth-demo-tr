@@ -40,23 +40,28 @@ export function calculateProtection360(params: {
   const lifeBenchmark = Math.round(income * (hasDependants ? 5 : 2)); // 5x with dependants
   const disabilityBenchmark = Math.round(income * 2);
 
-  const medicalCover = policies
-    .filter((p) => p.policy_type === 'VHIS')
-    .reduce((m, p) => Math.max(m, Number(p.sum_assured_hkd)), 0);
+  const activePolicies = policies.filter((p) => p.status !== 'Lapsed');
 
-  const ciCover = policies
+  const medicalCover = activePolicies
+    .filter((p) => p.policy_type === 'VHIS')
+    .reduce((m, p) => Math.max(m, Number(p.sum_assured_hkd || 0)), 0);
+
+  const ciCover = activePolicies
     .filter((p) => p.policy_type === 'Critical Illness')
-    .reduce((s, p) => s + Number(p.sum_assured_hkd), 0);
+    .reduce((s, p) => s + Number(p.sum_assured_hkd || 0), 0);
 
   const lifeCover =
-    policies
+    activePolicies
       .filter((p) => p.policy_type === 'Whole Life' || p.policy_type === 'Term Life')
-      .reduce((s, p) => s + Number(p.sum_assured_hkd), 0) +
-    Math.round(ilpAccountValueHkd * 1.05);
+      .reduce((s, p) => s + Number(p.sum_assured_hkd || 0), 0) +
+    Math.round(Number(ilpAccountValueHkd || 0) * 1.05);
 
-  const disabilityCover = policies
-    .filter((p) => p.plan_name.toLowerCase().includes('disability') || p.plan_name.toLowerCase().includes('accident'))
-    .reduce((s, p) => s + Number(p.sum_assured_hkd), 0);
+  const disabilityCover = activePolicies
+    .filter((p) => {
+      const name = (p.plan_name || '').toLowerCase();
+      return name.includes('disability') || name.includes('accident');
+    })
+    .reduce((s, p) => s + Number(p.sum_assured_hkd || 0), 0);
 
   const ratioScore = (curr: number, bench: number) => Math.min(100, Math.round((curr / Math.max(1, bench)) * 100));
   const toStatus = (curr: number, bench: number): 'Covered' | 'Partial Gap' | 'Unprotected' => {
@@ -137,11 +142,11 @@ export function calculateProtection360(params: {
     headlineNudge,
     quadrants,
     whyAmISeeingThis: {
-      ruleName: 'Protection 360° Needs Benchmark (Deterministic)',
+      ruleName: 'Protection 360° Needs Benchmark',
       dataUsed: [
         `Annual Income: HK$${income.toLocaleString()}`,
         `Dependants Present: ${hasDependants ? 'Yes' : 'No'}`,
-        `Linked Life & Health Policy Sum Assured (${policies.length} policies)`,
+        `Linked Life & Health Policy Sum Assured (${activePolicies.length} policies)`,
       ],
       excludedNotice: 'Excluded: Private health claims, diagnoses, and medical history are never used.',
       disclaimer: 'Illustration only — not personal advice or underwriting approval.',

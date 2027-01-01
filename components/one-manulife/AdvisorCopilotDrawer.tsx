@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useHkLocale } from './LanguageAndA11yProvider';
 import { emitCaseSync } from './EpistemicPrimitives';
+import { extractFirstName } from '@/lib/format';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 import { formatAiModeLabel, humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
 
@@ -95,6 +96,15 @@ export function AdvisorCopilotDrawer({
   }, [clientId]);
 
   useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
     const feed = feedRef.current;
     if (!feed) return;
     feed.scrollTop = feed.scrollHeight;
@@ -114,7 +124,7 @@ export function AdvisorCopilotDrawer({
     scope === 'client'
       ? [
           {
-            label: `Prep ${clientName.split(' ')[0]}'s meeting (3 bullets)`,
+            label: `Prep ${extractFirstName(clientName)}'s meeting (3 bullets)`,
             q: `Prep me for ${clientName}'s annual review in 3 crisp bullets — what changed and what is blocking a switch?`,
           },
           {
@@ -224,8 +234,17 @@ export function AdvisorCopilotDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label="Advisor Reference">
-      <div className="w-full max-w-xl bg-white h-full flex flex-col border-l border-[#E2E6EA] shadow-2xl">
+    <div
+      className="fixed inset-0 z-[60] flex justify-end bg-black/40 overscroll-contain"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Advisor Reference"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-xl bg-white h-full flex flex-col border-l border-[#E2E6EA] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="bg-[#282B3E] text-white p-4 border-b-4 border-b-[#00A758] flex items-start justify-between gap-3">
           <div>
@@ -363,9 +382,16 @@ export function AdvisorCopilotDrawer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(m.text);
-                        setSavedNotice({ text: 'Copied follow-up draft to clipboard for advisor review.' });
+                      onClick={async () => {
+                        try {
+                          if (!navigator.clipboard?.writeText) {
+                            throw new Error('Clipboard unavailable');
+                          }
+                          await navigator.clipboard.writeText(m.text);
+                          setSavedNotice({ text: 'Copied follow-up draft to clipboard for advisor review.' });
+                        } catch {
+                          setSavedNotice({ text: 'Unable to copy to clipboard. Please copy the draft text manually.', isError: true });
+                        }
                       }}
                       className="text-[11px] font-semibold px-2.5 py-1 border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] cursor-pointer"
                     >

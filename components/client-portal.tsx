@@ -36,6 +36,7 @@ import { isConsentActive } from '@/lib/quant/holisticSummary'
 import { evaluateGoalTrajectory } from '@/lib/quant/goalTracker'
 import {
   ILLUSTRATIVE_FX_RATES,
+  extractFirstName,
   normalizeDisplayCurrency,
   type DisplayCurrency,
 } from '@/lib/format'
@@ -72,7 +73,6 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   const [wealthSegment, setWealthSegment] = useState<WealthSegment>('holdings_models')
   const [goalsSegment, setGoalsSegment] = useState<GoalsSegment>('goals_retirement')
   const [activityMode, setActivityMode] = useState<ActivityMode>('approvals')
-  const [profileMode, setProfileMode] = useState<ProfileMode>('consent')
 
   const onSync = useCallback((msg: OneManulifeSyncMessage) => {
     if (
@@ -97,10 +97,8 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         setActivityMode('approvals')
       } else if (resolved === 'privacyHealth') {
         setPortalTab('consent')
-        setProfileMode('consent')
       } else if (resolved === 'health') {
         setPortalTab('health')
-        setProfileMode('health')
       } else {
         setPortalTab(resolved)
       }
@@ -180,7 +178,6 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
   }
 
   function goProfile(mode: ProfileMode) {
-    setProfileMode(mode)
     setPortalTab(mode === 'health' ? 'health' : 'consent')
   }
 
@@ -196,7 +193,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         : 'bg-white border border-[#E2E6EA] text-[#282B3E] hover:border-[#00A758]'
     }`
 
-  return <main className={`content portal-content overflow-x-hidden ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-24 md:pb-8'}`}>
+  return <main className={`content portal-content overflow-x-clip ${embedMobile ? 'pb-24 single-column-mobile' : 'pb-24 md:pb-8'}`}>
     {/* Home already mounts ConsentValueExchangeNudge for the above-fold 1-tap decision;
         keep the sticky toast for non-Home tabs so live advisor requests still interrupt. */}
     {portalTab !== 'home' ? (
@@ -212,7 +209,7 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
         <div className="page-heading">
           <div>
             <div className="eyebrow"><span/> YOUR FINANCIAL WELLBEING</div>
-            <h1>Welcome back, {person.full_name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '').split(' ')[0]}.</h1>
+            <h1>Welcome back, {extractFirstName(person.full_name)}.</h1>
             <p className="hidden sm:block">A clearer view of your finances. A more confident way forward.</p>
           </div>
           <div className="hidden md:flex flex-col items-end gap-1">
@@ -716,8 +713,8 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <button
             type="button"
             role="tab"
-            aria-selected={portalTab === 'consent' && profileMode === 'consent'}
-            className={segmentBtn(portalTab === 'consent' && profileMode === 'consent')}
+            aria-selected={portalTab === 'consent'}
+            className={segmentBtn(portalTab === 'consent')}
             onClick={() => goProfile('consent')}
           >
             {copy.wave1Copy.navigation.privacySubConsent}
@@ -725,8 +722,8 @@ export function ClientPortal({ id, embedMobile = false }: { id?: string; embedMo
           <button
             type="button"
             role="tab"
-            aria-selected={portalTab === 'health' || profileMode === 'health'}
-            className={segmentBtn(portalTab === 'health' || profileMode === 'health')}
+            aria-selected={portalTab === 'health'}
+            className={segmentBtn(portalTab === 'health')}
             onClick={() => goProfile('health')}
           >
             {copy.wave1Copy.navigation.privacySubHealth}

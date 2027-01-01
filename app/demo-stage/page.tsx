@@ -26,10 +26,12 @@ export default function ExecutiveDemoStagePage() {
   const [impactModalOpen, setImpactModalOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [stageNotice, setStageNotice] = useState<string | null>(null);
+  const [stageNoticeIsError, setStageNoticeIsError] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
 
   const advisorFrameRef = useRef<HTMLIFrameElement | null>(null);
   const clientFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const stageOpenedLoggedRef = useRef(false);
 
   const activeStoryboard =
     storyboardMode === 'leadership9'
@@ -40,8 +42,10 @@ export default function ExecutiveDemoStagePage() {
     activeStoryboard[0];
 
   useEffect(() => {
+    if (!sessionReady || stageOpenedLoggedRef.current) return;
+    stageOpenedLoggedRef.current = true;
     logDemoEvent('stage_opened', { defaultHero: 'Kelvin Wong' }, KELVIN_WONG_ID);
-  }, []);
+  }, [sessionReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,6 +123,7 @@ export default function ExecutiveDemoStagePage() {
     const scene = deck[clamped];
     setSceneIndex(clamped);
     setStageNotice(null);
+    setStageNoticeIsError(false);
 
     logDemoEvent(
       'scene_selected',
@@ -163,8 +168,12 @@ export default function ExecutiveDemoStagePage() {
   async function handleResetDemo() {
     setResetting(true);
     setStageNotice(null);
+    setStageNoticeIsError(false);
     try {
-      const res = await fetch('/api/clients/reset', { method: 'POST' });
+      const res = await fetch('/api/clients/reset', {
+        method: 'POST',
+        headers: { 'x-demo-surface': 'advisor' },
+      });
       if (!res.ok) throw new Error('Reset failed');
       resetDemoPrepTimer();
       setSceneIndex(0);
@@ -176,8 +185,10 @@ export default function ExecutiveDemoStagePage() {
       setStageNotice(
         'Demo database reset cleanly to Kelvin Wong (Current Annual Review, Expired Risk Profile) + 19 HK personas.'
       );
+      setStageNoticeIsError(false);
     } catch {
       setStageNotice('Reset failed — please check /api/clients/reset logs.');
+      setStageNoticeIsError(true);
     } finally {
       setResetting(false);
     }
@@ -328,7 +339,7 @@ export default function ExecutiveDemoStagePage() {
               }
               className="min-h-[28px] px-2.5 bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-bold cursor-pointer"
             >
-              {sceneIndex === activeStoryboard.length - 1 ? 'Close' : 'Next →'}
+              {sceneIndex === activeStoryboard.length - 1 ? 'Summary →' : 'Next →'}
             </button>
           </div>
         </div>
@@ -357,82 +368,85 @@ export default function ExecutiveDemoStagePage() {
         ) : null}
 
         {stageNotice ? (
-          <div className="px-3 py-1.5 bg-[#00A758]/20 border border-[#00A758] text-xs text-[#9BF2C7]">
+          <div
+            role={stageNoticeIsError ? 'alert' : 'status'}
+            className={`px-3 py-1.5 border text-xs ${
+              stageNoticeIsError
+                ? 'bg-[#EC6453]/20 border-[#EC6453] text-[#FFD4CE]'
+                : 'bg-[#00A758]/20 border-[#00A758] text-[#9BF2C7]'
+            }`}
+          >
             {stageNotice}
           </div>
         ) : null}
       </section>
 
-      {/* Maximized Live Split-Screen Stage Workspace */}
+      {/* Maximized Live Split-Screen Stage Workspace (both iframes stay mounted to preserve state & sync) */}
       <main className="flex-1 p-2.5 flex flex-col md:flex-row gap-2.5 min-h-0">
-        {layoutMode !== 'client_only' ? (
+        <div
+          className={`${layoutMode === 'client_only' ? 'hidden' : 'flex'} flex-col bg-white border border-white/15 overflow-hidden ${
+            layoutMode === 'advisor_only'
+              ? 'w-full'
+              : layoutMode === 'split_50_50'
+              ? 'w-full md:w-1/2 md:min-w-0'
+              : 'w-full md:flex-1 md:min-w-0'
+          }`}
+          style={{ minHeight: '80vh' }}
+        >
+          <div className="bg-[#282B3E] text-white px-3 py-1.5 flex items-center justify-between text-[11px]">
+            <span className="font-bold truncate">
+              ADVISOR COCKPIT — Kelvin Wong (CASE-2026-HK-0045)
+            </span>
+            <span className="text-[#9BF2C7] font-mono shrink-0 ml-2">Advisor View</span>
+          </div>
+          {sessionReady ? (
+            <iframe
+              ref={advisorFrameRef}
+              title="One Manulife Advisor Workspace"
+              src={`/advisor?embed=stage&clientId=${KELVIN_WONG_ID}`}
+              className="w-full flex-1 border-0 bg-[#F5F7F8]"
+              style={{ minHeight: '76vh' }}
+            />
+          ) : (
+            <div className="flex-1 bg-[#F5F7F8]" style={{ minHeight: '76vh' }} />
+          )}
+        </div>
+
+        <div
+          className={`${layoutMode === 'advisor_only' ? 'hidden' : 'flex'} flex-col items-center justify-start ${
+            layoutMode === 'client_only'
+              ? 'w-full'
+              : layoutMode === 'split_50_50'
+              ? 'w-full md:w-1/2 md:min-w-0'
+              : 'w-full md:w-[330px] lg:w-[370px] xl:w-[400px] shrink-0'
+          }`}
+        >
           <div
-            className={`flex flex-col bg-white border border-white/15 overflow-hidden ${
-              layoutMode === 'advisor_only'
-                ? 'w-full'
-                : layoutMode === 'split_50_50'
-                ? 'w-full md:w-1/2 md:min-w-0'
-                : 'w-full md:flex-1 md:min-w-0'
-            }`}
-            style={{ minHeight: '80vh' }}
+            className="w-full max-w-[400px] flex flex-col bg-[#11131C] p-2 rounded-[26px] border-2 border-white/20 shadow-2xl"
+            style={{ height: '80vh', minHeight: '620px' }}
           >
-            <div className="bg-[#282B3E] text-white px-3 py-1.5 flex items-center justify-between text-[11px]">
-              <span className="font-bold truncate">
-                ADVISOR COCKPIT — Kelvin Wong (CASE-2026-HK-0045)
+            <div className="px-4 py-1 flex items-center justify-between text-[10px] text-[#D7DCE6]">
+              <span className="font-bold">9:41 HKT</span>
+              <span className="px-3 py-0.5 bg-black rounded-full text-[9px] text-[#06C7BA] font-semibold">
+                CLIENT APP
               </span>
-              <span className="text-[#9BF2C7] font-mono shrink-0 ml-2">Advisor View</span>
+              <span>5G · 100%</span>
             </div>
-            {sessionReady ? (
-              <iframe
-                ref={advisorFrameRef}
-                title="One Manulife Advisor Workspace"
-                src={`/advisor?embed=stage&clientId=${KELVIN_WONG_ID}`}
-                className="w-full flex-1 border-0 bg-[#F5F7F8]"
-                style={{ minHeight: '76vh' }}
-              />
-            ) : (
-              <div className="flex-1 bg-[#F5F7F8]" style={{ minHeight: '76vh' }} />
-            )}
-          </div>
-        ) : null}
 
-        {layoutMode !== 'advisor_only' ? (
-          <div
-            className={`flex flex-col items-center justify-start ${
-              layoutMode === 'client_only'
-                ? 'w-full'
-                : layoutMode === 'split_50_50'
-                ? 'w-full md:w-1/2 md:min-w-0'
-                : 'w-full md:w-[330px] lg:w-[370px] xl:w-[400px] shrink-0'
-            }`}
-          >
-            <div
-              className="w-full max-w-[400px] flex flex-col bg-[#11131C] p-2 rounded-[26px] border-2 border-white/20 shadow-2xl"
-              style={{ height: '80vh', minHeight: '620px' }}
-            >
-              <div className="px-4 py-1 flex items-center justify-between text-[10px] text-[#D7DCE6]">
-                <span className="font-bold">9:41 HKT</span>
-                <span className="px-3 py-0.5 bg-black rounded-full text-[9px] text-[#06C7BA] font-semibold">
-                  CLIENT APP
-                </span>
-                <span>5G · 100%</span>
-              </div>
-
-              <div className="flex-1 bg-white rounded-[18px] overflow-hidden border border-white/10">
-                {sessionReady ? (
-                  <iframe
-                    ref={clientFrameRef}
-                    title="One Manulife Client Mobile App"
-                    src={`/client?embed=mobile&clientId=${KELVIN_WONG_ID}`}
-                    className="w-full h-full border-0 bg-[#F5F7F8]"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-[#F5F7F8]" />
-                )}
-              </div>
+            <div className="flex-1 bg-white rounded-[18px] overflow-hidden border border-white/10">
+              {sessionReady ? (
+                <iframe
+                  ref={clientFrameRef}
+                  title="One Manulife Client Mobile App"
+                  src={`/client?embed=mobile&clientId=${KELVIN_WONG_ID}`}
+                  className="w-full h-full border-0 bg-[#F5F7F8]"
+                />
+              ) : (
+                <div className="w-full h-full bg-[#F5F7F8]" />
+              )}
             </div>
           </div>
-        ) : null}
+        </div>
       </main>
 
       <Scene12ImpactModal open={impactModalOpen} onClose={() => setImpactModalOpen(false)} />

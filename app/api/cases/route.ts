@@ -7,6 +7,7 @@ import {
   localPinBypassEnabled,
   requireDemoMutationAccess,
   resolveCanonicalClientIdentifiers,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -71,7 +72,8 @@ export async function GET(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
 
-    const clientId = req.nextUrl.searchParams.get('clientId')
+    const rawClientId = req.nextUrl.searchParams.get('clientId')
+    const clientId = rawClientId ? resolveClientUuid(rawClientId) : null
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
     if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
@@ -118,7 +120,8 @@ export async function PATCH(req: NextRequest) {
     if (!parsed.ok) return parsed.response
     const body = parsed.data
     const caseId = String(body.id || body.caseId || body.case_id || '')
-    const clientId = String(body.clientId || body.client_id || '')
+    const rawClientId = String(body.clientId || body.client_id || '')
+    const clientId = rawClientId ? resolveClientUuid(rawClientId) : ''
     const actions = actionsFromBody(body)
     if (!caseId && !clientId) return NextResponse.json({ error: 'case id or clientId is required' }, { status: 400 })
     if (actions.length === 0) return NextResponse.json({ error: 'No case action supplied' }, { status: 400 })
@@ -136,7 +139,9 @@ export async function PATCH(req: NextRequest) {
     if (!isClientAuthorizedForId(session, current.client_id, localBypass)) {
       return NextResponse.json({ error: 'Forbidden: cross-client case update denied' }, { status: 403 })
     }
-    if (actions.includes('bump_plan_version') && (await resolveDemoSurface(req)) !== 'advisor') {
+    const surface = await resolveDemoSurface(req)
+    const actorRole = surface === 'advisor' ? 'Advisor' : 'Client'
+    if (actions.includes('bump_plan_version') && surface !== 'advisor') {
       return NextResponse.json({ error: 'Forbidden: plan version publishing is advisor-only' }, { status: 403 })
     }
 
@@ -156,7 +161,7 @@ export async function PATCH(req: NextRequest) {
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'all',
-        actor_role: 'Client',
+        actor_role: actorRole,
         event_type: 'fact_find_confirmed',
         title: 'Client confirmed fact-find chips',
         status_badge: 'Fact',
@@ -173,7 +178,7 @@ export async function PATCH(req: NextRequest) {
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'all',
-        actor_role: String(body.actorRole || body.actor_role || 'Client'),
+        actor_role: actorRole,
         event_type: 'annual_review_acknowledged',
         title: 'Annual review acknowledged — acknowledgement is not a product order',
         status_badge: 'Fact',
@@ -195,7 +200,7 @@ export async function PATCH(req: NextRequest) {
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'investment',
-        actor_role: String(body.actorRole || body.actor_role || 'Client'),
+        actor_role: actorRole,
         event_type: 'risk_profile_renewed',
         title: 'Risk profile renewed — recommendations unlocked',
         status_badge: 'Fact',
@@ -222,7 +227,7 @@ export async function PATCH(req: NextRequest) {
         case_id: current.id,
         client_id: current.client_id,
         pillar: 'all',
-        actor_role: String(body.actorRole || body.actor_role || 'Advisor'),
+        actor_role: actorRole,
         event_type: 'plan_version_bumped',
         title: String(body.summary || `Plan version published as v${nextVersion}`),
         status_badge: 'Recommendation',

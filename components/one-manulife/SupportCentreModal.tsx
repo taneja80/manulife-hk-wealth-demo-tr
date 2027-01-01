@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
 
 interface SupportCentreModalProps {
@@ -14,15 +14,27 @@ export function SupportCentreModal({
   onClose,
   surface = 'advisor',
 }: SupportCentreModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   const isAdvisor = surface === 'advisor';
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/55 flex items-center justify-center p-4 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="One Manulife Support and Compliance Reference"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="bg-white max-w-2xl w-full border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-2xl overflow-hidden">
         <div className="bg-[#282B3E] text-white p-5 flex items-start justify-between gap-3">
@@ -86,7 +98,7 @@ export function SupportCentreModal({
             }`}
           >
             {isAdvisor ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 items-center">
                 <Link
                   href="/demo-stage"
                   onClick={onClose}
@@ -94,14 +106,9 @@ export function SupportCentreModal({
                 >
                   Open 12-Scene Split-Screen Stage ↗
                 </Link>
-                <a
-                  href="/api/health"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-h-[38px] px-3.5 py-2 border border-[#282B3E] text-[#282B3E] font-semibold inline-flex items-center"
-                >
-                  Inspect /api/health JSON ↗
-                </a>
+                <span className="text-[11px] text-[#5B6172]">
+                  Workspace readiness check available in Settings
+                </span>
               </div>
             ) : null}
             <button

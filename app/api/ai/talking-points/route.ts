@@ -12,6 +12,7 @@ import {
 import {
   enforceAiRateLimit,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
 import type { HkLocale } from '@/lib/i18n/hkCopy';
@@ -38,14 +39,15 @@ export async function POST(request: NextRequest) {
     }>(request);
     if (!parsed.ok) return parsed.response;
     const {
-      clientId,
+      clientId: rawClientId,
       locale = 'en',
       failSafeMode = false,
     } = parsed.data;
 
-    if (!clientId) {
+    if (!rawClientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
     }
+    const clientId = resolveClientUuid(rawClientId);
 
     const supabase = getSupabaseAdmin();
     const [
@@ -64,7 +66,7 @@ export async function POST(request: NextRequest) {
       supabase.from('policies').select('*').eq('client_id', clientId),
       supabase.from('goals').select('*').eq('client_id', clientId),
       supabase.from('consents').select('*').eq('client_id', clientId),
-      supabase.from('cases').select('*').eq('client_id', clientId).maybeSingle(),
+      supabase.from('cases').select('*').eq('client_id', clientId).order('updated_at', { ascending: false }).limit(1),
       supabase
         .from('health_claims')
         .select('status, allow_status_flag_for_advisor')
@@ -81,6 +83,7 @@ export async function POST(request: NextRequest) {
     if (clientRes.error || !clientRes.data) {
       return NextResponse.json({ error: 'Client not found' }, { status: 404 });
     }
+    const latestCase = Array.isArray(caseRes.data) ? caseRes.data[0] : caseRes.data;
 
     // Hard server-side privacy filter (strips PHI, unconsented pillars & honors AI memory toggles)
     const sanitized = buildSanitizedAiContext({
@@ -92,7 +95,7 @@ export async function POST(request: NextRequest) {
       consents: consentsRes.data || [],
       healthClaims: healthRes.data || [],
       crmNotes: crmNotesRes.data || [],
-      riskProfileExpiresAt: caseRes.data?.risk_profile_expires_at,
+      riskProfileExpiresAt: latestCase?.risk_profile_expires_at,
     });
 
     const priority = calculateClosingPriority({
@@ -106,7 +109,7 @@ export async function POST(request: NextRequest) {
       holdings: sanitized.holdings,
       policies: sanitized.policies,
       consents: consentsRes.data || [],
-      riskProfileExpiresAt: caseRes.data?.risk_profile_expires_at,
+      riskProfileExpiresAt: latestCase?.risk_profile_expires_at,
       hasExternalPolicyScan: Boolean(scanRes.data && scanRes.data.length > 0),
     });
 

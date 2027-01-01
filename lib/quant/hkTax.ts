@@ -18,16 +18,20 @@ export function calculateHkTaxOptimization({
   existingQdapPremiumHkd?: number
   existingVhisPremiumHkd?: number
 }): HkTaxOptimizationResult {
+  const safeIncome = Math.max(0, Number(annualIncomeHkd || 0))
   const marginalRate =
-    annualIncomeHkd >= 600000 ? 0.17 : annualIncomeHkd >= 400000 ? 0.14 : annualIncomeHkd >= 250000 ? 0.1 : 0.06
+    safeIncome <= 0 ? 0 : safeIncome >= 600000 ? 0.17 : safeIncome >= 400000 ? 0.14 : safeIncome >= 250000 ? 0.1 : 0.06
 
   const taxpayers = isJointHousehold ? 2 : 1
   const maxQdapTvcCap = QDAP_TVC_CAP_PER_TAXPAYER * taxpayers
-  const currentQdapTvcUsedHkd = Math.min(maxQdapTvcCap, existingTvcContributionHkd + existingQdapPremiumHkd)
+  const safeTvc = Math.max(0, Number(existingTvcContributionHkd || 0))
+  const safeQdap = Math.max(0, Number(existingQdapPremiumHkd || 0))
+  const safeVhis = Math.max(0, Number(existingVhisPremiumHkd || 0))
+  const currentQdapTvcUsedHkd = Math.min(maxQdapTvcCap, safeTvc + safeQdap)
   const remainingQdapTvcCapHkd = Math.max(0, maxQdapTvcCap - currentQdapTvcUsedHkd)
 
   const maxVhisCap = VHIS_CAP_PER_INSURED * Math.max(1, eligibleVhisMembers)
-  const currentVhisUsedHkd = Math.min(maxVhisCap, existingVhisPremiumHkd)
+  const currentVhisUsedHkd = Math.min(maxVhisCap, safeVhis)
   const remainingVhisCapHkd = Math.max(0, maxVhisCap - currentVhisUsedHkd)
 
   const potentialQdapTvcTaxSavingHkd = Math.round(remainingQdapTvcCapHkd * marginalRate)

@@ -6,12 +6,52 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
+import { isConsentActive, type ConsentRecord, type PillarKey } from '@/lib/quant/holisticSummary'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+
+const CONSENTED_PILLARS = new Set<PillarKey>(['life', 'health', 'ilp', 'mpf', 'investment'])
+
+async function filterEventsByConsent<T extends Record<string, unknown>>(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  events: T[],
+): Promise<T[]> {
+  if (events.length === 0) return events
+  const uniqueClientIds = Array.from(new Set(events.map((ev) => String(ev.client_id || '')).filter(Boolean)))
+  if (uniqueClientIds.length === 0) return events
+  const { data: consentRows } = await supabase
+    .from('consents')
+    .select('client_id, pillar, shared_with_advisor, expires_at')
+    .in('client_id', uniqueClientIds)
+  const consentsByClient = new Map<string, ConsentRecord[]>()
+  for (const row of (consentRows || []) as Array<{
+    client_id: string
+    pillar: string
+    shared_with_advisor: boolean
+    expires_at?: string | null
+  }>) {
+    const pillar = String(row.pillar || '').toLowerCase() as PillarKey
+    if (!CONSENTED_PILLARS.has(pillar)) continue
+    const list = consentsByClient.get(row.client_id) || []
+    list.push({
+      pillar,
+      shared_with_advisor: Boolean(row.shared_with_advisor),
+      expires_at: row.expires_at ?? undefined,
+    })
+    consentsByClient.set(row.client_id, list)
+  }
+  return events.filter((ev) => {
+    const pillar = String(ev.pillar || '').toLowerCase() as PillarKey
+    if (!CONSENTED_PILLARS.has(pillar)) return true
+    const list = consentsByClient.get(String(ev.client_id || '')) || []
+    return isConsentActive(list, pillar, 'advisor')
+  })
+}
 
 const BOOK_SAFE_COLUMNS =
   'id, client_id, case_id, pillar, actor_role, event_type, title, status_badge, source_system, next_actor, created_at, is_seed_data'
@@ -45,7 +85,8 @@ export async function GET(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
 
-    const clientId = req.nextUrl.searchParams.get('clientId')
+    const rawClientId = req.nextUrl.searchParams.get('clientId')
+    const clientId = rawClientId ? resolveClientUuid(rawClientId) : null
     const caseId = req.nextUrl.searchParams.get('caseId')
     const limitRaw = Number(req.nextUrl.searchParams.get('limit') || '25')
     const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 100) : 25
@@ -65,7 +106,9 @@ export async function GET(req: NextRequest) {
         .order('created_at', { ascending: false })
         .limit(limit)
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-      return NextResponse.json({ events: sanitizeBookEvents((data || []) as Record<string, unknown>[]) })
+      const safeEvents = sanitizeBookEvents((data || []) as Record<string, unknown>[])
+      const filtered = await filterEventsByConsent(supabase, safeEvents)
+      return NextResponse.json({ events: filtered })
     }
 
     if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
@@ -84,6 +127,10 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: 'Forbidden: cross-client timeline access denied' }, { status: 403 })
       }
     }
+    if (surface !== 'client' && rows.length > 0) {
+      const filtered = await filterEventsByConsent(supabase, rows)
+      return NextResponse.json({ events: filtered })
+    }
     return NextResponse.json({ events: rows })
   } catch (error) {
     return apiErrorResponse(error, 'Unable to load timeline')
@@ -97,18 +144,23 @@ export async function POST(req: NextRequest) {
     const parsed = await readJsonBody(req)
     if (!parsed.ok) return parsed.response
     const body = parsed.data
-    const clientId = String(body.client_id || body.clientId || '')
+    const rawClientId = String(body.client_id || body.clientId || '')
     const title = String(body.title || '')
     const eventType = String(body.event_type || body.eventType || '')
     const statusBadge = String(body.status_badge || body.statusBadge || '')
     const sourceSystem = String(body.source_system || body.sourceSystem || '')
-    if (!clientId || !title || !eventType || !statusBadge || !sourceSystem) {
+    if (!rawClientId || !title || !eventType || !statusBadge || !sourceSystem) {
       return NextResponse.json({ error: 'client_id, event_type, title, status_badge, and source_system are required' }, { status: 400 })
     }
+    const clientId = resolveClientUuid(rawClientId)
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
     if (!isClientAuthorizedForId(session, clientId, localBypass)) {
       return NextResponse.json({ error: 'Forbidden: cross-client timeline write denied' }, { status: 403 })
+    }
+    const surface = await resolveDemoSurface(req)
+    if (surface === 'client' && statusBadge.trim().toLowerCase() === 'confirmed') {
+      return NextResponse.json({ error: 'Forbidden: clients cannot record Confirmed provider events' }, { status: 403 })
     }
     const normalizedCaseId = body.case_id || body.caseId ? String(body.case_id || body.caseId).trim() : ''
     if (normalizedCaseId) {
@@ -119,7 +171,7 @@ export async function POST(req: NextRequest) {
       case_id: normalizedCaseId || null,
       client_id: clientId,
       pillar: String(body.pillar || 'all'),
-      actor_role: String(body.actor_role || body.actorRole || 'System'),
+      actor_role: surface === 'advisor' ? 'Advisor' : 'Client',
       event_type: eventType,
       title,
       status_badge: statusBadge,

@@ -42,7 +42,7 @@ export default function RootLayout({
         <LanguageAndA11yProvider>
           <DemoBoot fallbackDefault={process.env['NEXT_PUBLIC_' + 'DEFAULT_FALLBACK_MODE'] === 'true'} />
           {children}
-          {process.env.NODE_ENV === 'production' && <Analytics />}
+          {process.env.NODE_ENV === 'production' && Boolean(process.env.VERCEL) && <Analytics />}
         </LanguageAndA11yProvider>
       </body>
     </html>

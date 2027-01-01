@@ -10,6 +10,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
 } from '@/lib/demo-auth';
 import { HK_COPY, type HkLocale } from '@/lib/i18n/hkCopy';
 
@@ -31,14 +32,15 @@ export async function POST(request: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const {
       question,
-      clientId,
+      clientId: rawClientId,
       locale = 'en',
       failSafeMode = false,
     } = parsed.data;
 
-    if (!question || !clientId) {
+    if (!question || !rawClientId) {
       return NextResponse.json({ error: 'question and clientId are required' }, { status: 400 });
     }
+    const clientId = resolveClientUuid(rawClientId);
 
     const session = await getDemoSession(request);
     const localBypass = localPinBypassEnabled(request);
@@ -166,7 +168,11 @@ ${JSON.stringify(matchedFunds, null, 2)}`,
       mode: aiRes.mode,
       citations: [
         'Your Verified Manulife Statements (FACT)',
-        ...(isTvcQuery ? ['HK IRD TVC/QDAP (HK$60k) & VHIS (HK$8k) Rules'] : ['LifeCo ILAS Policy Admin']),
+        ...(isTvcQuery
+          ? ['HK IRD TVC/QDAP (HK$60k) & VHIS (HK$8k) Rules']
+          : ilpHoldings.length > 0
+          ? ['Manulife ILAS Policy Admin']
+          : []),
       ],
     });
   } catch (err) {

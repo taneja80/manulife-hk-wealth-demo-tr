@@ -8,6 +8,7 @@ import {
 import type { HoldingRow } from '@/lib/quant/holisticSummary';
 import { inferHoldingPillar } from '@/lib/quant/holisticSummary';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { extractFirstName } from '@/lib/format';
 import {
   EpistemicBadge,
   SharedCaseRecord,
@@ -47,17 +48,17 @@ export function PortfolioBuilderAndComparator({
   onCustomizeAndSend,
 }: PortfolioBuilderAndComparatorProps) {
   const [flow, setFlow] = useState<BuilderFlow>('ilp_holdings');
-  const [rspMonthlyHkd, setRspMonthlyHkd] = useState(8000);
+  const [rspMonthlyInput, setRspMonthlyInput] = useState('8000');
   const [publishing, setPublishing] = useState(false);
   const [proposalSent, setProposalSent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [feedbackIsError, setFeedbackIsError] = useState(false);
 
-  useEffect(() => {
-    setProposalSent(false);
-    setFeedback(null);
-    setFeedbackIsError(false);
-  }, [clientId]);
+  const rspMonthlyHkd = useMemo(() => {
+    const parsed = Number(rspMonthlyInput);
+    if (!Number.isFinite(parsed) || parsed < 1000) return 1000;
+    return Math.round(parsed);
+  }, [rspMonthlyInput]);
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
   const rail: 'ilp' | 'ifunds' = flow === 'ifunds_rsp' ? 'ifunds' : 'ilp';
@@ -69,6 +70,12 @@ export function PortfolioBuilderAndComparator({
   const [selectedModelId, setSelectedModelId] = useState<string>(
     eligibleModels[eligibleModels.length - 1]?.id || 'mdl-bal-bal'
   );
+
+  useEffect(() => {
+    setProposalSent(false);
+    setFeedback(null);
+    setFeedbackIsError(false);
+  }, [clientId, flow, selectedModelId]);
 
   const selectedModel: ApprovedModelPortfolio =
     eligibleModels.find((m) => m.id === selectedModelId) ||
@@ -283,8 +290,9 @@ export function PortfolioBuilderAndComparator({
               type="number"
               min={1000}
               step={1000}
-              value={rspMonthlyHkd}
-              onChange={(e) => setRspMonthlyHkd(Math.max(1000, Number(e.target.value)))}
+              value={rspMonthlyInput}
+              onChange={(e) => setRspMonthlyInput(e.target.value)}
+              onBlur={() => setRspMonthlyInput(String(rspMonthlyHkd))}
               className="w-full min-h-[42px] rounded border border-[#D4DAE2] px-3 py-2 text-xs font-bold tabular-nums"
             />
             <p className="text-[11px] text-[#007A40] mt-1">
@@ -361,7 +369,11 @@ export function PortfolioBuilderAndComparator({
             </tr>
             <tr>
               <td className="p-3 font-semibold text-[#282B3E]">Illustrative Return / Volatility</td>
-              <td className="p-3">High regional dispersion (~18.4% vol)</td>
+              <td className="p-3">
+                {currentAsiaPct >= 50
+                  ? 'High regional dispersion (~18%–22% vol)'
+                  : 'Moderate diversified dispersion (~10%–14% vol)'}
+              </td>
               <td className="p-3 bg-[#F2F7F4]/60">
                 {selectedModel.illustrativeAnnualReturnRangePct[0]}%–
                 {selectedModel.illustrativeAnnualReturnRangePct[1]}% · {selectedModel.illustrativeVolatilityPct}% vol
@@ -423,7 +435,7 @@ export function PortfolioBuilderAndComparator({
                       : `iFUNDS Monthly RSP (${formatHkdCompact(rspMonthlyHkd)}/mo) -> ${selectedModel.name}`;
                   onCustomizeAndSend({
                     title: flowTitle,
-                    coverNote: `Hi ${clientName.split(' ')[0]}, I've prepared a tailored portfolio comparison against a clear "No Change" baseline, using approved model ${selectedModel.code} aligned to your ${riskProfile} profile.`,
+                    coverNote: `Hi ${extractFirstName(clientName)}, I've prepared a tailored portfolio comparison against a clear "No Change" baseline, using approved model ${selectedModel.code} aligned to your ${riskProfile} profile.`,
                     actions: [
                       {
                         actionType: flow === 'ifunds_rsp' ? 'New Policy' : 'Switch',

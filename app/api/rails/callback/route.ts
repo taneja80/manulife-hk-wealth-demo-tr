@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers'
-import { requireDemoMutationAccess, resolveDemoSurface } from '@/lib/demo-auth'
+import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers'
+import { requireDemoMutationAccess, resolveClientUuid, resolveDemoSurface } from '@/lib/demo-auth'
 import { computeConfirmedPortfolioShift } from '@/lib/quant/confirmOutcome'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import type { Goal, Holding } from '@/lib/types'
@@ -29,28 +29,44 @@ export async function POST(request: NextRequest) {
       external_rail_name?: string
     }>(request)
     if (!parsed.ok) return parsed.response
-    const { proposal_id, client_id, case_id, outcome, external_rail_name } = parsed.data
+    const { proposal_id, client_id: rawClientId, case_id, outcome, external_rail_name } = parsed.data
 
-    if (!proposal_id || !client_id || !outcome) {
+    if (!proposal_id || !rawClientId || !outcome) {
       return NextResponse.json(
         { error: 'proposal_id, client_id, and outcome ("confirmed" | "exception") are required' },
         { status: 400 },
       )
     }
+    const client_id = resolveClientUuid(rawClientId)
 
     if (outcome !== 'confirmed' && outcome !== 'exception') {
       return NextResponse.json({ error: 'Invalid outcome' }, { status: 400 })
     }
 
     const supabase = getSupabaseAdmin()
+    const normalizedCaseId = typeof case_id === 'string' ? case_id.trim() : ''
+    if (normalizedCaseId) {
+      const caseBlock = await verifyCaseBelongsToClient(supabase, normalizedCaseId, client_id)
+      if (caseBlock) return caseBlock
+    }
+
     const { data: proposal, error: proposalError } = await supabase
       .from('proposals')
-      .select('id, client_id, title, pillar, recommended_actions, no_change_baseline')
+      .select('id, client_id, title, pillar, rail_status, recommended_actions, no_change_baseline')
       .eq('id', proposal_id)
       .maybeSingle()
     if (proposalError) throw proposalError
     if (!proposal || proposal.client_id !== client_id) {
       return NextResponse.json({ error: 'Proposal not found for client' }, { status: 404 })
+    }
+    if (
+      proposal.rail_status !== 'With Provider: Awaiting confirmation' &&
+      proposal.rail_status !== 'Ops Exception'
+    ) {
+      return NextResponse.json(
+        { error: 'Callback rejected: proposal is not awaiting provider confirmation' },
+        { status: 409 },
+      )
     }
 
     const railName = external_rail_name || 'LifeCo ILAS Policy Admin'
@@ -64,6 +80,7 @@ export async function POST(request: NextRequest) {
       if (holdingsRes.error) throw holdingsRes.error
       if (goalsRes.error) throw goalsRes.error
 
+      const existingHoldingIds = ((holdingsRes.data || []) as Holding[]).map((h) => h.id)
       const shift = computeConfirmedPortfolioShift({
         proposal: proposal as {
           id: string
@@ -79,12 +96,6 @@ export async function POST(request: NextRequest) {
       })
 
       if (shift.outcome.changesApplied.length > 0) {
-        const { error: delHoldingsErr } = await supabase
-          .from('holdings')
-          .delete()
-          .eq('client_id', client_id)
-        if (delHoldingsErr) throw delHoldingsErr
-
         if (shift.nextHoldings.length > 0) {
           const holdingRows = shift.nextHoldings.map((h) => ({
             id: h.id,
@@ -102,8 +113,21 @@ export async function POST(request: NextRequest) {
             as_of_at: h.as_of_at ?? nowIso,
             future_premium_allocation_pct: h.future_premium_allocation_pct ?? null,
           }))
-          const { error: insHoldingsErr } = await supabase.from('holdings').insert(holdingRows)
-          if (insHoldingsErr) throw insHoldingsErr
+          const { error: upsertHoldingsErr } = await supabase
+            .from('holdings')
+            .upsert(holdingRows, { onConflict: 'id' })
+          if (upsertHoldingsErr) throw upsertHoldingsErr
+        }
+
+        const nextHoldingIds = new Set(shift.nextHoldings.map((h) => h.id))
+        const obsoleteIds = existingHoldingIds.filter((id) => !nextHoldingIds.has(id))
+        if (obsoleteIds.length > 0) {
+          const { error: delHoldingsErr } = await supabase
+            .from('holdings')
+            .delete()
+            .eq('client_id', client_id)
+            .in('id', obsoleteIds)
+          if (delHoldingsErr) throw delHoldingsErr
         }
 
         for (const g of shift.nextGoals) {
@@ -126,16 +150,17 @@ export async function POST(request: NextRequest) {
         .eq('client_id', client_id)
       if (error) throw error
 
-      if (case_id) {
-        await supabase
+      if (normalizedCaseId) {
+        const { error: caseErr } = await supabase
           .from('cases')
           .update({ status: 'Completed', updated_at: nowIso })
-          .eq('id', case_id)
+          .eq('id', normalizedCaseId)
           .eq('client_id', client_id)
+        if (caseErr) throw caseErr
       }
 
-      await supabase.from('case_timeline_events').insert({
-        case_id: case_id || null,
+      const { error: tlErr } = await supabase.from('case_timeline_events').insert({
+        case_id: normalizedCaseId || null,
         client_id,
         pillar: proposal.pillar || 'ilp',
         actor_role: 'Provider Rail',
@@ -147,6 +172,7 @@ export async function POST(request: NextRequest) {
         payload: { proposal_id, outcome: 'confirmed', confirmedOutcome: shift.outcome },
         is_seed_data: false,
       })
+      if (tlErr) throw tlErr
 
       return NextResponse.json({
         ok: true,
@@ -162,10 +188,10 @@ export async function POST(request: NextRequest) {
       .eq('client_id', client_id)
     if (error) throw error
 
-    await supabase.from('case_timeline_events').insert({
-      case_id: case_id || null,
+    const { error: tlErr } = await supabase.from('case_timeline_events').insert({
+      case_id: normalizedCaseId || null,
       client_id,
-      pillar: 'ilp',
+      pillar: proposal.pillar || 'ilp',
       actor_role: 'Ops',
       event_type: 'rail_ops_exception',
       title: `Exception from ${railName}: Unit cut-off / mandate verification required — routed to Ops queue (no blind retry)`,
@@ -175,6 +201,7 @@ export async function POST(request: NextRequest) {
       payload: { proposal_id, outcome: 'exception', blindRetryAllowed: false },
       is_seed_data: false,
     })
+    if (tlErr) throw tlErr
 
     return NextResponse.json({ ok: true, rail_status: 'Ops Exception' })
   } catch (err) {

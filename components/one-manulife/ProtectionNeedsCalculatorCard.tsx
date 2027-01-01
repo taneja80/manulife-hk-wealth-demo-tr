@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { extractFirstName } from '@/lib/format';
 import { EpistemicBadge } from './EpistemicPrimitives';
 import type { Gl27Mode } from '@/data/sample-external-policies';
 
@@ -113,7 +114,7 @@ export function ProtectionNeedsCalculatorCard({
       title: hasStepUp
         ? 'Pre-Age-50 Term Conversion & Multi-Stage CI Shield'
         : `Protection 360° Gap Closure Plan (${clientName})`,
-      coverNote: `Hi ${clientName.split(' ')[0]}, based on our Protection 360° review (${lifeMultiple}x income life guideline and ${ciMultiple}x CI recovery buffer), I have prepared an additive Manulife protection option compared openly against "No Change".`,
+      coverNote: `Hi ${extractFirstName(clientName)}, based on our Protection 360° review (${lifeMultiple}x income life guideline and ${ciMultiple}x CI recovery buffer), I have prepared an additive Manulife protection option compared openly against "No Change".`,
       gl27Mode: hasStepUp ? 'contractual_conversion' : 'additive_layer',
       actions,
     });

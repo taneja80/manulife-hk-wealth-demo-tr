@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import { formatAsOf } from '@/lib/types/one-manulife';
+import { extractFirstName } from '@/lib/format';
 import {
   repairCurrencyArtifacts,
   structureRawShorthandDeterministic,
@@ -39,6 +40,12 @@ const PILLAR_TAGS: Array<{ id: AdvisorNotePillarTag; label: string }> = [
 
 const CHANNELS = ['F2F Meeting', 'Telephone', 'Video Call', 'WhatsApp Summary'];
 
+function countActiveAiNotes(rows: AdvisorCrmNote[]): number {
+  return rows.filter(
+    (n) => n.include_in_ai_memory !== false && !n.contains_health_redaction_flag
+  ).length;
+}
+
 export function AdvisorNotesMemoryPanel({
   clientId,
   clientName,
@@ -61,9 +68,10 @@ export function AdvisorNotesMemoryPanel({
   const [busyNoteId, setBusyNoteId] = useState<string | null>(null);
   const [phiWarning, setPhiWarning] = useState<string | null>(null);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
 
-  const loadNotes = useCallback(async () => {
-    if (surface !== 'advisor') return;
+  const loadNotes = useCallback(async (): Promise<AdvisorCrmNote[]> => {
+    if (surface !== 'advisor') return [];
     setLoading(true);
     try {
       const res = await fetch(`/api/crm-notes?clientId=${encodeURIComponent(clientId)}`, {
@@ -74,8 +82,10 @@ export function AdvisorNotesMemoryPanel({
       const data = await res.json();
       const rows: AdvisorCrmNote[] = Array.isArray(data.notes) ? data.notes : [];
       setNotes(rows);
+      return rows;
     } catch {
       setNotes([]);
+      return [];
     } finally {
       setLoading(false);
     }
@@ -88,10 +98,8 @@ export function AdvisorNotesMemoryPanel({
   // Hard Defense-in-Depth: Private Advisor Notes NEVER mount on Client or Co-Browse screens
   if (surface !== 'advisor') return null;
 
-  const activeAiCount = notes.filter(
-    (n) => n.include_in_ai_memory !== false && !n.contains_health_redaction_flag
-  ).length;
-  const firstName = clientName.split(' ')[0];
+  const activeAiCount = countActiveAiNotes(notes);
+  const firstName = extractFirstName(clientName);
 
   const demoShorthandChips = [
     {
@@ -113,6 +121,7 @@ export function AdvisorNotesMemoryPanel({
     setStructuring(true);
     setPhiWarning(null);
     setStatusBanner(null);
+    setStatusIsError(false);
     try {
       const res = await fetch('/api/crm-notes', {
         method: 'POST',
@@ -142,6 +151,7 @@ export function AdvisorNotesMemoryPanel({
         setPhiWarning(data.healthScan.warningMessage);
         setIncludeInAiMemory(false);
       } else {
+        setStatusIsError(false);
         setStatusBanner(
           `Shorthand structured (${data.structured?.noteCategory || 'Summary'} · ${
             data.structured?.pillarTag || 'all'
@@ -149,6 +159,7 @@ export function AdvisorNotesMemoryPanel({
         );
       }
     } catch {
+      setStatusIsError(true);
       setStatusBanner('Could not structure shorthand right now.');
     } finally {
       setStructuring(false);
@@ -161,6 +172,7 @@ export function AdvisorNotesMemoryPanel({
     setSaving(true);
     setPhiWarning(null);
     setStatusBanner(null);
+    setStatusIsError(false);
     try {
       // Zero-friction 1-box capture: auto-infer category & consent pillar tag if advisor didn't expand dropdowns
       const inferred = structureRawShorthandDeterministic(draftText.trim());
@@ -190,6 +202,7 @@ export function AdvisorNotesMemoryPanel({
         setPhiWarning(data.healthScan.warningMessage);
         logDemoEvent('advisor_note_phi_blocked', { matched: data.healthScan.matchedTerms }, clientId);
       } else {
+        setStatusIsError(false);
         setStatusBanner(
           data.aiMemoryEnabled
             ? `Saved (${finalCategory} · ${finalPillarTag}) and included in prep notes — Reference, Conversation Guide & Proposal Cover Notes updated.`
@@ -206,10 +219,11 @@ export function AdvisorNotesMemoryPanel({
       setStructuredBullets([]);
       setManualTagsEdited(false);
       setIncludeInAiMemory(true);
-      await loadNotes();
+      const updatedRows = await loadNotes();
       emitCaseSync(clientId, 'advisor_note_updated');
-      await onNotesMutated?.(activeAiCount + (data.aiMemoryEnabled ? 1 : 0));
+      await onNotesMutated?.(countActiveAiNotes(updatedRows));
     } catch {
+      setStatusIsError(true);
       setStatusBanner('Unable to save advisor note right now.');
     } finally {
       setSaving(false);
@@ -222,6 +236,7 @@ export function AdvisorNotesMemoryPanel({
     setBusyNoteId(note.id);
     setPhiWarning(null);
     setStatusBanner(null);
+    setStatusIsError(false);
     try {
       const res = await fetch('/api/crm-notes', {
         method: 'PATCH',
@@ -236,9 +251,12 @@ export function AdvisorNotesMemoryPanel({
         }
         throw new Error(data.error || 'Toggle failed');
       }
-      await loadNotes();
+      const updatedRows = await loadNotes();
       emitCaseSync(clientId, 'advisor_note_memory_toggled');
-      await onNotesMutated?.(nextVal ? activeAiCount + 1 : Math.max(0, activeAiCount - 1));
+      await onNotesMutated?.(countActiveAiNotes(updatedRows));
+    } catch {
+      setStatusIsError(true);
+      setStatusBanner('Unable to update prep-note inclusion right now.');
     } finally {
       setBusyNoteId(null);
     }
@@ -247,14 +265,20 @@ export function AdvisorNotesMemoryPanel({
   async function handleDeleteNote(id?: string) {
     if (!id) return;
     setBusyNoteId(id);
+    setStatusBanner(null);
+    setStatusIsError(false);
     try {
-      await fetch(`/api/crm-notes?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/crm-notes?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: { 'x-demo-surface': 'advisor' },
       });
-      await loadNotes();
+      if (!res.ok) throw new Error('Delete failed');
+      const updatedRows = await loadNotes();
       emitCaseSync(clientId, 'advisor_note_deleted');
-      await onNotesMutated?.(Math.max(0, activeAiCount - 1));
+      await onNotesMutated?.(countActiveAiNotes(updatedRows));
+    } catch {
+      setStatusIsError(true);
+      setStatusBanner('Unable to delete advisor note right now.');
     } finally {
       setBusyNoteId(null);
     }
@@ -459,8 +483,12 @@ export function AdvisorNotesMemoryPanel({
 
       {statusBanner ? (
         <div
-          role="status"
-          className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] text-xs text-[#007A40] font-semibold"
+          role={statusIsError ? 'alert' : 'status'}
+          className={`p-3 border border-l-4 text-xs font-semibold ${
+            statusIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
         >
           {statusBanner}
         </div>

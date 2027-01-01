@@ -103,9 +103,9 @@ export function buildTodayIntelligenceCockpit(
     // -----------------------------------------------------------------------
     // LANE 1: CLIENT IMPACT (Goal & outcome-led triage)
     // -----------------------------------------------------------------------
-    const maturingHolding = client.holdings.find((h) => /matur/i.test(h.product_name));
+    const maturingHolding = client.holdings.find((h) => /matur/i.test(h.product_name || ''));
     const stepUpPolicy = client.policies.find((p) =>
-      /step-up|jumps|renewable term/i.test(p.plan_name),
+      /step-up|jumps|renewable term/i.test(p.plan_name || ''),
     );
     const ilpHoldings = client.holdings.filter((h) => inferHoldingPillar(h) === 'ilp');
     const ilpTotal = ilpHoldings.reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
@@ -113,7 +113,11 @@ export function buildTodayIntelligenceCockpit(
       .filter((h) => h.asset_class === 'HK/China Equity')
       .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
     const ilpAsiaPct = ilpTotal > 0 ? Math.round((ilpAsia / ilpTotal) * 100) : 0;
-    const zeroProt = client.policies.length === 0 && consentedAum > 0;
+    const protectionConsented =
+      consents.length === 0 ||
+      isConsentActive(consents, 'life', 'advisor', nowMs) ||
+      isConsentActive(consents, 'health', 'advisor', nowMs);
+    const zeroProt = protectionConsented && client.policies.length === 0 && consentedAum > 0;
     const isUnderwater = client.health.isUnderwaterAlert;
 
     if (maturingHolding) {
@@ -429,7 +433,7 @@ export function buildTodayIntelligenceCockpit(
           (s, h) => s + Number(h.market_value_hkd || 0),
           0,
         );
-        const hasShk125 = mpfHoldings.some((h) => /SHK125|conservative/i.test(h.product_name));
+        const hasShk125 = mpfHoldings.some((h) => /SHK125|conservative/i.test(h.product_name || ''));
         if (mpfHoldings.length >= 2 || hasShk125) {
           const pct = consentedAum > 0 ? Math.round((mpfTotal / consentedAum) * 100) : 0;
           affectedClients.push({
@@ -445,9 +449,9 @@ export function buildTodayIntelligenceCockpit(
         }
       } else if (briefing.ruleType === 'pre_retirement_income_pivot') {
         if (client.age < 54) continue;
-        const maturing = client.holdings.find((h) => /matur/i.test(h.product_name));
+        const maturing = client.holdings.find((h) => /matur/i.test(h.product_name || ''));
         const eqHkd = client.holdings
-          .filter((h) => h.asset_class.toLowerCase().includes('equity'))
+          .filter((h) => (h.asset_class || '').toLowerCase().includes('equity'))
           .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
         const eqPct = consentedAum > 0 ? Math.round((eqHkd / consentedAum) * 100) : 0;
         if (maturing || eqPct >= 45) {

@@ -1,3 +1,4 @@
+import type { DemoSurface } from '@/lib/demo-surface';
 import type {
   HolisticFinancialSummary,
   PillarCardSummary,
@@ -7,9 +8,8 @@ import type {
   FreshnessMeta,
 } from '@/lib/quant/holisticSummary';
 
-export type DemoSurface = 'client' | 'advisor' | 'co_browse';
-
 export type {
+  DemoSurface,
   HolisticFinancialSummary,
   PillarCardSummary,
   PillarKey,
@@ -41,16 +41,18 @@ export interface PrivateHealthClaim {
 }
 
 export const PILLAR_LABELS: Record<PillarKey, { title: string; entity: string; short: string }> = {
-  life: { title: 'Life & Protection', entity: 'LifeCo Policy Admin', short: 'Life' },
-  health: { title: 'Health & Medical (VHIS)', entity: 'LifeCo Health & Claims', short: 'Health' },
-  ilp: { title: 'Investment-Linked (ILP)', entity: 'LifeCo ILAS Policy Admin', short: 'ILP' },
+  life: { title: 'Life & Protection', entity: 'Manulife Policy Administration', short: 'Life' },
+  health: { title: 'Health & Medical (VHIS)', entity: 'Manulife Health & Claims', short: 'Health' },
+  ilp: { title: 'Investment-Linked (ILP)', entity: 'Manulife ILP Administration', short: 'ILP' },
   mpf: { title: 'Retirement (MPF & TVC)', entity: 'HK Retirement / eMPF', short: 'MPF' },
   investment: { title: 'Investments (iFUNDS)', entity: 'GWAM iFUNDS / InvestChoice', short: 'Investments' },
 };
 
 export function formatHkdCompact(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
-  return `HK$${Math.round(Number(value)).toLocaleString('en-US')}`;
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 'HK$0';
+  return `HK$${Math.round(num).toLocaleString('en-US')}`;
 }
 
 export function formatAsOf(iso?: string | null): string {
@@ -69,12 +71,25 @@ export function broadcastOneManulifeSync(event: {
   clientId: string;
   pillar?: PillarKey;
 }) {
-  if (typeof window === 'undefined' || !('BroadcastChannel' in window)) return;
-  try {
-    const channel = new BroadcastChannel('one-manulife-sync');
-    channel.postMessage({ ...event, timestamp: Date.now() });
-    channel.close();
-  } catch {
-    // Ignore BroadcastChannel errors in restricted browsers
+  if (typeof window === 'undefined') return;
+  const payload = { ...event, timestamp: Date.now() };
+  if ('BroadcastChannel' in window) {
+    try {
+      const channel = new BroadcastChannel('one-manulife-sync');
+      channel.postMessage(payload);
+      channel.close();
+    } catch {
+      // Ignore BroadcastChannel errors in restricted browsers
+    }
+  }
+  if (window.parent && window.parent !== window) {
+    try {
+      window.parent.postMessage(
+        { channel: 'one-manulife-sync', payload },
+        window.location.origin,
+      );
+    } catch {
+      // Ignore cross-origin frame restrictions
+    }
   }
 }

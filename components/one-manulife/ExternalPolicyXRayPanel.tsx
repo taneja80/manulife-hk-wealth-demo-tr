@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
+import { extractFirstName } from '@/lib/format';
 import type { MaskedExternalPolicyRecord } from '@/data/sample-external-policies';
 import { EpistemicBadge, emitCaseSync } from './EpistemicPrimitives';
 
@@ -60,8 +61,11 @@ export function ExternalPolicyXRayPanel({
   const [uploading, setUploading] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const loadScans = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const res = await fetch(`/api/external-policies?clientId=${encodeURIComponent(clientId)}`, {
@@ -70,25 +74,31 @@ export function ExternalPolicyXRayPanel({
       });
       if (!res.ok) throw new Error('Failed to load scans');
       const data = await res.json();
+      if (seq !== loadSeqRef.current) return;
       setScans(Array.isArray(data.scans) ? data.scans : []);
       if (Array.isArray(data.presets) && data.presets.length > 0) {
         setPresets(data.presets);
       }
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setScans([]);
       setPresets(FALLBACK_MASKED_PRESETS);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [clientId, surface]);
 
   useEffect(() => {
     loadScans();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [loadScans]);
 
   async function runScan(presetId: string, fileName?: string) {
     setUploading(true);
     setStatusMsg(null);
+    setStatusIsError(false);
     try {
       const res = await fetch('/api/external-policies', {
         method: 'POST',
@@ -108,6 +118,7 @@ export function ExternalPolicyXRayPanel({
       if (data.scan) {
         setScans((prev) => [data.scan, ...prev.filter((s) => s.id !== data.scan.id)]);
       }
+      setStatusIsError(false);
       setStatusMsg(
         fileName
           ? `Extracted "${fileName}" into side-by-side comparison (HK IA GL27 check applied).`
@@ -115,6 +126,7 @@ export function ExternalPolicyXRayPanel({
       );
       emitCaseSync(clientId, 'external_policy_scanned');
     } catch {
+      setStatusIsError(true);
       setStatusMsg('Unable to scan policy document right now.');
     } finally {
       setUploading(false);
@@ -123,6 +135,7 @@ export function ExternalPolicyXRayPanel({
 
   function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setSelectedFileName(file.name);
     // Pick best matching server-masked preset from filename keywords without bundling competitor names
@@ -223,7 +236,14 @@ export function ExternalPolicyXRayPanel({
       </div>
 
       {statusMsg ? (
-        <div className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] text-xs text-[#007A40] font-medium">
+        <div
+          role={statusIsError ? 'alert' : 'status'}
+          className={`p-3 border border-l-4 text-xs font-medium ${
+            statusIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
+        >
           {statusMsg}
         </div>
       ) : null}
@@ -358,7 +378,7 @@ export function ExternalPolicyXRayPanel({
                       onClick={() =>
                         onFastTrackProposal({
                           title: scan.manulife_additive_option.title,
-                          coverNote: `Hi ${clientName.split(' ')[0]}, following our side-by-side check of your existing protection schedule, I have prepared a clean additive Manulife option so you keep your original policy intact while closing the key coverage gaps we spotted.`,
+                          coverNote: `Hi ${extractFirstName(clientName)}, following our side-by-side check of your existing protection schedule, I have prepared a clean additive Manulife option so you keep your original policy intact while closing the key coverage gaps we spotted.`,
                           gl27Mode: scan.manulife_additive_option.gl27Mode,
                           actions: [
                             {

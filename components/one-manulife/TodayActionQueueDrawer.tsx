@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import type { ClosingPriorityAssessment } from '@/lib/quant/priorityScore';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
@@ -26,6 +26,15 @@ export function TodayActionQueueDrawer({
   clients,
   onOpenClientAndAct,
 }: TodayActionQueueDrawerProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const sorted = [...clients].sort((a, b) => b.priority.score - a.priority.score);
@@ -34,10 +43,13 @@ export function TodayActionQueueDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+      className="fixed inset-0 z-[60] flex justify-end bg-black/40 overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Today's Priority Action Queue"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="w-full max-w-lg bg-white h-full flex flex-col border-l border-[#E2E6EA] shadow-2xl">
         <div className="bg-[#282B3E] text-white p-4 border-b-4 border-b-[#00A758] flex items-start justify-between gap-3">

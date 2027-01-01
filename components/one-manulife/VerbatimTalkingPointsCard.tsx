@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { DemoSurface } from '@/lib/types/one-manulife';
 import type { VerbatimTalkingPointsPayload } from '@/lib/ai/talkingPointsBuilder';
 import { useHkLocale } from './LanguageAndA11yProvider';
@@ -33,9 +33,13 @@ export function VerbatimTalkingPointsCard({
   const [loading, setLoading] = useState(true);
   const [activeObjectionIdx, setActiveObjectionIdx] = useState(0);
   const [copiedBanner, setCopiedBanner] = useState<string | null>(null);
+  const [copiedIsError, setCopiedIsError] = useState(false);
+  const loadSeqRef = useRef(0);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadScript = useCallback(async () => {
     if (surface !== 'advisor') return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const res = await fetch('/api/ai/talking-points', {
@@ -45,27 +49,46 @@ export function VerbatimTalkingPointsCard({
       });
       if (!res.ok) throw new Error('Failed to load talking points');
       const data = await res.json();
+      if (seq !== loadSeqRef.current) return;
       setScript(data.script || null);
       setMemoryNotesUsedCount(Number(data.memoryNotesUsedCount || 0));
       setActiveObjectionIdx(0);
     } catch {
+      if (seq !== loadSeqRef.current) return;
       setScript(null);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [clientId, locale, failSafeMode, surface, notesRefreshKey]);
 
   useEffect(() => {
     loadScript();
+    return () => {
+      loadSeqRef.current += 1;
+    };
   }, [loadScript]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // Strict Advisor-Only Boundary
   if (surface !== 'advisor') return null;
 
-  function copyText(text: string, label: string) {
-    navigator.clipboard?.writeText(text);
-    setCopiedBanner(`${label} copied to clipboard.`);
-    setTimeout(() => setCopiedBanner(null), 3000);
+  async function copyText(text: string, label: string) {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      setCopiedIsError(false);
+      setCopiedBanner(`${label} copied to clipboard.`);
+    } catch {
+      setCopiedIsError(true);
+      setCopiedBanner('Clipboard copy is blocked in this browser. Please select and copy manually.');
+    }
+    copyTimerRef.current = setTimeout(() => setCopiedBanner(null), 3000);
   }
 
   return (
@@ -162,7 +185,14 @@ export function VerbatimTalkingPointsCard({
             </p>
 
             {copiedBanner ? (
-              <div className="text-xs font-semibold text-[#007A40]">{copiedBanner}</div>
+              <div
+                role={copiedIsError ? 'alert' : 'status'}
+                className={`text-xs font-semibold ${
+                  copiedIsError ? 'text-[#C63D2F]' : 'text-[#007A40]'
+                }`}
+              >
+                {copiedBanner}
+              </div>
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2 pt-1">

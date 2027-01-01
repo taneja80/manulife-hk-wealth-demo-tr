@@ -93,7 +93,7 @@ export function simulateLifeEventImpact(params: {
   ilpAccountValueHkd?: number;
 }): LifeEventSimulationResult {
   const def = LIFE_EVENT_DEFINITIONS[params.eventKey];
-  const beforeIncomeHkd = Math.max(300000, Number(params.currentAnnualIncomeHkd || 0));
+  const beforeIncomeHkd = Math.max(0, Number(params.currentAnnualIncomeHkd || 0));
   const afterIncomeHkd = Math.round((beforeIncomeHkd * def.incomeMultiplier) / 1000) * 1000;
 
   const hhLower = (params.currentHouseholdSummary || '').toLowerCase();
@@ -183,14 +183,15 @@ export function simulateLifeEventImpact(params: {
   const afterCiShortfall = ci.shortfallHkd;
 
   const baseHh = (params.currentHouseholdSummary || 'Hong Kong Household').trim();
-  const updatedHouseholdNote =
+  const suffix =
     params.eventKey === 'new_baby'
-      ? `${baseHh} · New baby milestone reported`
+      ? 'New baby milestone reported'
       : params.eventKey === 'home_purchase'
-      ? `${baseHh} · New HK home mortgage reported`
+      ? 'New HK home mortgage reported'
       : params.eventKey === 'promotion_20'
-      ? `${baseHh} · +20% promotion income updated`
-      : `${baseHh} · Retirement glidepath planning active`;
+      ? '+20% promotion income updated'
+      : 'Retirement glidepath planning active';
+  const updatedHouseholdNote = baseHh.includes(suffix) ? baseHh : `${baseHh} · ${suffix}`;
 
   return {
     eventKey: params.eventKey,

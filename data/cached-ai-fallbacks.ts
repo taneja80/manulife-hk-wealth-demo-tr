@@ -1,4 +1,4 @@
-import type { DrawdownPathsResult, EnrichedClient, HkTaxOptimizationResult, PortfolioHealthResult } from '@/lib/types'
+import type { DrawdownPathsResult, EnrichedClient, HkTaxOptimizationResult } from '@/lib/types'
 
 export type TranscriptPreset = {
   id: 'kenneth-f2f' | 'meiling-phone' | 'chloe-phone'
@@ -28,7 +28,7 @@ Alex: We will look at that income as an illustration, not a guarantee. After you
     title: 'Madam Mei-Ling Ho — phone, endowment in 38 days',
     personaName: 'Madam Mei-Ling Ho',
     text: `Alex: Mei-Ling, I am calling because the participating endowment matures in about 38 days. Do you have ten minutes?
-Mei-Ling: Yes. The bank already asked me to roll it into another plan. The illustration has a big number and a small guaranteed number. I do not want another lecture about stocks.
+Mei-Ling: Yes. My existing insurer already asked me to roll it into another plan. The illustration has a big number and a small guaranteed number. I do not want another lecture about stocks.
 Alex: We will not start with stocks. You also have about HK$3.4 million over-allocated in MPF Conservative Fund (SHK125). The useful comparison is what that sleeve yields for certain, versus what an income portfolio can distribute and what it can lose.
 Mei-Ling: My daughter said if the bonus is not guaranteed I should ignore the pretty column. Is that right?
 Alex: The non-guaranteed column is not a promise. We will read the guaranteed cash value first, then stress the bonus at a lower fulfillment. I can explain it the way I would explain it to your daughter, in one sentence, without a new contract today.
@@ -107,7 +107,7 @@ export function drawdownFallback(client: EnrichedClient, paths: DrawdownPathsRes
       ? 'It makes sense to feel uneasy when a statement is the first thing you see. We can look at what this means for the goals you already named, and you can stop the conversation at any point.'
       : 'The book is not in a deep drawdown. We can still use the three paths as a planning picture, not as a reason to trade.',
     behavioralAnchor: `The original purchase price is not the household balance sheet. Retirement and protection still sit beside this sleeve. Path B’s illustrated cash distribution is about ${hkd(paths.pathBMonthlyIncomeHkd)} a month on the income portion, and it is not guaranteed.`,
-    pathComparisonNarrative: `By ${end?.year ?? 2031}, the illustrative totals are Path A ${hkd(end?.pathA_HoldRebalance ?? 0)}, Path B ${hkd(end?.pathB_PivotIncomeTotalWealth ?? 0)} including cumulative cash income, and Path C ${hkd(end?.pathC_PhasedDcaExit ?? 0)}. These are deterministic illustrations, not forecasts.`,
+    pathComparisonNarrative: `By ${end?.year ?? 2031}, the illustrative totals are Path A ${hkd(end?.pathA_HoldRebalance ?? 0)}, Path B ${hkd(end?.pathB_PivotIncomeTotalWealth ?? 0)} including cumulative cash income, and Path C ${hkd(end?.pathC_PhasedDcaExit ?? 0)}. These are illustrative projections, not forecasts.`,
     deEscalationTips: [
       'Let the client describe the loss before you name a product.',
       'Do not say “just stay the course.”',
@@ -180,10 +180,4 @@ export function battlecardCoachFallback(client: EnrichedClient, guardrail: strin
     ] as [string, string],
     complianceReminder: guardrail,
   }
-}
-
-export function healthLabel(score: number) {
-  if (score >= 80) return 'Looking steady'
-  if (score >= 65) return 'Looking good'
-  return 'Needs a closer look'
 }

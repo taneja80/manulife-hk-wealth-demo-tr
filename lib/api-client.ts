@@ -35,9 +35,3 @@ export async function postAi<T>(action: string, body: Record<string, unknown>): 
   }
   return payload as { mode: string; data: T }
 }
-
-export function modeLabel(mode?: string): string {
-  if (mode === 'live_vertex_ai') return 'Verified Records'
-  if (mode === 'auto_recovered' || mode === 'fallback') return 'Reference Cache'
-  return 'Advisory Reference'
-}

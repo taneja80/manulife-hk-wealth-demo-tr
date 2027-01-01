@@ -30,6 +30,7 @@ export function InlineConsentStrip({
 }: InlineConsentStripProps) {
   const [busyPillar, setBusyPillar] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastIsError, setToastIsError] = useState(false);
   const [optimisticShared, setOptimisticShared] = useState<Partial<Record<PillarKey, boolean>>>({});
 
   const isShared = (pillar: PillarKey) =>
@@ -61,6 +62,7 @@ export function InlineConsentStrip({
     const nextShared = !isShared(pillar);
     setBusyPillar(pillar);
     setToast(null);
+    setToastIsError(false);
     setOptimisticShared((prev) => ({ ...prev, [pillar]: nextShared }));
     try {
       const res = await fetch('/api/consents', {
@@ -85,6 +87,7 @@ export function InlineConsentStrip({
         { pillar, surface: 'inline_strip' },
         clientId
       );
+      setToastIsError(false);
       setToast(
         nextShared
           ? `${PILLAR_LABELS[pillar].short} summary shared with ${advisorName}.`
@@ -97,6 +100,7 @@ export function InlineConsentStrip({
         delete next[pillar];
         return next;
       });
+      setToastIsError(true);
       setToast('Could not update sharing setting right now.');
     } finally {
       setBusyPillar(null);
@@ -106,6 +110,7 @@ export function InlineConsentStrip({
   async function enableSmartBundle() {
     setBusyPillar('bundle');
     setToast(null);
+    setToastIsError(false);
     const toGrant = SHAREABLE_PILLARS.filter((p) => !isShared(p));
     setOptimisticShared((prev) => ({
       ...prev,
@@ -131,6 +136,7 @@ export function InlineConsentStrip({
       if (results.some((res) => !res.ok)) throw new Error('Update failed');
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId });
       logDemoEvent('consent_granted', { bundle: 'smart_4_pillar', count: toGrant.length }, clientId);
+      setToastIsError(false);
       setToast(`All 4 accounts shared with ${advisorName}. Health claims remain strictly private.`);
       await onConsentMutated?.();
     } catch {
@@ -139,6 +145,7 @@ export function InlineConsentStrip({
         for (const pillar of toGrant) delete next[pillar];
         return next;
       });
+      setToastIsError(true);
       setToast('Could not update sharing setting right now.');
     } finally {
       setBusyPillar(null);
@@ -239,8 +246,12 @@ export function InlineConsentStrip({
 
       {toast ? (
         <div
-          role="status"
-          className="text-xs font-medium text-[#007A40] bg-[#F2F7F4] border-l-2 border-l-[#00A758] rounded px-2.5 py-1.5"
+          role={toastIsError ? 'alert' : 'status'}
+          className={`text-xs font-medium border-l-2 rounded px-2.5 py-1.5 ${
+            toastIsError
+              ? 'text-[#C63D2F] bg-[#FFF3F1] border-l-[#EC6453]'
+              : 'text-[#007A40] bg-[#F2F7F4] border-l-[#00A758]'
+          }`}
         >
           {toast}
         </div>

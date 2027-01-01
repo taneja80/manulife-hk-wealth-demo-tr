@@ -198,10 +198,10 @@ export function HoldingsDrilldownPanel({
           <div className="space-y-3">
             <div
               className="w-full h-3.5 bg-[#EBEEF2] rounded-sm flex overflow-hidden"
-              role="img"
-              aria-label={report.slices
+              role="group"
+              aria-label={`Allocation breakdown: ${report.slices
                 .map((s) => `${s.label} ${s.weightPct}%`)
-                .join(', ')}
+                .join(', ')}`}
             >
               {report.slices.map((slice) => (
                 <button

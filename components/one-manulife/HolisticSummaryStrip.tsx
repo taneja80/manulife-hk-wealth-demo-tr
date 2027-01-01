@@ -9,14 +9,12 @@ interface HolisticSummaryStripProps {
   summary: HolisticFinancialSummary;
   surface: DemoSurface;
   hasOpenHealthRequest?: boolean;
-  onOpenConsentCentre?: () => void;
 }
 
 export function HolisticSummaryStrip({
   summary,
   surface,
   hasOpenHealthRequest = false,
-  onOpenConsentCentre,
 }: HolisticSummaryStripProps) {
   const { copy } = useHkLocale();
   const { managedWealthAum: aum, protectionCoverage: prot } = summary;
@@ -29,7 +27,7 @@ export function HolisticSummaryStrip({
       ? Math.round((aum.endowmentSavingsHkd / total) * 100)
       : 0;
   const mpfPct =
-    aum.totalConsentedAumHkd > 0
+    aum.totalConsentedAumHkd > 0 && aum.preservedRetirementMpfHkd > 0
       ? Math.max(0, 100 - liquidPct - ilpPct - endowmentPct)
       : 0;
   const showEndowment = aum.endowmentSavingsHkd > 0;
@@ -62,19 +60,9 @@ export function HolisticSummaryStrip({
               </span>
             </div>
             {aum.excludedPillars.length > 0 ? (
-              onOpenConsentCentre ? (
-                <button
-                  type="button"
-                  onClick={onOpenConsentCentre}
-                  className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1] hover:bg-[#FDEBD2] transition-colors cursor-pointer"
-                >
-                  Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
-                </button>
-              ) : (
-                <span className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1]">
-                  Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
-                </span>
-              )
+              <span className="text-[11px] font-semibold px-2.5 py-1 bg-[#FFF6EB] text-[#9A5B00] border border-[#F5D3A1]">
+                Excludes unshared: {aum.excludedPillars.map((p) => p.toUpperCase()).join(', ')}
+              </span>
             ) : (
               <span className="text-[11px] text-[#5B6172]">All wealth pillars consented</span>
             )}
@@ -209,7 +197,7 @@ export function HolisticSummaryStrip({
               <div className="text-[10px] text-[#5B6172] mt-1">
                 {prot.ilpDeathBenefitIncludedHkd > 0 && !prot.excludedPillars.includes('life')
                   ? `Incl. ${formatHkdCompact(prot.ilpDeathBenefitIncludedHkd)} ILP (105%)`
-                  : 'LifeCo Policy Admin'}
+                  : 'Manulife Policy Administration'}
               </div>
             </div>
 
@@ -247,7 +235,7 @@ export function HolisticSummaryStrip({
 
         <div className="mt-4 pt-3 border-t border-[#E2E6EA] flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-[#5B6172]">
-            Authoritative Sources: <strong className="text-[#282B3E]">LifeCo Policy Admin · LifeCo ILAS · Health</strong>
+            Authoritative Sources: <strong className="text-[#282B3E]">Manulife Policy Admin · ILP Admin · Health</strong>
           </span>
           {hasOpenHealthRequest ? (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#F5F7F8] border border-[#D4DAE2] text-[#282B3E] font-medium">

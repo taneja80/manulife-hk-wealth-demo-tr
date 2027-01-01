@@ -6,14 +6,15 @@ export default async function CoBrowsePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ clientId?: string }>
+  searchParams: Promise<{ clientId?: string; embed?: string }>
 }) {
   const { id } = await params
   const query = await searchParams
   const resolvedId = query.clientId || id
+  const embedStage = query.embed === 'stage'
   return (
-    <AppShell>
-      <CoBrowse id={resolvedId} />
+    <AppShell embed={embedStage ? 'stage' : null}>
+      <CoBrowse key={resolvedId} id={resolvedId} embedStage={embedStage} />
     </AppShell>
   )
 }

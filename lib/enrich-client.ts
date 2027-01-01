@@ -1,12 +1,12 @@
 import { SEED_PERSONAS } from '@/data/seed-hk-personas'
-import { KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
+import { KELVIN_WONG_ID, KELVIN_WONG_PERSONA } from '@/data/seed-kelvin-wong'
 import { VELOCITY_PERSONA_BUNDLES } from '@/data/seed-velocity-personas'
 import { getSupabaseAdmin } from '@/lib/supabase'
 import { calculateThreeForwardPaths } from '@/lib/quant/drawdownPaths'
 import { calculatePortfolioHealth } from '@/lib/quant/healthScore'
 import { calculateHkTaxOptimization } from '@/lib/quant/hkTax'
 import { calculatePriorityScore } from '@/lib/quant/priorityScore'
-import { COHORT_LABELS, type Cohort, type CrmNote, type EnrichedClient, type ExternalScan, type Goal, type Holding, type Policy, type Proposal, type ProposalComment } from '@/lib/types'
+import { COHORT_LABELS, type Cohort, type CrmNote, type EnrichedClient, type ExternalScan, type Goal, type Holding, type Policy, type Proposal } from '@/lib/types'
 
 type ClientRow = {
   id: string
@@ -48,13 +48,16 @@ function resolveClientSlug(id: string, fullName: string): string {
 }
 
 function initials(name: string) {
-  const withoutTitle = name.replace(/^(Madam|Dr\.|Uncle)\s+/i, '')
+  const withoutTitle = (name || '').trim().replace(/^(Madam|Dr\.|Uncle)\s+/i, '').trim()
+  if (!withoutTitle) return 'CL'
   if (withoutTitle.includes('&')) {
     const [left, right] = withoutTitle.split('&')
     const last = right.trim().split(/\s+/).pop() || ''
-    return `${left.trim()[0] || ''}${last[0] || ''}`.toUpperCase()
+    const result = `${left.trim()[0] || ''}${last[0] || ''}`.toUpperCase()
+    return result || 'CL'
   }
   const parts = withoutTitle.split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'CL'
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
 }
@@ -182,7 +185,6 @@ export function enrichClient(
 }
 
 const COLORS = ['mint', 'blue', 'lavender', 'sand']
-const KELVIN_WONG_ID = '11111111-1111-4111-8111-000000000000'
 
 export async function listEnrichedClients(): Promise<EnrichedClient[]> {
   const supabase = getSupabaseAdmin()
@@ -201,12 +203,6 @@ export async function listEnrichedClients(): Promise<EnrichedClient[]> {
   ])
   const firstError = [holdingsRes, policiesRes, goalsRes, proposalsRes, notesRes, scansRes].find((result) => result.error)?.error
   if (firstError) throw new Error(firstError.message)
-  const proposalIds = ((proposalsRes.data || []) as Proposal[]).map((proposal) => proposal.id)
-  const commentsRes = proposalIds.length
-    ? await supabase.from('proposal_comments').select('*').in('proposal_id', proposalIds).order('created_at', { ascending: true })
-    : { data: [], error: null }
-  if (commentsRes.error) throw new Error(commentsRes.error.message)
-  const comments = (commentsRes.data || []) as ProposalComment[]
   const order = new Map(SEED_PERSONAS.map((person, index) => [person.id, index]))
   return rows
     .slice()
@@ -222,7 +218,7 @@ export async function listEnrichedClients(): Promise<EnrichedClient[]> {
           ...proposal,
           recommended_actions: Array.isArray(proposal.recommended_actions) ? proposal.recommended_actions : [],
           projected_impact: proposal.projected_impact || { annualFeeDeltaPct: 0, estimatedTaxSavingHkd: 0, monthlyIncomeBoostHkd: 0 },
-          comments: comments.filter((comment) => comment.proposal_id === proposal.id),
+          comments: [],
         }))
       return enrichClient(
         row,

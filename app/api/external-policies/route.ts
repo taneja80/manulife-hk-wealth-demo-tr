@@ -12,6 +12,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
 import type { DemoSurface } from '@/lib/types/one-manulife';
@@ -78,10 +79,11 @@ export async function GET(request: NextRequest) {
     const authBlock = await requireDemoMutationAccess(request);
     if (authBlock) return authBlock;
     const surface = await parseSurface(request);
-    const clientId = request.nextUrl.searchParams.get('clientId');
-    if (!clientId) {
+    const rawClientId = request.nextUrl.searchParams.get('clientId');
+    if (!rawClientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
     }
+    const clientId = resolveClientUuid(rawClientId);
     const session = await getDemoSession(request);
     const localBypass = localPinBypassEnabled(request);
     if (!isClientAuthorizedForId(session, clientId, localBypass)) {
@@ -144,7 +146,7 @@ export async function POST(request: NextRequest) {
     }>(request);
     if (!parsed.ok) return parsed.response;
     const {
-      client_id,
+      client_id: rawClientId,
       case_id,
       preset_id,
       file_name,
@@ -156,9 +158,10 @@ export async function POST(request: NextRequest) {
       gl27_mode,
     } = parsed.data;
 
-    if (!client_id) {
+    if (!rawClientId) {
       return NextResponse.json({ error: 'client_id is required' }, { status: 400 });
     }
+    const client_id = resolveClientUuid(rawClientId);
 
     const session = await getDemoSession(request);
     const localBypass = localPinBypassEnabled(request);

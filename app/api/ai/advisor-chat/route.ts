@@ -19,6 +19,7 @@ import { generateGroundedVertexText } from '@/lib/ai/vertexText';
 import {
   enforceAiRateLimit,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
 import type { HkLocale } from '@/lib/i18n/hkCopy';
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
     const {
       question,
       scope = 'client',
-      clientId,
+      clientId: rawClientId,
       locale = 'en',
       failSafeMode = false,
     } = parsed.data;
@@ -75,12 +76,13 @@ export async function POST(request: NextRequest) {
     // SCOPE 1: SELECTED CLIENT COPILOT (Privacy-Filtered + Persistent AI Memory)
     // =========================================================================
     if (scope === 'client') {
-      if (!clientId) {
+      if (!rawClientId) {
         return NextResponse.json(
           { error: 'Client is required for selected-client questions' },
           { status: 400 },
         );
       }
+      const clientId = resolveClientUuid(rawClientId);
       const [
         clientRes,
         holdingsRes,
@@ -96,7 +98,7 @@ export async function POST(request: NextRequest) {
         supabase.from('policies').select('*').eq('client_id', clientId),
         supabase.from('goals').select('*').eq('client_id', clientId),
         supabase.from('consents').select('*').eq('client_id', clientId),
-        supabase.from('cases').select('*').eq('client_id', clientId).maybeSingle(),
+        supabase.from('cases').select('*').eq('client_id', clientId).order('updated_at', { ascending: false }).limit(1),
         supabase
           .from('health_claims')
           .select('status, allow_status_flag_for_advisor')
@@ -112,6 +114,10 @@ export async function POST(request: NextRequest) {
       if (clientRes.error || !clientRes.data) {
         return NextResponse.json({ error: 'Client not found' }, { status: 404 });
       }
+      for (const res of [holdingsRes, policiesRes, goalsRes, consentsRes, caseRes, healthRes, crmNotesRes]) {
+        if (res.error) throw res.error;
+      }
+      const latestCase = Array.isArray(caseRes.data) ? caseRes.data[0] : caseRes.data;
 
       const sanitized = buildSanitizedAiContext({
         surface: 'advisor',
@@ -122,7 +128,7 @@ export async function POST(request: NextRequest) {
         consents: consentsRes.data || [],
         healthClaims: healthRes.data || [],
         crmNotes: crmNotesRes.data || [],
-        riskProfileExpiresAt: caseRes.data?.risk_profile_expires_at,
+        riskProfileExpiresAt: latestCase?.risk_profile_expires_at,
       });
 
       // Deterministic pre-flight refusal for Health Claims or Withdrawn Consent Pillars
@@ -213,6 +219,22 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
     // SCOPE 2: FULL 20-CLIENT BOOK SCREENING (Closing-Velocity Ranked)
     // =========================================================================
     if (scope === 'book') {
+      const bookRefusal = checkDeterministicAiRefusal({
+        surface: 'advisor',
+        question,
+        excludedPillars: [],
+      });
+      if (bookRefusal.refused) {
+        return NextResponse.json({
+          answer: bookRefusal.response,
+          refused: true,
+          refusalReason: bookRefusal.reason,
+          mode: 'privacy_boundary',
+          citations: ['One Manulife Privacy & Consent Policy', 'HK PDPO Privacy Rules'],
+          auditGuardrailsApplied: ['BOOK_WIDE_HEALTH_PRIVACY_GUARD'],
+        });
+      }
+
       const [clientsRes, holdingsRes, policiesRes, casesRes, consentsRes, scansRes] = await Promise.all([
         supabase.from('clients').select('id, full_name, age, cohort, risk_profile, annual_income_hkd, digital_intent_score, days_since_last_contact'),
         supabase.from('holdings').select('*'),
@@ -315,6 +337,22 @@ ${JSON.stringify(APPROVED_MODEL_PORTFOLIOS.map((m) => ({ code: m.code, name: m.n
     // =========================================================================
     // SCOPE 3: KNOWLEDGE COPILOT (A13 — 29 MPF + 15 Flagship MGF/ILAS + HK Rules)
     // =========================================================================
+    const knowledgeRefusal = checkDeterministicAiRefusal({
+      surface: 'advisor',
+      question,
+      excludedPillars: [],
+    });
+    if (knowledgeRefusal.refused) {
+      return NextResponse.json({
+        answer: knowledgeRefusal.response,
+        refused: true,
+        refusalReason: knowledgeRefusal.reason,
+        mode: 'privacy_boundary',
+        citations: ['One Manulife Privacy & Consent Policy', 'HK PDPO Privacy Rules'],
+        auditGuardrailsApplied: ['KNOWLEDGE_HEALTH_PRIVACY_GUARD'],
+      });
+    }
+
     const fallbackKnowledge = `**Manulife HK Approved Shelf & Compliance Reference (Synthetic Demo Metrics):**\n${matchedFunds
       .map(
         (f) =>

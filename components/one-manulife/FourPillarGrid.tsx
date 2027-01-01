@@ -19,7 +19,6 @@ interface FourPillarGridProps {
   pillars: PillarCardSummary[];
   consents: ConsentRecord[];
   surface: DemoSurface;
-  activePillar?: PillarCardSummary['key'] | null;
   onSelectPillar?: (pillar: PillarCardSummary['key']) => void;
   onConsentMutated?: () => Promise<void> | void;
 }
@@ -36,13 +35,12 @@ export function FourPillarGrid({
   pillars,
   consents,
   surface,
-  activePillar,
   onSelectPillar,
   onConsentMutated,
 }: FourPillarGridProps) {
   const { copy } = useHkLocale();
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [statusMessage, setStatusMessage] = useState<Record<string, string>>({});
+  const [statusMessage, setStatusMessage] = useState<Record<string, { text: string; isError: boolean }>>({});
   const pillarTitle = (key: PillarCardSummary['key']) => {
     if (key === 'protection') return copy.pillars.protection;
     if (key === 'ilp') return copy.pillars.ilp;
@@ -90,14 +88,14 @@ export function FourPillarGrid({
       if (!res.ok) throw new Error('Request failed');
       setStatusMessage((prev) => ({
         ...prev,
-        [pillarKey]: 'Purpose-based access request sent to client app.',
+        [pillarKey]: { text: 'Purpose-based access request sent to client app.', isError: false },
       }));
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar: pillarKey });
       await onConsentMutated?.();
     } catch {
       setStatusMessage((prev) => ({
         ...prev,
-        [pillarKey]: 'Unable to send request right now.',
+        [pillarKey]: { text: 'Unable to send request right now.', isError: true },
       }));
     } finally {
       setBusyKey(null);
@@ -124,14 +122,14 @@ export function FourPillarGrid({
       if (!res.ok) throw new Error('Grant failed');
       setStatusMessage((prev) => ({
         ...prev,
-        [pillarKey]: 'Shared with your advisor for annual review.',
+        [pillarKey]: { text: 'Shared with your advisor for annual review.', isError: false },
       }));
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar: pillarKey });
       await onConsentMutated?.();
     } catch {
       setStatusMessage((prev) => ({
         ...prev,
-        [pillarKey]: 'Could not update consent.',
+        [pillarKey]: { text: 'Could not update consent.', isError: true },
       }));
     } finally {
       setBusyKey(null);
@@ -145,7 +143,6 @@ export function FourPillarGrid({
         const consentRow = consents.find((c) => c.pillar === consentPillar);
         const isNotShared = card.sharingState === 'Not Shared by Client';
         const isUnlinked = card.sharingState === 'Unlinked';
-        const isSelected = activePillar === card.key;
         const alreadyRequested = Boolean(consentRow?.access_requested_at) && isNotShared;
 
         const accentColor =
@@ -161,8 +158,8 @@ export function FourPillarGrid({
           <div
             key={card.key}
             className={`bg-white border border-[#E2E6EA] border-t-[3px] ${accentColor} p-4 flex flex-col justify-between transition-colors ${
-              isSelected ? 'ring-2 ring-[#00A758]/40' : ''
-            } ${isNotShared ? 'bg-[#FAFBFD]' : ''}`}
+              isNotShared ? 'bg-[#FAFBFD]' : ''
+            }`}
           >
             <div>
               {/* Top Row: Pillar Title + FACT Badge */}
@@ -222,8 +219,15 @@ export function FourPillarGrid({
               <p className="text-[11px] text-[#5B6172] leading-snug">{pillarLiquidityNote(card.key)}</p>
 
               {statusMessage[consentPillar] ? (
-                <div className="text-[11px] font-medium text-[#007A40] bg-[#E9F7F0] px-2 py-1 border border-[#BFE8D3]">
-                  {statusMessage[consentPillar]}
+                <div
+                  role={statusMessage[consentPillar].isError ? 'alert' : 'status'}
+                  className={`text-[11px] font-medium px-2 py-1 border ${
+                    statusMessage[consentPillar].isError
+                      ? 'text-[#9E2A20] bg-[#FFF2F0] border-[#F5C6C0]'
+                      : 'text-[#007A40] bg-[#E9F7F0] border-[#BFE8D3]'
+                  }`}
+                >
+                  {statusMessage[consentPillar].text}
                 </div>
               ) : null}
 
@@ -257,7 +261,7 @@ export function FourPillarGrid({
                 >
                   {card.key === 'protection' && surface === 'client'
                     ? 'Open Life & Private Health'
-                    : `Explore ${card.title.split(' ')[0]} Details`}
+                    : pillarTitle(card.key)}
                 </button>
               ) : null}
             </div>

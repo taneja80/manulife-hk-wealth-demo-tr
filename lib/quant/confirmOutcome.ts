@@ -8,8 +8,8 @@ import {
   calculateReconciledAum,
   computeNoChangeBaseline,
   inferHoldingPillar,
-  type HoldingRow,
 } from '@/lib/quant/holisticSummary';
+import { toHoldingRow } from '@/lib/quant/portfolioAnalytics';
 import type { Goal, Holding } from '@/lib/types';
 
 export interface ConfirmedOutcomeSummary {
@@ -31,21 +31,6 @@ export interface ConfirmedOutcomeSummary {
   };
   headlineDelta: string;
   changesApplied: string[];
-}
-
-function toHoldingRow(h: Holding): HoldingRow {
-  return {
-    category: h.category,
-    product_name: h.product_name,
-    market_value_hkd: Number(h.market_value_hkd || 0),
-    cost_basis_hkd: Number(h.cost_basis_hkd || 0),
-    annual_fee_pct: Number(h.annual_fee_pct || 0),
-    asset_class: h.asset_class,
-    pillar: h.pillar ?? null,
-    source_system: h.source_system ?? null,
-    as_of_at: h.as_of_at ?? null,
-    future_premium_allocation_pct: h.future_premium_allocation_pct ?? null,
-  };
 }
 
 function resolveTargetModel(
@@ -159,6 +144,9 @@ export function computeConfirmedPortfolioShift(params: {
   const changesApplied: string[] = [];
 
   if (hasSwitch) {
+    const maturingIdx = /maturity/i.test(combinedText)
+      ? nextHoldings.findIndex((h) => /matur/i.test(h.product_name))
+      : -1;
     const ilpHoldings = nextHoldings.filter(
       (h) => inferHoldingPillar(toHoldingRow(h)) === 'ilp',
     );
@@ -174,7 +162,23 @@ export function computeConfirmedPortfolioShift(params: {
       0,
     );
 
-    if (ilpTotal > 0) {
+    if (maturingIdx >= 0) {
+      const maturing = nextHoldings[maturingIdx];
+      nextHoldings[maturingIdx] = {
+        ...maturing,
+        category: 'Unit Trust',
+        pillar: 'investment',
+        source_system: 'GWAM iFUNDS / InvestChoice',
+        product_name: `iFUNDS ${model.name} (${model.code}) - Maturity Redeployment`,
+        annual_fee_pct: model.indicativeTerPct,
+        asset_class: 'Multi-Asset Income',
+        maturity_date: null,
+        as_of_at: confirmedAtIso,
+      };
+      changesApplied.push(
+        `Redeployed maturing proceeds into ${model.code} (${model.name})`,
+      );
+    } else if (ilpTotal > 0) {
       const globalEqPct = model.allocation.globalEquityPct;
       const asiaEqPct = model.allocation.hkChinaAsiaEquityPct;
       const bondPct = Math.max(0, 100 - globalEqPct - asiaEqPct);
@@ -239,26 +243,6 @@ export function computeConfirmedPortfolioShift(params: {
       changesApplied.push(
         `Rebalanced ILP holdings & future premiums to ${model.code} (${model.name})`,
       );
-    } else if (/maturity/i.test(combinedText)) {
-      const maturingIdx = nextHoldings.findIndex((h) =>
-        /matur/i.test(h.product_name),
-      );
-      if (maturingIdx >= 0) {
-        const maturing = nextHoldings[maturingIdx];
-        nextHoldings[maturingIdx] = {
-          ...maturing,
-          category: 'Unit Trust',
-          pillar: 'investment',
-          source_system: 'GWAM iFUNDS / InvestChoice',
-          product_name: `iFUNDS ${model.name} (${model.code}) - Maturity Redeployment`,
-          annual_fee_pct: model.indicativeTerPct,
-          asset_class: 'Multi-Asset Income',
-          as_of_at: confirmedAtIso,
-        };
-        changesApplied.push(
-          `Redeployed maturing proceeds into ${model.code} (${model.name})`,
-        );
-      }
     }
   }
 

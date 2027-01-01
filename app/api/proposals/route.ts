@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { deterministicUuid } from '@/data/ids'
 import { apiErrorResponse, readJsonBody, verifyCaseBelongsToClient } from '@/lib/api-helpers'
 import {
   getDemoSession,
@@ -7,6 +6,8 @@ import {
   localPinBypassEnabled,
   requireDemoMutationAccess,
   resolveCanonicalClientIdentifiers,
+  resolveClientUuid,
+  resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
 
@@ -15,6 +16,16 @@ export const dynamic = 'force-dynamic'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const emptyImpact = { annualFeeDeltaPct: 0, estimatedTaxSavingHkd: 0, monthlyIncomeBoostHkd: 0 }
+const ADVISOR_ONLY_PROPOSAL_STATUSES = new Set([
+  'Sent',
+  'Advisor Signed-Off',
+  'Approved',
+  'Approved for Execution',
+  'Supervisor Approved',
+  'With Provider: Awaiting confirmation',
+  'Confirmed',
+  'Ops Exception',
+])
 
 function applyClientIdFilter<
   T extends { eq: (col: string, val: string) => T; in: (col: string, vals: string[]) => T },
@@ -39,6 +50,7 @@ export async function GET(req: NextRequest) {
 
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
+    const surface = await resolveDemoSurface(req)
     const clientId = req.nextUrl.searchParams.get('clientId')
     if (clientId && !isClientAuthorizedForId(session, clientId, localBypass)) {
       return NextResponse.json({ error: 'Forbidden: cross-client proposals access denied' }, { status: 403 })
@@ -48,7 +60,7 @@ export async function GET(req: NextRequest) {
     }
 
     const supabase = getSupabaseAdmin()
-    let query = supabase.from('proposals').select('*, proposal_comments(*)').order('updated_at', { ascending: false })
+    let query = supabase.from('proposals').select('*').order('updated_at', { ascending: false })
     if (clientId) {
       query = applyClientIdFilter(query, clientId)
     } else if (!localBypass && session?.role === 'client' && session.clientId) {
@@ -56,9 +68,17 @@ export async function GET(req: NextRequest) {
     }
     const { data, error } = await query
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const rows = (data || []).filter((p) =>
-      isClientAuthorizedForId(session, String((p as { client_id?: string }).client_id || ''), localBypass),
-    )
+    const rows = (data || []).filter((p) => {
+      if (!isClientAuthorizedForId(session, String((p as { client_id?: string }).client_id || ''), localBypass)) {
+        return false
+      }
+      if (surface === 'client') {
+        const rec = p as { status?: string; rail_status?: string; initiated_by?: string }
+        const effectiveStatus = rec.rail_status || rec.status || 'Draft'
+        if (effectiveStatus === 'Draft' && rec.initiated_by === 'Advisor') return false
+      }
+      return true
+    })
     return NextResponse.json({ proposals: rows })
   } catch (error) {
     return apiErrorResponse(error, 'Unable to load proposals')
@@ -72,13 +92,38 @@ export async function POST(req: NextRequest) {
     const parsed = await readJsonBody(req)
     if (!parsed.ok) return parsed.response
     const body = parsed.data
-    if (!body.client_id || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
+    const rawClientId = String(body.client_id || '').trim()
+    if (!rawClientId || !body.title) return NextResponse.json({ error: 'client_id and title are required' }, { status: 400 })
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
-    if (!isClientAuthorizedForId(session, String(body.client_id), localBypass)) {
+    if (!isClientAuthorizedForId(session, rawClientId, localBypass)) {
       return NextResponse.json({ error: 'Forbidden: cross-client proposal creation denied' }, { status: 403 })
     }
-    const initiatedBy = body.initiated_by === 'Client' ? 'Client' : 'Advisor'
+    const clientId = resolveClientUuid(rawClientId)
+    const surface = await resolveDemoSurface(req)
+    const isAdvisor = surface === 'advisor'
+
+    const requestedStatus = body.status ? String(body.status) : 'Draft'
+    const requestedRailStatus =
+      body.rail_status !== undefined || body.railStatus !== undefined
+        ? String(body.rail_status ?? body.railStatus)
+        : undefined
+
+    if (!isAdvisor) {
+      if (
+        ADVISOR_ONLY_PROPOSAL_STATUSES.has(requestedStatus) ||
+        (requestedRailStatus !== undefined && ADVISOR_ONLY_PROPOSAL_STATUSES.has(requestedRailStatus))
+      ) {
+        return NextResponse.json(
+          { error: 'Forbidden: advisor privileges required for this proposal status' },
+          { status: 403 },
+        )
+      }
+    }
+
+    const initiatedBy = isAdvisor
+      ? body.initiated_by === 'Client' ? 'Client' : 'Advisor'
+      : 'Client'
     const supabase = getSupabaseAdmin()
     const rawCaseId = body.case_id ?? body.caseId
     const normalizedCaseId =
@@ -87,19 +132,21 @@ export async function POST(req: NextRequest) {
       const caseBlock = await verifyCaseBelongsToClient(
         supabase,
         normalizedCaseId,
-        String(body.client_id),
+        clientId,
       )
       if (caseBlock) return caseBlock
     }
     const row: Record<string, unknown> = {
-      id: deterministicUuid(`proposal:${body.client_id}:${Date.now()}`),
-      client_id: body.client_id,
+      id: crypto.randomUUID(),
+      client_id: clientId,
       title: String(body.title),
       initiated_by: initiatedBy,
-      status: body.status || 'Draft',
+      status: isAdvisor ? requestedStatus : 'Draft',
       recommended_actions: body.recommended_actions || [],
       projected_impact: body.projected_impact || emptyImpact,
-      advisor_suitability_rationale: body.advisor_suitability_rationale || 'Advisor suitability sign-off is still required. No transaction is executed by this draft.',
+      advisor_suitability_rationale: isAdvisor
+        ? body.advisor_suitability_rationale || 'Advisor suitability sign-off is still required. No transaction is executed by this draft.'
+        : 'Client draft submitted for advisor suitability review. No transaction is executed by this draft.',
       pdf_email_draft: body.pdf_email_draft || '',
       is_seed_data: false,
       updated_at: new Date().toISOString(),
@@ -110,11 +157,14 @@ export async function POST(req: NextRequest) {
       row.case_id = null
     }
     if (body.plan_version !== undefined || body.planVersion !== undefined) {
-      row.plan_version = Number(body.plan_version ?? body.planVersion)
+      const parsedVer = Number(body.plan_version ?? body.planVersion)
+      if (Number.isFinite(parsedVer) && parsedVer >= 1) {
+        row.plan_version = Math.round(parsedVer)
+      }
     }
     if (body.pillar !== undefined) row.pillar = body.pillar
-    if (body.rail_status !== undefined || body.railStatus !== undefined) {
-      row.rail_status = body.rail_status ?? body.railStatus
+    if (requestedRailStatus !== undefined) {
+      row.rail_status = isAdvisor ? requestedRailStatus : 'Draft'
     }
     if (body.external_rail_name !== undefined || body.externalRailName !== undefined) {
       row.external_rail_name = body.external_rail_name ?? body.externalRailName
@@ -133,66 +183,9 @@ export async function POST(req: NextRequest) {
     }
     const { error } = await supabase.from('proposals').insert(row)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await boostClientDraft(String(row.client_id), initiatedBy)
-    const comment =
-      body.comment && typeof body.comment === 'object' && !Array.isArray(body.comment)
-        ? (body.comment as { message?: unknown; author_role?: unknown })
-        : null
-    if (comment?.message) {
-      await supabase.from('proposal_comments').insert({
-        proposal_id: row.id,
-        author_role: comment.author_role || initiatedBy,
-        message: String(comment.message),
-      })
-    }
+    await boostClientDraft(clientId, initiatedBy)
     return NextResponse.json({ proposal: row }, { status: 201 })
   } catch (error) {
     return apiErrorResponse(error, 'Unable to create proposal')
-  }
-}
-
-export async function PATCH(req: NextRequest) {
-  try {
-    const authBlock = await requireDemoMutationAccess(req)
-    if (authBlock) return authBlock
-    const parsed = await readJsonBody(req)
-    if (!parsed.ok) return parsed.response
-    const body = parsed.data
-    if (!body.id) return NextResponse.json({ error: 'Proposal id is required' }, { status: 400 })
-    const supabase = getSupabaseAdmin()
-    const session = await getDemoSession(req)
-    const localBypass = localPinBypassEnabled(req)
-    const { data: existingProposal, error: lookupError } = await supabase
-      .from('proposals')
-      .select('id, client_id')
-      .eq('id', body.id)
-      .maybeSingle()
-    if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 })
-    if (!existingProposal) return NextResponse.json({ error: 'Proposal not found' }, { status: 404 })
-    if (!isClientAuthorizedForId(session, String(existingProposal.client_id), localBypass)) {
-      return NextResponse.json({ error: 'Forbidden: cross-client proposal update denied' }, { status: 403 })
-    }
-    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
-    for (const key of ['title', 'status', 'initiated_by', 'recommended_actions', 'projected_impact', 'advisor_suitability_rationale', 'pdf_email_draft'] as const) {
-      if (body[key] !== undefined) patch[key] = body[key]
-    }
-    const { data, error } = await supabase.from('proposals').update(patch).eq('id', body.id).select('*').single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    const initiatedBy = String(body.initiated_by || data.initiated_by || '')
-    if (initiatedBy === 'Client' || body.client_draft === true) await boostClientDraft(data.client_id, 'Client')
-    const comment =
-      body.comment && typeof body.comment === 'object' && !Array.isArray(body.comment)
-        ? (body.comment as { message?: unknown; author_role?: unknown })
-        : null
-    if (comment?.message) {
-      await supabase.from('proposal_comments').insert({
-        proposal_id: body.id,
-        author_role: comment.author_role || 'Advisor',
-        message: String(comment.message),
-      })
-    }
-    return NextResponse.json({ proposal: data })
-  } catch (error) {
-    return apiErrorResponse(error, 'Unable to update proposal')
   }
 }

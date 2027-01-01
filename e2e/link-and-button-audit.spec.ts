@@ -46,13 +46,32 @@ test.describe('PR 9 Full-Site Link, Functional Control & Zero-Banking Audit', ()
     await expect(page.getByRole('dialog', { name: /Workspace Settings/i })).toBeVisible();
     await settingsBtn.click(); // close
 
-    // Test high-velocity filter pills
+    // Open Priority queue before testing high-velocity filter pills
+    const priorityQueueBtn = page.getByRole('button', { name: /Priority queue/i }).first();
+    if (await priorityQueueBtn.isVisible()) {
+      await priorityQueueBtn.click();
+    }
     for (const pillName of [/Maturing Soon/i, /Age-Band Step-Up/i, /Pre-Retirement/i, /No Manulife Cover/i, /All Clients/i]) {
       const pill = page.getByRole('button', { name: pillName }).first();
       if (await pill.isVisible()) {
         await pill.click();
       }
     }
+
+    // Verify Notification Bell & Settings Gear popovers also open cleanly on client workspace
+    await page.goto('/advisor/clients/kelvin-wong');
+    await page.waitForLoadState('networkidle');
+    const clientNotifBtn = page.getByRole('button', { name: /Advisor notifications/i }).first();
+    await expect(clientNotifBtn).toBeVisible();
+    await clientNotifBtn.click();
+    await expect(page.getByRole('dialog', { name: /Live Advisor Alerts/i })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    const clientSettingsBtn = page.getByRole('button', { name: /Workspace and Demo Settings/i }).first();
+    await expect(clientSettingsBtn).toBeVisible();
+    await clientSettingsBtn.click();
+    await expect(page.getByRole('dialog', { name: /Workspace Settings/i })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     expect(pageErrors).toEqual([]);
     expect(failedResponses).toEqual([]);

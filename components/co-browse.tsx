@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect } from 'react'
 import { ArrowLeft, BadgeCheck } from 'lucide-react'
 import { refreshClients, resetLocalDemo, selectPersona, useDemoState } from '@/lib/demo-state'
+import { extractFirstName } from '@/lib/format'
 import { ManulifeLogo } from './manulife-logo'
 import { LanguageAndA11yControls, useHkLocale } from '@/components/one-manulife/LanguageAndA11yProvider'
 import type { HkLocale } from '@/lib/i18n/hkCopy'
@@ -64,7 +65,7 @@ const COBROWSE_COPY: Record<
   },
 }
 
-export function CoBrowse({ id }: { id: string }) {
+export function CoBrowse({ id, embedStage = false }: { id: string; embedStage?: boolean }) {
   const demo = useDemoState()
   const { locale } = useHkLocale()
   const t = COBROWSE_COPY[locale]
@@ -99,10 +100,14 @@ export function CoBrowse({ id }: { id: string }) {
   if (!demo.loaded) return <main className="cobrowse"><p className="empty-state">{t.loading}</p></main>
   if (!person) return <main className="cobrowse"><p className="empty-state">{demo.error || t.notFound}</p></main>
 
+  const returnHref = embedStage
+    ? `/advisor?embed=stage&clientId=${person.id}`
+    : `/advisor/clients/${person.id}`
+
   return (
     <main className="cobrowse">
       <div className="cobrowse-top">
-        <Link href={`/advisor/clients/${person.id}`}><ArrowLeft size={15}/> {t.backToWorkspace}</Link>
+        <Link href={returnHref}><ArrowLeft size={15}/> {t.backToWorkspace}</Link>
         <div className="cobrowse-brand"><ManulifeLogo/></div>
         <div className="flex items-center gap-3">
           <LanguageAndA11yControls compact />
@@ -111,7 +116,7 @@ export function CoBrowse({ id }: { id: string }) {
       </div>
       <div className="cobrowse-content">
         <div className="eyebrow"><span/> {t.eyebrow}</div>
-        <h1>{t.greeting(person.full_name.split(' ')[0])}</h1>
+        <h1>{t.greeting(extractFirstName(person.full_name))}</h1>
         <p>{t.intro}</p>
         <CoBrowseChapterDeck
           person={person}

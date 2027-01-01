@@ -6,6 +6,7 @@ import {
   hasClientPrivateAccess,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { advisorHealthClaimSummary } from '@/lib/health-claim-privacy'
@@ -28,8 +29,9 @@ export async function GET(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
 
-    const clientId = req.nextUrl.searchParams.get('clientId')
-    if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const rawClientId = req.nextUrl.searchParams.get('clientId')
+    if (!rawClientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const clientId = resolveClientUuid(rawClientId)
 
     const surface = await resolveDemoSurface(req)
     const session = await getDemoSession(req)
@@ -77,16 +79,17 @@ export async function POST(req: NextRequest) {
     const parsed = await readJsonBody(req)
     if (!parsed.ok) return parsed.response
     const body = parsed.data
-    const clientId = String(body.clientId || body.client_id || '')
+    const rawClientId = String(body.clientId || body.client_id || '')
     const diagnosis = String(body.diagnosis_or_treatment_private || '')
     const provider = String(body.provider_name || '')
     const amount = Number(body.amount_hkd)
-    if (!clientId || !diagnosis || !provider || !Number.isFinite(amount) || amount <= 0) {
+    if (!rawClientId || !diagnosis || !provider || !Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json(
         { error: 'client_id, diagnosis_or_treatment_private, provider_name, and positive amount_hkd are required' },
         { status: 400 },
       )
     }
+    const clientId = resolveClientUuid(rawClientId)
 
     if ((await resolveDemoSurface(req)) !== 'client' || !(await hasClientPrivateAccess(req, clientId))) {
       return NextResponse.json(

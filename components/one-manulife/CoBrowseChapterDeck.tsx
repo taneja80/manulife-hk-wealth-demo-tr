@@ -146,6 +146,7 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
               holdings={person.holdings}
               mpfShared={mpfShared}
               surface="co_browse"
+              readOnly
               onMutated={onRefresh}
             />
             <RetirementReadinessCard
@@ -156,6 +157,7 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
               holdings={person.holdings}
               mpfShared={mpfShared}
               surface="co_browse"
+              readOnly
               onTimelineMutated={onRefresh}
             />
           </div>
@@ -199,6 +201,7 @@ export function CoBrowseChapterDeck({ person, onRefresh }: CoBrowseChapterDeckPr
             </div>
 
             <ExternalPolicyXRayPanel
+              key={person.id}
               clientId={person.id}
               clientName={person.full_name}
               caseId={caseRecord?.id}

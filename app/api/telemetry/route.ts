@@ -7,6 +7,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -103,7 +104,7 @@ export async function POST(request: NextRequest) {
       metadata?: Record<string, unknown>;
     }>(request);
     if (!parsed.ok) return parsed.response;
-    const { session_id, client_id, event_name, metadata } = parsed.data;
+    const { session_id, client_id: rawClientId, event_name, metadata } = parsed.data;
 
     if (!session_id || !event_name) {
       return NextResponse.json(
@@ -112,10 +113,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (client_id !== undefined && client_id !== null && String(client_id).trim() !== '') {
+    const resolvedClientId =
+      rawClientId !== undefined && rawClientId !== null && String(rawClientId).trim() !== ''
+        ? resolveClientUuid(String(rawClientId).trim())
+        : null;
+
+    if (resolvedClientId) {
       const session = await getDemoSession(request);
       const localBypass = localPinBypassEnabled(request);
-      if (!isClientAuthorizedForId(session, String(client_id), localBypass)) {
+      if (!isClientAuthorizedForId(session, resolvedClientId, localBypass)) {
         return NextResponse.json(
           { error: 'Forbidden: cross-client telemetry write denied' },
           { status: 403 },
@@ -126,7 +132,7 @@ export async function POST(request: NextRequest) {
     const supabase = getSupabaseAdmin();
     const { error } = await supabase.from('demo_events').insert({
       session_id,
-      client_id: client_id || null,
+      client_id: resolvedClientId,
       event_name,
       metadata: metadata || {},
     });

@@ -3,6 +3,7 @@ import { apiErrorResponse, readJsonBody } from '@/lib/api-helpers';
 import {
   enforceAiRateLimit,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth';
 import { getSupabaseAdmin } from '@/lib/supabase';
@@ -16,6 +17,37 @@ import {
 import { generateGroundedVertexText } from '@/lib/ai/vertexText';
 
 export const dynamic = 'force-dynamic';
+
+const ALLOWED_NOTE_CATEGORIES: readonly AdvisorNoteCategory[] = [
+  'Meeting Summary',
+  'Life Goal',
+  'Preference',
+  'Objection',
+  'Follow-Up',
+];
+
+const ALLOWED_NOTE_CHANNELS = [
+  'F2F Meeting',
+  'Face-to-Face',
+  'Phone Call',
+  'WhatsApp',
+  'Video Call',
+  'Email',
+  'Digital Signal',
+  'Meeting',
+] as const;
+
+function safeNoteCategory(raw: unknown): AdvisorNoteCategory {
+  const s = String(raw || '').trim();
+  return (ALLOWED_NOTE_CATEGORIES as readonly string[]).includes(s)
+    ? (s as AdvisorNoteCategory)
+    : 'Meeting Summary';
+}
+
+function safeNoteChannel(raw: unknown): string {
+  const s = String(raw || '').trim();
+  return (ALLOWED_NOTE_CHANNELS as readonly string[]).includes(s) ? s : 'F2F Meeting';
+}
 
 async function assertAdvisorAccess(request: NextRequest): Promise<NextResponse | null> {
   const authBlock = await requireDemoMutationAccess(request);
@@ -38,10 +70,11 @@ export async function GET(request: NextRequest) {
   if (blocked) return blocked;
 
   try {
-    const clientId = request.nextUrl.searchParams.get('clientId');
-    if (!clientId) {
+    const rawClientId = request.nextUrl.searchParams.get('clientId');
+    if (!rawClientId) {
       return NextResponse.json({ error: 'clientId is required' }, { status: 400 });
     }
+    const clientId = resolveClientUuid(rawClientId);
 
     const supabase = getSupabaseAdmin();
     const { data, error } = await supabase
@@ -94,7 +127,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.ok) return parsed.response;
     const {
       action = 'create',
-      client_id,
+      client_id: rawClientId,
       raw_text,
       summary,
       channel = 'F2F Meeting',
@@ -150,7 +183,7 @@ RULES:
           if (parsed.cleanedSummary && Array.isArray(parsed.structuredBullets)) {
             structured = {
               cleanedSummary: repairCurrencyArtifacts(String(parsed.cleanedSummary)),
-              noteCategory: parsed.noteCategory || deterministicFallback.noteCategory,
+              noteCategory: safeNoteCategory(parsed.noteCategory || deterministicFallback.noteCategory),
               pillarTag:
                 ['all', 'life', 'ilp', 'mpf', 'investment'].includes(parsed.pillarTag)
                   ? parsed.pillarTag
@@ -176,9 +209,10 @@ RULES:
 
     // MODE 2: Persist Advisor Discussion Note to Supabase
     const textToSave = repairCurrencyArtifacts(String(summary || raw_text || '').trim());
-    if (!client_id || !textToSave) {
+    if (!rawClientId || !textToSave) {
       return NextResponse.json({ error: 'client_id and summary are required' }, { status: 400 });
     }
+    const client_id = resolveClientUuid(rawClientId);
 
     const safeBullets = Array.isArray(structured_bullets)
       ? structured_bullets.map((b) => repairCurrencyArtifacts(String(b)))
@@ -199,9 +233,9 @@ RULES:
       .from('crm_notes')
       .insert({
         client_id,
-        channel,
+        channel: safeNoteChannel(channel),
         summary: textToSave,
-        note_category,
+        note_category: safeNoteCategory(note_category),
         pillar_tag: safePillarTag,
         include_in_ai_memory: safeIncludeInAi,
         contains_health_redaction_flag: healthScan.hasHealthPhi,

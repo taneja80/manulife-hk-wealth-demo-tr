@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ConsentRecord } from '@/lib/types/one-manulife';
 import { broadcastOneManulifeSync } from '@/lib/types/one-manulife';
 import { isConsentActive } from '@/lib/quant/holisticSummary';
@@ -30,10 +30,16 @@ export function AdvisorMpfConsentBanner({
 
   const mpfConsent = consents.find((c) => c.pillar === 'mpf');
   const mpfUnshared = !isConsentActive(consents || [], 'mpf', 'advisor');
+  const requestedAt = mpfConsent?.access_requested_at;
+
+  useEffect(() => {
+    setSentLocal(false);
+    setErrorMsg(null);
+  }, [clientId, requestedAt]);
 
   if (!mpfUnshared) return null;
 
-  const alreadyRequested = sentLocal || Boolean(mpfConsent?.access_requested_at);
+  const alreadyRequested = sentLocal || Boolean(requestedAt);
 
   async function requestMpfAccess() {
     setBusy(true);

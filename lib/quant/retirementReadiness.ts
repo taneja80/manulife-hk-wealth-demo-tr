@@ -50,34 +50,41 @@ export function calculateRetirementReadiness(params: {
     targetRetirementAge = 65,
   } = params;
 
-  const yearsToRetirement = Math.max(1, targetRetirementAge - age);
+  const safeAge = Number.isFinite(Number(age)) ? Number(age) : 45;
+  const safeTargetAge = Number.isFinite(Number(targetRetirementAge)) ? Number(targetRetirementAge) : 65;
+  const safeIncome = Math.max(0, Number.isFinite(Number(annualIncomeHkd)) ? Number(annualIncomeHkd) : 0);
+  const safeMonthly = Math.max(0, Number.isFinite(Number(monthlyRetirementContributionHkd)) ? Number(monthlyRetirementContributionHkd) : 15000);
+
+  const yearsToRetirement = Math.max(0, safeTargetAge - safeAge);
   const drawdownYears = 23; // HK longevity planning (to age ~88)
   const realReturn = 0.04; // 4% illustrative net real growth
 
   // Target monthly income: user override or 50% of current income (bounded HK$25k - HK$65k)
+  const rawOverrideTarget = Number(params.targetMonthlyIncomeHkd);
   const targetMonthlyIncomeHkd =
-    params.targetMonthlyIncomeHkd ??
-    Math.min(65000, Math.max(25000, Math.round((annualIncomeHkd * 0.45) / 12 / 1000) * 1000));
+    params.targetMonthlyIncomeHkd !== undefined && Number.isFinite(rawOverrideTarget) && rawOverrideTarget > 0
+      ? rawOverrideTarget
+      : Math.min(65000, Math.max(25000, Math.round((safeIncome * 0.45) / 12 / 1000) * 1000));
   const targetNestEggHkd = Math.max(6480000, targetMonthlyIncomeHkd * 12 * drawdownYears * 0.85);
 
   const mpfVal = mpfShared
     ? holdings
         .filter((h) => inferHoldingPillar(h) === 'mpf')
-        .reduce((s, h) => s + Number(h.market_value_hkd), 0)
+        .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0)
     : 0;
   const nonMpfWealth = holdings
     .filter((h) => inferHoldingPillar(h) !== 'mpf')
-    .reduce((s, h) => s + Number(h.market_value_hkd), 0);
+    .reduce((s, h) => s + Number(h.market_value_hkd || 0), 0);
 
   // Assume 70% of consented non-MPF wealth + 100% of consented MPF contributes to retirement pool
   const currentBase = mpfVal + nonMpfWealth * 0.7;
 
-  // Compound current base + monthly contributions
-  const fvBase = currentBase * Math.pow(1 + realReturn, yearsToRetirement);
+  // Compound current base + monthly contributions (no compounding when already at/past target age)
+  const fvBase = yearsToRetirement === 0 ? currentBase : currentBase * Math.pow(1 + realReturn, yearsToRetirement);
   const fvContrib =
-    monthlyRetirementContributionHkd *
-    12 *
-    ((Math.pow(1 + realReturn, yearsToRetirement) - 1) / realReturn);
+    yearsToRetirement === 0
+      ? 0
+      : safeMonthly * 12 * ((Math.pow(1 + realReturn, yearsToRetirement) - 1) / realReturn);
 
   const projectedNestEggHkd = Math.round(fvBase + fvContrib);
   const projectedMonthlyIncomeHkd = Math.round(projectedNestEggHkd / (drawdownYears * 12 * 0.85));
@@ -95,7 +102,7 @@ export function calculateRetirementReadiness(params: {
     monthlyIncomeGapHkd,
     yearsToRetirement,
     assumptions: {
-      targetRetirementAge,
+      targetRetirementAge: safeTargetAge,
       drawdownYears,
       illustrativeRealReturnPct: 4.0,
       hkBenchmarkNote: 'Anchored to HK retirement reserve guideline (HK$6.48M+ baseline, longevity to age 88).',
@@ -104,9 +111,9 @@ export function calculateRetirementReadiness(params: {
       ? 'Partial View — MPF not shared. Share your Manulife MPF balance with your advisor to unlock your complete Retirement Readiness Index, fee-overlap check, and HK$60,000 TVC tax optimization. Health & claims data remains strictly private.'
       : null,
     whyAmISeeingThis: {
-      ruleName: 'Retirement Readiness Index (Deterministic Projection)',
+      ruleName: 'Retirement Readiness Index (Illustrative Projection)',
       dataUsed: [
-        `Age ${age} -> Target Age ${targetRetirementAge} (${yearsToRetirement} yrs)`,
+        `Age ${safeAge} -> Target Age ${safeTargetAge} (${yearsToRetirement} yrs)`,
         mpfShared ? `Consented MPF Balance: HK$${mpfVal.toLocaleString()}` : 'MPF Excluded (Not Shared)',
         `Consented Wealth Base (70% retirement weighting): HK$${Math.round(nonMpfWealth * 0.7).toLocaleString()}`,
       ],

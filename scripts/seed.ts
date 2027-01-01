@@ -33,7 +33,28 @@ function insertSql(table: string, rows: Array<Record<string, unknown>>) {
   return `insert into ${table} (${columns.join(', ')}) values\n${values};\n`
 }
 
+function normalizeHoldingRows() {
+  return SEED_PERSONAS.flatMap((person) =>
+    person.holdings.map((row) => ({
+      ...row,
+      client_id: person.id,
+      maturity_date: row.maturity_date ?? null,
+    })),
+  )
+}
+
+function normalizeNoteRows() {
+  return SEED_PERSONAS.flatMap((person) =>
+    person.crm_notes.map((row) => ({
+      ...row,
+      client_id: person.id,
+      is_seed_data: true,
+    })),
+  )
+}
+
 if (process.argv.includes('--sql')) {
+  const seedIdsSql = SEED_PERSONAS.map((person) => sqlValue(person.id)).join(', ')
   const clientRows = SEED_PERSONAS.map((person) => ({
     id: person.id, full_name: person.full_name, age: person.age, cohort: person.cohort, occupation: person.occupation,
     household_summary: person.household_summary, annual_income_hkd: person.annual_income_hkd, risk_profile: person.risk_profile,
@@ -41,13 +62,13 @@ if (process.argv.includes('--sql')) {
     digital_intent_score: person.digital_intent_score, lapse_risk_flag: person.lapse_risk_flag, is_seed_data: true,
   }))
   const sql = [
-    'delete from clients where is_seed_data = true;',
+    `delete from clients where id in (${seedIdsSql});`,
     'delete from competitor_battlecards where id is not null;',
     insertSql('clients', clientRows),
-    insertSql('holdings', SEED_PERSONAS.flatMap((person) => person.holdings.map((row) => ({ ...row, client_id: person.id })))),
+    insertSql('holdings', normalizeHoldingRows()),
     insertSql('policies', SEED_PERSONAS.flatMap((person) => person.policies.map((row) => ({ ...row, client_id: person.id })))),
     insertSql('goals', SEED_PERSONAS.flatMap((person) => person.goals.map((row) => ({ ...row, client_id: person.id })))),
-    insertSql('crm_notes', SEED_PERSONAS.flatMap((person) => person.crm_notes.map((row) => ({ ...row, client_id: person.id })))),
+    insertSql('crm_notes', normalizeNoteRows()),
     insertSql('proposals', SEED_PERSONAS.flatMap((person) => person.proposals.map((row) => ({ ...row, client_id: person.id, is_seed_data: true })))),
     insertSql('competitor_battlecards', SEED_BATTLECARDS.map((card) => ({ ...card }))),
   ].join('\n')
@@ -57,18 +78,19 @@ if (process.argv.includes('--sql')) {
 
 loadEnvLocal()
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env['NEXT_PUBLIC_SUPABASE_URL']
-const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env['SUPABASE_SERVICE_ROLE_KEY']
+const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY
 
 if (!url || !key) {
-  console.error('Missing runtime secrets: NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY')
+  console.error('Missing runtime secrets: SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY')
   process.exit(1)
 }
 
 const supabase = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
 
 async function main() {
-  const { error: deleteClientsError } = await supabase.from('clients').delete().eq('is_seed_data', true)
+  const seedIds = SEED_PERSONAS.map((person) => person.id)
+  const { error: deleteClientsError } = await supabase.from('clients').delete().in('id', seedIds)
   if (deleteClientsError) throw new Error(deleteClientsError.message)
   const { error: deleteCardsError } = await supabase.from('competitor_battlecards').delete().not('id', 'is', null)
   if (deleteCardsError) throw new Error(deleteCardsError.message)
@@ -92,10 +114,10 @@ async function main() {
   )
   if (clientError) throw new Error(clientError.message)
 
-  const holdings = SEED_PERSONAS.flatMap((person) => person.holdings.map((holding) => ({ ...holding, client_id: person.id })))
+  const holdings = normalizeHoldingRows()
   const policies = SEED_PERSONAS.flatMap((person) => person.policies.map((policy) => ({ ...policy, client_id: person.id })))
   const goals = SEED_PERSONAS.flatMap((person) => person.goals.map((item) => ({ ...item, client_id: person.id })))
-  const notes = SEED_PERSONAS.flatMap((person) => person.crm_notes.map((item) => ({ ...item, client_id: person.id })))
+  const notes = normalizeNoteRows()
   const proposals = SEED_PERSONAS.flatMap((person) => person.proposals.map((item) => ({ ...item, client_id: person.id, is_seed_data: true })))
 
   const batches: Array<[string, unknown[]]> = [

@@ -107,7 +107,19 @@ function noteReferencesExcludedPillar(note: AdvisorCrmNote, excludedPillars: Pil
   if (excludedPillars.includes('life') && /\b(whole life|term life|critical illness|endowment)\b|人壽|危疾/.test(text)) {
     return true;
   }
+  if (excludedPillars.includes('health') && /\b(vhis|medical|health policy|clinic|hospital)\b|自願醫保|醫保|醫療/.test(text)) {
+    return true;
+  }
   return false;
+}
+
+function escapeXml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
 /**
@@ -217,10 +229,10 @@ export function formatAdvisorNotesXmlBlock(notes: SanitizedAdvisorNoteForAi[]): 
   const lines = notes.map((n) => {
     const bullets =
       n.structuredBullets.length > 0
-        ? `\n    <bullets>${n.structuredBullets.map((b) => `\n      - ${b.replace(/[<>]/g, '')}`).join('')}\n    </bullets>`
+        ? `\n    <bullets>${n.structuredBullets.map((b) => `\n      - ${escapeXml(b)}`).join('')}\n    </bullets>`
         : '';
-    return `  <note citation="${n.citationLabel}" category="${n.category}" pillar="${n.pillarTag}" channel="${n.channel}">
-    <summary>${n.summary.replace(/[<>]/g, '')}</summary>${bullets}
+    return `  <note citation="${escapeXml(n.citationLabel)}" category="${escapeXml(n.category)}" pillar="${escapeXml(n.pillarTag)}" channel="${escapeXml(n.channel)}">
+    <summary>${escapeXml(n.summary)}</summary>${bullets}
   </note>`;
   });
 

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import type { DemoSurface, PrivateHealthClaim } from '@/lib/types/one-manulife';
 import { formatHkdCompact, formatAsOf, broadcastOneManulifeSync } from '@/lib/types/one-manulife';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
+import { useOneManulifeSync, type OneManulifeSyncMessage } from './useOneManulifeSync';
 
 interface PrivateHealthVaultProps {
   clientId: string;
@@ -30,6 +31,7 @@ export function PrivateHealthVault({
   surface,
 }: PrivateHealthVaultProps) {
   const [claims, setClaims] = useState<PrivateHealthClaim[]>([]);
+  const [restrictedBySession, setRestrictedBySession] = useState(false);
   const [loading, setLoading] = useState(true);
   const [networkQuery, setNetworkQuery] = useState('');
   const [providerName, setProviderName] = useState('Gleneagles Hospital Hong Kong');
@@ -38,6 +40,7 @@ export function PrivateHealthVault({
   const [allowStatusFlag, setAllowStatusFlag] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedbackIsError, setFeedbackIsError] = useState(false);
 
   const loadClaims = useCallback(async () => {
     if (surface !== 'client') return;
@@ -49,9 +52,16 @@ export function PrivateHealthVault({
       });
       if (!res.ok) throw new Error('Failed to load claims');
       const data = await res.json();
-      setClaims(Array.isArray(data.claims) ? data.claims : []);
+      if (!Array.isArray(data.claims)) {
+        setRestrictedBySession(true);
+        setClaims([]);
+      } else {
+        setRestrictedBySession(false);
+        setClaims(data.claims);
+      }
     } catch {
       setClaims([]);
+      setRestrictedBySession(false);
     } finally {
       setLoading(false);
     }
@@ -60,6 +70,23 @@ export function PrivateHealthVault({
   useEffect(() => {
     loadClaims();
   }, [loadClaims]);
+
+  const handleSync = useCallback(
+    (msg: OneManulifeSyncMessage) => {
+      if (
+        msg.type === 'HEALTH_CLAIM_UPDATED' ||
+        msg.type === 'CONSENT_UPDATED' ||
+        msg.type === 'CLIENT_REFRESH' ||
+        msg.type === 'STAGE_RESET_DEMO'
+      ) {
+        if (!('clientId' in msg) || !msg.clientId || msg.clientId === clientId) {
+          void loadClaims();
+        }
+      }
+    },
+    [clientId, loadClaims]
+  );
+  useOneManulifeSync(handleSync);
 
   // Hard client-side defense-in-depth (server already blocks non-client surfaces)
   if (surface !== 'client') {
@@ -79,6 +106,7 @@ export function PrivateHealthVault({
     if (!treatment.trim() || !amountHkd) return;
     setSubmitting(true);
     setFeedback(null);
+    setFeedbackIsError(false);
     try {
       const res = await fetch('/api/health-claims', {
         method: 'POST',
@@ -97,13 +125,15 @@ export function PrivateHealthVault({
       if (!res.ok) throw new Error('Submit failed');
       setTreatment('');
       setAmountHkd('');
+      setFeedbackIsError(false);
       setFeedback(
-        'Claim submitted securely to LifeCo Health & Claims. Medical details remain hidden from your advisor and AI.'
+        'Claim submitted securely to Manulife Health & Claims. Medical details remain hidden from your advisor and AI.'
       );
       broadcastOneManulifeSync({ type: 'HEALTH_CLAIM_UPDATED', clientId, pillar: 'health' });
       void logDemoEvent('health_claim_submitted', { allowStatusFlag }, clientId);
       await loadClaims();
     } catch {
+      setFeedbackIsError(true);
       setFeedback('Unable to submit health claim right now.');
     } finally {
       setSubmitting(false);
@@ -119,7 +149,7 @@ export function PrivateHealthVault({
       {/* Privacy Guarantee Banner */}
       <div className="bg-[#E6FAF8] border border-[#B2ECE7] border-l-4 border-l-[#06C7BA] px-4 py-3 text-xs text-[#1E202B]">
         <strong>Private Health Vault (Client-Only):</strong> Your medical records, diagnoses, and claim receipts
-        go directly to <strong>LifeCo Health &amp; Claims</strong>. They never appear in your shared annual review
+        go directly to <strong>Manulife Health &amp; Claims</strong>. They never appear in your shared annual review
         plan, advisor workspace, or AI prompts.
       </div>
 
@@ -151,7 +181,7 @@ export function PrivateHealthVault({
           </div>
           <div>
             <div className="text-[#A8B0C2] uppercase text-[10px]">Authoritative System</div>
-            <div className="font-bold text-sm mt-0.5">LifeCo Health &amp; Claims</div>
+            <div className="font-bold text-sm mt-0.5">Manulife Health &amp; Claims</div>
           </div>
         </div>
       </div>
@@ -162,6 +192,23 @@ export function PrivateHealthVault({
           <h4 className="text-sm font-bold text-[#282B3E] mb-3">My Private Health Claims</h4>
           {loading ? (
             <p className="text-xs text-[#5B6172]">Loading private claims...</p>
+          ) : restrictedBySession ? (
+            <div className="p-3.5 bg-[#FFF8EE] border border-[#F3D8B0] border-l-4 border-l-[#E89B2D] space-y-2 text-xs text-[#7A4500]">
+              <div className="font-bold">Protected by Client-Only Privacy Boundary</div>
+              <p className="leading-relaxed">
+                You are viewing this preview from an advisor-authenticated session, so private medical claim
+                records and submissions remain locked. Open the dedicated Client Portal session to view or
+                submit private claims.
+              </p>
+              <a
+                href={`/client?clientId=${encodeURIComponent(clientId)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center min-h-[36px] px-3 py-1.5 bg-[#282B3E] text-white font-semibold"
+              >
+                Open Client Portal ↗
+              </a>
+            </div>
           ) : claims.length === 0 ? (
             <p className="text-xs text-[#5B6172]">No health claims submitted yet.</p>
           ) : (
@@ -216,7 +263,7 @@ export function PrivateHealthVault({
 
           <div>
             <label htmlFor="claim-treatment" className="block text-xs font-semibold text-[#282B3E] mb-1">
-              Treatment / Diagnosis Description (Private to LifeCo Health)
+              Treatment / Diagnosis Description (Private to Manulife Health)
             </label>
             <input
               id="claim-treatment"
@@ -260,17 +307,28 @@ export function PrivateHealthVault({
           </label>
 
           {feedback ? (
-            <div className="p-2.5 bg-[#E9F7F0] border border-[#BFE8D3] text-xs text-[#007A40]">
+            <div
+              role={feedbackIsError ? 'alert' : 'status'}
+              className={`p-2.5 border text-xs ${
+                feedbackIsError
+                  ? 'bg-[#FFF3F1] border-[#F5C2BB] text-[#C63D2F]'
+                  : 'bg-[#E9F7F0] border-[#BFE8D3] text-[#007A40]'
+              }`}
+            >
               {feedback}
             </div>
           ) : null}
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || restrictedBySession}
             className="w-full min-h-[44px] bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white text-xs font-semibold px-4 py-2.5 transition-colors cursor-pointer"
           >
-            {submitting ? 'Submitting to LifeCo Health...' : 'Submit Private Health Claim'}
+            {restrictedBySession
+              ? 'Client Session Required to Submit'
+              : submitting
+              ? 'Submitting to Manulife Health...'
+              : 'Submit Private Health Claim'}
           </button>
         </form>
       </div>

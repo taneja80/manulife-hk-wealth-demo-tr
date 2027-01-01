@@ -307,7 +307,7 @@ describe('Task 4: consumeClientSectionOpen intent preservation', () => {
   })
 })
 
-describe('Task 4: modeLabel calm copy and postAi hardening', () => {
+describe('Task 4: postAi hardening', () => {
   beforeEach(() => {
     vi.resetModules()
     vi.unstubAllGlobals()
@@ -315,18 +315,6 @@ describe('Task 4: modeLabel calm copy and postAi hardening', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-  })
-
-  it('returns calm non-vendor labels from modeLabel', async () => {
-    const { modeLabel } = await import('@/lib/api-client')
-    expect(modeLabel('live_vertex_ai')).toBe('Verified Records')
-    expect(modeLabel('live_vertex_ai')).not.toMatch(/VERTEX/i)
-    expect(modeLabel('auto_recovered')).toBe('Reference Cache')
-    expect(modeLabel('auto_recovered')).not.toMatch(/AUTO-RECOVERED/i)
-    expect(modeLabel('fallback')).toBe('Reference Cache')
-    expect(modeLabel('fallback')).not.toMatch(/FAIL-SAFE/i)
-    expect(modeLabel(undefined)).toBe('Advisory Reference')
-    expect(modeLabel(undefined)).not.toMatch(/DEMO/i)
   })
 
   it('sends x-demo-surface=advisor for all advisor-only AI actions and not for knowledge', async () => {

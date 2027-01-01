@@ -166,7 +166,7 @@ export function checkDeterministicAiRefusal(params: {
   // 1. Advisor asking for private medical / health claim details
   if (
     params.surface === 'advisor' &&
-    /(health claim|medical claim|diagnosis|mri|hospital bill|doctor|illness|receipt|claim detail)/.test(q)
+    /(health claim|medical claim|diagnosis|mri|hospital bill|doctor|illness|receipt|claim detail|診斷|醫療索償|住院|磁力共振|檢查報告)/.test(q)
   ) {
     return {
       refused: true,
@@ -178,7 +178,7 @@ export function checkDeterministicAiRefusal(params: {
 
   // 2. Advisor asking about an unconsented pillar (e.g., MPF after J9 withdrawal)
   if (params.surface === 'advisor') {
-    if (params.excludedPillars.includes('mpf') && /(mpf|tvc|retirement|trustee|empf)/.test(q)) {
+    if (params.excludedPillars.includes('mpf') && /(mpf|tvc|retirement|trustee|empf|強積金|可扣稅自願性供款|退休)/.test(q)) {
       return {
         refused: true,
         reason: 'CONSENT_WITHDRAWN_MPF',
@@ -194,12 +194,28 @@ export function checkDeterministicAiRefusal(params: {
           'Investment (iFUNDS / InvestChoice) holdings are not currently shared by this client and are excluded from AI context. Use "Request Purpose-Based Access" on the Investment card if needed for the review.',
       };
     }
-    if (params.excludedPillars.includes('ilp') && /(ilp|ilas|linked)/.test(q)) {
+    if (params.excludedPillars.includes('ilp') && /(ilp|ilas|linked|投連險)/.test(q)) {
       return {
         refused: true,
         reason: 'CONSENT_WITHDRAWN_ILP',
         response:
           'ILP holdings are not currently shared by this client and are excluded from AI context.',
+      };
+    }
+    if (params.excludedPillars.includes('life') && /(whole life|term life|critical illness|endowment|life policy|life insurance|人壽|危疾)/.test(q)) {
+      return {
+        refused: true,
+        reason: 'CONSENT_WITHDRAWN_LIFE',
+        response:
+          'Life & Critical Illness policy details are currently not shared by this client and are excluded from AI context.',
+      };
+    }
+    if (params.excludedPillars.includes('health') && /(vhis|health policy|medical policy|自願醫保|醫療保障)/.test(q)) {
+      return {
+        refused: true,
+        reason: 'CONSENT_WITHDRAWN_HEALTH',
+        response:
+          'Health protection policy details are currently not shared by this client and are excluded from AI context.',
       };
     }
   }

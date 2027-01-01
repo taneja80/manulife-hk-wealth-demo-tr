@@ -28,7 +28,7 @@ import type { Gl27Mode } from '@/data/sample-external-policies'
 import { getActiveCase } from '@/lib/active-case'
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry'
 import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage'
-import { SupportCentreModal } from '@/components/one-manulife/SupportCentreModal'
+import { KELVIN_WONG_ID } from '@/data/seed-kelvin-wong'
 
 type AdvisorView = 'workbench' | 'knowledge' | 'cases' | 'policy-xray' | 'protection-review'
 
@@ -88,13 +88,17 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   const [refreshing, setRefreshing] = useState(false)
   const [nudgeNotice, setNudgeNotice] = useState<string | null>(null)
   const [resetNotice, setResetNotice] = useState<string | null>(null)
-  const [supportOpen, setSupportOpen] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   const [customizeClientId, setCustomizeClientId] = useState<string | null>(null)
   const [customizeSeed, setCustomizeSeed] = useState<CustomizeModalSeed | null>(null)
   const [workbenchClientId, setWorkbenchClientId] = useState<string | null>(null)
   const [kpiFocus, setKpiFocus] = useState<'aum' | 'protection' | 'underwater' | 'proposals' | null>(null)
   const clients = demo.clients
+  const headerClients = useMemo(
+    () => clients.map((client) => ({ id: client.id, full_name: client.full_name })),
+    [clients],
+  )
   const aum = clients.reduce(
     (sum, client) =>
       sum +
@@ -104,7 +108,15 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   )
   const protection = clients.reduce((sum, client) => sum + client.policies.reduce((inner, policy) => inner + policy.sum_assured_hkd, 0), 0)
   const underwater = clients.filter((client) => client.health.isUnderwaterAlert)
-  const activeProposals = clients.reduce((sum, client) => sum + client.proposals.filter((proposal) => proposal.status !== 'Approved for Execution').length, 0)
+  const activeProposals = clients.reduce(
+    (sum, client) =>
+      sum +
+      client.proposals.filter((proposal) => {
+        const effective = proposal.rail_status || proposal.status
+        return effective !== 'Confirmed' && proposal.status !== 'Approved for Execution'
+      }).length,
+    0,
+  )
   const hot = clients.filter((client) => client.digital_intent_score >= 80)
   const taxCount = clients.filter((client) => client.tax.remainingQdapTvcCapHkd > 0).length
   const mpfCount = clients.filter((client) => client.holdings.some((holding) => holding.category === 'MPF')).length
@@ -208,6 +220,8 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
   }
 
   async function handleResetDemo() {
+    if (resetBusy) return
+    setResetBusy(true)
     setResetNotice(null)
     try {
       const res = await fetch('/api/clients/reset', { method: 'POST' })
@@ -218,10 +232,16 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       }
       resetLocalDemo()
       await refreshClients('advisor')
-      router.push('/advisor')
+      if (embedStage) {
+        router.push(`/advisor?embed=stage&clientId=${KELVIN_WONG_ID}`)
+      } else {
+        router.push('/advisor')
+      }
       router.refresh()
     } catch {
       setResetNotice('Unable to reach the reset service right now. Please try again.')
+    } finally {
+      setResetBusy(false)
     }
   }
 
@@ -276,7 +296,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     }
     for (const client of clients) {
       for (const proposal of client.proposals) {
-        if (proposal.status === 'Client Approved') {
+        if ((proposal.rail_status || proposal.status) === 'Client Approved') {
           items.push({
             key: `approved-${proposal.id}`,
             clientId: client.id,
@@ -330,6 +350,12 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     selectPersona(clientId)
     queueClientSectionOpen(clientId, section)
     setQueueOpen(false)
+    if (embedStage) {
+      window.dispatchEvent(
+        new CustomEvent('one-manulife:open-client-section', { detail: { clientId, section } }),
+      )
+      return
+    }
     router.push(`/advisor/clients/${clientId}`)
   }
 
@@ -360,11 +386,12 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             ? copy.navAdvisor.protectionReview
             : copy.navAdvisor.today
 
-  const compactHeader = (
+  // In /demo-stage embed mode, AppShell already renders .app-header.embed-stage-header above.
+  const compactHeader = embedStage ? null : (
     <AdvisorCompactHeader
       advisorName="Alex"
       activeNavLabel={activeNavLabel}
-      clients={clients.map((client) => ({ id: client.id, full_name: client.full_name }))}
+      clients={headerClients}
       lastRefreshedLabel={lastRefreshedAt}
       refreshing={refreshing}
       failSafeMode={demo.fallbackMode}
@@ -376,9 +403,9 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       onOpenCopilot={() => window.dispatchEvent(new CustomEvent('one-manulife:open-copilot'))}
       onSelectAlert={(clientId, section) => openClient(clientId, section)}
       onResetDemo={handleResetDemo}
-      onOpenSupport={() => setSupportOpen(true)}
+      onOpenSupport={() => window.dispatchEvent(new CustomEvent('one-manulife:open-support'))}
       onSignOut={() => { void handleSignOut() }}
-      compactEmbed={embedStage}
+      compactEmbed={false}
     />
   )
 
@@ -389,11 +416,6 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
         onClose={() => setQueueOpen(false)}
         clients={priorityRows}
         onOpenClientAndAct={(clientId, actionKind) => openClient(clientId, actionKind)}
-      />
-      <SupportCentreModal
-        open={supportOpen}
-        onClose={() => setSupportOpen(false)}
-        surface="advisor"
       />
       {customizeClient ? (
         <CustomizeAndSendProposalModal
@@ -409,9 +431,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
           initialGl27Mode={customizeSeed?.gl27Mode || 'none'}
           onPublished={async () => {
             await refreshClients('advisor')
-            selectPersona(customizeClient.id)
-            queueClientSectionOpen(customizeClient.id, 'rails')
-            router.push(`/advisor/clients/${customizeClient.id}`)
+            openClient(customizeClient.id, 'rails')
           }}
         />
       ) : null}
@@ -423,7 +443,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     if (typeof window !== 'undefined') {
       const nextHash = `#${next}`
       if (window.location.hash !== nextHash) {
-        window.history.pushState(null, '', `/advisor${nextHash}`)
+        window.history.pushState(null, '', `/advisor${window.location.search}${nextHash}`)
         window.dispatchEvent(new HashChangeEvent('hashchange'))
       }
     }
@@ -467,7 +487,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <div className="min-w-0 w-full">
         {compactHeader}
-        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <main className={`content dashboard-content overflow-x-clip !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
           {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
           <section className="panel queue-panel" id="knowledge">
             <HkFundCatalogPanel onModelForClient={() => openClient(openTargetId, 'builder')} />
@@ -482,7 +502,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <div className="min-w-0 w-full">
         {compactHeader}
-        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <main className={`content dashboard-content overflow-x-clip !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
           {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
           {actionSubTabs}
           <CasesHubView
@@ -500,7 +520,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <div className="min-w-0 w-full">
         {compactHeader}
-        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <main className={`content dashboard-content overflow-x-clip !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
           {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
           {actionSubTabs}
           <PolicyXRayWorkbench
@@ -513,7 +533,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             onFastTrackProposal={openCustomizeFromWorkbench}
             onLaunchCoBrowse={(clientId) => {
               selectPersona(clientId)
-              router.push(`/advisor/clients/${clientId}/co-browse`)
+              router.push(`/advisor/clients/${clientId}/co-browse${embedStage ? '?embed=stage' : ''}`)
             }}
           />
           {sharedDrawers}
@@ -526,7 +546,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
     return (
       <div className="min-w-0 w-full">
         {compactHeader}
-        <main className={`content dashboard-content overflow-x-hidden !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+        <main className={`content dashboard-content overflow-x-clip !pt-3${embedStage ? ' embed-stage-workspace' : ''}`}>
           {resetNotice ? <p role="alert" className="mb-3 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
           {actionSubTabs}
           <ProtectionReviewWorkbench
@@ -546,7 +566,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             }}
             onLaunchCoBrowse={(clientId) => {
               selectPersona(clientId)
-              router.push(`/advisor/clients/${clientId}/co-browse`)
+              router.push(`/advisor/clients/${clientId}/co-browse${embedStage ? '?embed=stage' : ''}`)
             }}
           />
           {sharedDrawers}
@@ -557,7 +577,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
 
   return <div className="min-w-0 w-full">
     {compactHeader}
-    <main className={`content dashboard-content boardroom-dense overflow-x-hidden !pt-2 !pb-3${embedStage ? ' embed-stage-workspace' : ''}`}>
+    <main className={`content dashboard-content boardroom-dense overflow-x-clip !pt-2 !pb-3${embedStage ? ' embed-stage-workspace' : ''}`}>
     {resetNotice ? <p role="alert" className="mb-2 p-2.5 bg-[#FFF2F0] border border-[#EC6453] text-xs font-semibold text-[#C63D2F]">{resetNotice}</p> : null}
     {demo.error && <p className="empty-state">{demo.error}</p>}
     {!demo.loaded && <p className="empty-state">Loading the client book…</p>}
@@ -566,7 +586,7 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
       <div>
         <h2 className="!text-[13px]">{copy.advisorOverview.bookOverviewTitle}</h2>
         {lastRefreshedAt ? (
-          <p className="!mt-0.5 !text-[10px]">
+          <p className="!mt-0.5 !text-[10px] 2xl:hidden">
             {copy.advisorHeader.updatedAt} {lastRefreshedAt}
           </p>
         ) : null}
@@ -693,7 +713,19 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             {longTailDigital.map((row) => {
               const client = clients.find((c) => c.id === row.id)
               return (
-                <Link className="lead-row" href={`/advisor/clients/${row.id}`} key={row.id} onClick={() => queueClientSectionOpen(row.id, 'review')}>
+                <Link
+                  className="lead-row"
+                  href={embedStage ? `/advisor?embed=stage&clientId=${row.id}` : `/advisor/clients/${row.id}`}
+                  key={row.id}
+                  onClick={(e) => {
+                    if (embedStage) {
+                      e.preventDefault()
+                      openClient(row.id, 'review')
+                      return
+                    }
+                    queueClientSectionOpen(row.id, 'review')
+                  }}
+                >
                   <span className={`avatar ${client?.color || 'mint'}`}>{client?.initials || row.full_name.slice(0, 2)}</span>
                   <div>
                     <b>{row.full_name}</b>
@@ -706,7 +738,19 @@ export function AdvisorDashboard({ embedStage = false }: { embedStage?: boolean 
             <h3 className="subheading">Hot inbound leads</h3>
             {hot.length === 0 && <p className="empty-state">No client draft has crossed the inbound threshold yet.</p>}
             {hot.map((client) => (
-              <Link className="lead-row" href={`/advisor/clients/${client.id}`} key={client.id} onClick={() => queueClientSectionOpen(client.id, 'review')}>
+              <Link
+                className="lead-row"
+                href={embedStage ? `/advisor?embed=stage&clientId=${client.id}` : `/advisor/clients/${client.id}`}
+                key={client.id}
+                onClick={(e) => {
+                  if (embedStage) {
+                    e.preventDefault()
+                    openClient(client.id, 'review')
+                    return
+                  }
+                  queueClientSectionOpen(client.id, 'review')
+                }}
+              >
                 <span className={`avatar ${client.color}`}>{client.initials}</span>
                 <div>
                   <b>{client.full_name}</b>

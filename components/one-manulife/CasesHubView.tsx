@@ -38,6 +38,7 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
   const supervisorQueue = flatProposals.filter(
     (x) =>
       x.railState === 'Client Approved' ||
+      x.railState === 'Supervisor Approved' ||
       x.railState === 'Sent' ||
       x.railState === 'Draft'
   );
@@ -179,7 +180,11 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                           {activeCase?.case_number || 'CASE-HK'} · {stage.label} · {stage.auditTag}
                         </span>
                         <EpistemicBadge
-                          kind={railState === 'Client Approved' ? 'INSTRUCTION' : 'RECOMMENDATION'}
+                          kind={
+                            railState === 'Client Approved' || railState === 'Supervisor Approved'
+                              ? 'INSTRUCTION'
+                              : 'RECOMMENDATION'
+                          }
                         />
                       </div>
                       <div className="font-semibold text-[#1E202B]">{humanizeDisplayCopy(proposal.title)}</div>
@@ -206,6 +211,24 @@ export function CasesHubView({ clients, onOpenClientCase, onMutated }: CasesHubV
                           className="min-h-[38px] px-3 py-1.5 bg-[#00A758] hover:bg-[#008F4B] text-white font-semibold cursor-pointer"
                         >
                           Approve Suitability
+                        </button>
+                      ) : null}
+                      {railState === 'Supervisor Approved' ? (
+                        <button
+                          type="button"
+                          disabled={busyId === `${proposal.id}-submit_to_rail`}
+                          onClick={() =>
+                            runQuickRailAction(
+                              client.id,
+                              activeCase?.id,
+                              proposal.id,
+                              'submit_to_rail',
+                              railName
+                            )
+                          }
+                          className="min-h-[38px] px-3 py-1.5 bg-[#00A758] hover:bg-[#008F4B] text-white font-semibold cursor-pointer"
+                        >
+                          Submit to Processing
                         </button>
                       ) : null}
                       <button

@@ -29,13 +29,13 @@ const DEMO_VS_PRODUCTION_GATES = [
   },
   {
     capability: 'ILP switch & future premiums',
-    demo: 'Dual-view comparator + mocked LifeCo callback / Ops exception',
-    production: 'LifeCo ILAS Business/IT controls, client e-auth & authoritative status return',
+    demo: 'Dual-view comparator + processing confirmation / exception workflow',
+    production: 'Manulife ILP Business/IT controls, client e-auth & authoritative status return',
   },
   {
     capability: 'Private Health & AI Guardrails',
     demo: 'Client-only Health Vault + server-stripped AI context + Cantonese/EN',
-    production: 'Joint GWAM & LifeCo AI evaluation, Privacy/Risk sign-off, Cantonese QA',
+    production: 'Joint GWAM & Manulife AI evaluation, Privacy/Risk sign-off, Cantonese QA',
   },
 ];
 
@@ -45,17 +45,38 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
 
   useEffect(() => {
     if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    let active = true;
     const sessionId = getDemoSessionId();
     logDemoEvent('scene12_opened', { source: 'executive_close_modal' });
 
     setLoading(true);
-    fetch(`/api/telemetry?sessionId=${encodeURIComponent(sessionId)}`, { cache: 'no-store' })
+    fetch(`/api/telemetry?sessionId=${encodeURIComponent(sessionId)}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
       .then((r) => r.json())
       .then((data) => {
-        if (data?.summary) setSummary(data.summary);
+        if (active && data?.summary) setSummary(data.summary);
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [open]);
 
   if (!open) return null;
@@ -95,14 +116,17 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Pilot & Governance: One Manulife Impact Summary"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white max-w-4xl w-full border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-2xl my-8 overflow-hidden">
+      <div className="bg-white max-w-5xl w-full max-h-[88vh] flex flex-col border border-[#E2E6EA] border-t-4 border-t-[#00A758] shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="bg-[#282B3E] text-white p-5 sm:p-6 flex items-start justify-between gap-4">
+        <div className="shrink-0 bg-[#282B3E] text-white p-5 sm:p-6 flex items-start justify-between gap-4">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-[#06C7BA] font-bold">
               Executive Close · Pilot Validation &amp; Session Telemetry
@@ -124,7 +148,7 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 space-y-6 max-h-[78vh] overflow-y-auto">
+        <div className="p-5 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto">
           {/* Live Session KPI Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-[#E9F7F0] border border-[#BFE8D3] p-3.5">
@@ -134,12 +158,16 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
             </div>
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3.5">
               <div className="text-[10px] uppercase font-bold text-[#5B6172]">App / Login Switches</div>
-              <div className="text-2xl font-bold text-[#007A40] tabular-nums mt-1">0</div>
+              <div className="text-2xl font-bold text-[#007A40] tabular-nums mt-1">
+                {loading ? '…' : summary?.appAndLoginSwitches ?? 0}
+              </div>
               <div className="text-[11px] text-[#5B6172]">vs. 4 legacy apps</div>
             </div>
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3.5">
               <div className="text-[10px] uppercase font-bold text-[#5B6172]">Re-Keyed Fields</div>
-              <div className="text-2xl font-bold text-[#007A40] tabular-nums mt-1">0</div>
+              <div className="text-2xl font-bold text-[#007A40] tabular-nums mt-1">
+                {loading ? '…' : summary?.rekeyedFields ?? 0}
+              </div>
               <div className="text-[11px] text-[#5B6172]">Verified KYC reused</div>
             </div>
             <div className="bg-[#F5F7F8] border border-[#E2E6EA] p-3.5">
@@ -147,7 +175,7 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
               <div className="text-2xl font-bold text-[#282B3E] tabular-nums mt-1">
                 {loading ? '…' : summary?.totalEvents ?? 0}
               </div>
-              <div className="text-[11px] text-[#5B6172]">Logged in Supabase</div>
+              <div className="text-[11px] text-[#5B6172]">Recorded in session log</div>
             </div>
           </div>
 
@@ -210,20 +238,20 @@ export function Scene12ImpactModal({ open, onClose }: Scene12ImpactModalProps) {
               </table>
             </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2E6EA] text-[11px] text-[#5B6172]">
-            <span>
-              Synthetic demonstration observations only — no live ROI, conversion, or return uplift is claimed prior to
-              moderated HK pilots (proposed usability benchmarks: ≥80% task completion &amp; comprehension).
-            </span>
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[40px] px-5 py-2 bg-[#282B3E] hover:bg-[#1A1C29] text-white text-xs font-semibold cursor-pointer"
-            >
-              Return to Stage
-            </button>
-          </div>
+        <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-[#F8FAFB] border-t border-[#E2E6EA] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#5B6172]">
+          <span className="max-w-3xl">
+            Synthetic demonstration observations only — no live ROI, conversion, or return uplift is claimed prior to
+            moderated HK pilots (proposed usability benchmarks: ≥80% task completion &amp; comprehension).
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[40px] px-5 py-2 bg-[#282B3E] hover:bg-[#1A1C29] text-white text-xs font-semibold cursor-pointer shrink-0"
+          >
+            Close Summary
+          </button>
         </div>
       </div>
     </div>

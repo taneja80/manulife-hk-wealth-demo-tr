@@ -124,6 +124,10 @@ export type CrmNote = {
   channel: string
   summary: string
   suitability_audit_log: Record<string, string> | null
+  include_in_ai_memory?: boolean
+  contains_health_redaction_flag?: boolean
+  note_category?: string | null
+  is_seed_data?: boolean
   created_at?: string
 }
 
@@ -251,7 +255,7 @@ export type ClientConsent = {
   pillar: ConsentPillar
   shared_with_advisor: boolean
   purpose?: string
-  expires_at?: string
+  expires_at?: string | null
   access_requested_at?: string | null
   version?: number
 }
@@ -315,5 +319,3 @@ export type Battlecard = {
   pivot_questions: string[]
   is_active: boolean
 }
-
-export type AiMode = 'live_vertex_ai' | 'fallback' | 'auto_recovered'

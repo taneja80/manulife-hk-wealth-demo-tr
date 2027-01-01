@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { EpistemicBadge } from './EpistemicPrimitives';
 import { useOneManulifeSync, type OneManulifeSyncMessage } from './useOneManulifeSync';
 import { humanizeDisplayCopy } from '@/lib/ui/humanLanguage';
@@ -30,12 +30,9 @@ export function AdvisorNotificationsPopover({
   const [alerts, setAlerts] = useState<NotificationAlertItem[]>([]);
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
-
-  const clientNameMap = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of clients) map.set(c.id, c.full_name);
-    return map;
-  }, [clients]);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const clientsRef = useRef(clients);
+  clientsRef.current = clients;
 
   const loadAlerts = useCallback(async () => {
     setLoading(true);
@@ -47,9 +44,11 @@ export function AdvisorNotificationsPopover({
       if (!res.ok) return;
       const data = await res.json();
       const rows = Array.isArray(data.events) ? data.events : [];
+      const nameMap = new Map<string, string>();
+      for (const c of clientsRef.current) nameMap.set(c.id, c.full_name);
       const enriched: NotificationAlertItem[] = rows.map((r: NotificationAlertItem) => ({
         ...r,
-        client_name: clientNameMap.get(r.client_id) || 'HK Client',
+        client_name: nameMap.get(r.client_id) || 'HK Client',
       }));
       setAlerts(enriched.slice(0, 12));
     } catch {
@@ -57,11 +56,57 @@ export function AdvisorNotificationsPopover({
     } finally {
       setLoading(false);
     }
-  }, [clientNameMap]);
+  }, []);
+
+  useEffect(() => {
+    if (clients.length === 0) return;
+    setAlerts((prev) => {
+      if (prev.length === 0) return prev;
+      const nameMap = new Map<string, string>();
+      for (const c of clients) nameMap.set(c.id, c.full_name);
+      let changed = false;
+      const next = prev.map((ev) => {
+        const resolved = nameMap.get(ev.client_id);
+        if (resolved && resolved !== ev.client_name) {
+          changed = true;
+          return { ...ev, client_name: resolved };
+        }
+        return ev;
+      });
+      return changed ? next : prev;
+    });
+  }, [clients]);
 
   useEffect(() => {
     loadAlerts();
   }, [loadAlerts]);
+
+  useEffect(() => {
+    const onOtherPopover = (e: Event) => {
+      const detail = (e as CustomEvent<{ source?: string }>).detail;
+      if (detail?.source !== 'notifications') setOpen(false);
+    };
+    window.addEventListener('one-manulife:close-popovers', onOtherPopover);
+    return () => window.removeEventListener('one-manulife:close-popovers', onOtherPopover);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onPointerDown);
+    };
+  }, [open]);
 
   const handleSync = useCallback((msg: OneManulifeSyncMessage) => {
     if (
@@ -88,10 +133,20 @@ export function AdvisorNotificationsPopover({
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen((v) => {
+            const next = !v;
+            if (next) {
+              window.dispatchEvent(
+                new CustomEvent('one-manulife:close-popovers', { detail: { source: 'notifications' } })
+              );
+            }
+            return next;
+          });
+        }}
         aria-label={`Advisor notifications (${unreadCount} unread)`}
         aria-expanded={open}
         className="relative min-h-[38px] min-w-[38px] px-2 flex items-center justify-center border border-[#E2E6EA] bg-white hover:border-[#00A758] text-[#282B3E] cursor-pointer"

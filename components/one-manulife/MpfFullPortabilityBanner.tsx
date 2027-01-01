@@ -5,12 +5,10 @@ import { useHkLocale } from './LanguageAndA11yProvider';
 import { EpistemicBadge } from './EpistemicPrimitives';
 
 interface MpfFullPortabilityBannerProps {
-  compact?: boolean;
   onLaunchEmpfHandoff?: () => void;
 }
 
 export function MpfFullPortabilityBanner({
-  compact = false,
   onLaunchEmpfHandoff,
 }: MpfFullPortabilityBannerProps) {
   const { copy } = useHkLocale();
@@ -19,9 +17,7 @@ export function MpfFullPortabilityBanner({
     <div
       role="region"
       aria-label={copy.mpfPortability.title}
-      className={`bg-[#E6FAF8] border border-[#B2ECE7] border-l-4 border-l-[#06C7BA] ${
-        compact ? 'p-3' : 'p-4'
-      } flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
+      className="bg-[#E6FAF8] border border-[#B2ECE7] border-l-4 border-l-[#06C7BA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
       <div className="space-y-1 max-w-2xl">
         <div className="flex flex-wrap items-center gap-2">

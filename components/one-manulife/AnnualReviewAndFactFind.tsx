@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ContextualNudge } from '@/lib/quant/retirementReadiness';
 import { formatHkdCompact } from '@/lib/types/one-manulife';
 import {
@@ -44,6 +44,20 @@ export function AnnualReviewAndFactFind({
   const [horizonAnswer, setHorizonAnswer] = useState('10+ years (Retirement & Education)');
   const [drawdownAnswer, setDrawdownAnswer] = useState('Hold through temporary -15% fluctuations');
   const [banner, setBanner] = useState<string | null>(null);
+  const [bannerIsError, setBannerIsError] = useState(false);
+
+  useEffect(() => {
+    setSelectedRisk(riskProfile || 'Balanced');
+  }, [riskProfile, clientId]);
+
+  useEffect(() => {
+    if (!riskModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRiskModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [riskModalOpen]);
 
   const expired = isRiskProfileExpired(caseRecord?.risk_profile_expires_at);
   const stage = formatPlanStageLabel(caseRecord?.plan_version, caseRecord?.status);
@@ -66,9 +80,14 @@ export function AnnualReviewAndFactFind({
   };
   const allFactsConfirmed = Boolean(caseRecord?.fact_find_confirmed_at);
 
-  async function patchCase(payload: Record<string, unknown>, key: string, successText: string) {
+  async function patchCase(
+    payload: Record<string, unknown>,
+    key: string,
+    successText: string
+  ): Promise<boolean> {
     setBusyAction(key);
     setBanner(null);
+    setBannerIsError(false);
     try {
       const res = await fetch('/api/cases', {
         method: 'PATCH',
@@ -84,14 +103,18 @@ export function AnnualReviewAndFactFind({
         }),
       });
       if (!res.ok) throw new Error('Case update failed');
+      setBannerIsError(false);
       setBanner(successText);
       emitCaseSync(clientId, key);
       if (key === 'confirm_facts') void logDemoEvent('facts_confirmed', { surface }, clientId);
       if (key === 'renew_risk')
         void logDemoEvent('risk_profile_renewed', { surface, riskProfile: selectedRisk }, clientId);
       await onMutated?.();
+      return true;
     } catch {
+      setBannerIsError(true);
       setBanner('Unable to save changes right now.');
+      return false;
     } finally {
       setBusyAction(null);
     }
@@ -101,8 +124,12 @@ export function AnnualReviewAndFactFind({
     <div className="space-y-4">
       {banner ? (
         <div
-          role="status"
-          className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] rounded-md px-4 py-3 text-xs text-[#007A40] font-medium"
+          role={bannerIsError ? 'alert' : 'status'}
+          className={`border border-l-4 rounded-md px-4 py-3 text-xs font-medium ${
+            bannerIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
         >
           {banner}
         </div>
@@ -150,24 +177,30 @@ export function AnnualReviewAndFactFind({
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={busyAction === 'confirm_facts' || allFactsConfirmed}
-            onClick={() =>
-              patchCase(
-                { action: 'confirm_fact_find' },
-                'confirm_facts',
-                'All 3 pre-filled details confirmed and synced across advisor and client views.'
-              )
-            }
-            className="min-h-[42px] px-4 py-2 rounded text-xs font-bold bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white cursor-pointer"
-          >
-            {allFactsConfirmed
-              ? '✓ 3 Facts Confirmed'
-              : busyAction === 'confirm_facts'
-              ? 'Confirming...'
-              : 'Confirm All 3 Pre-Filled Facts'}
-          </button>
+          {(() => {
+            const factCount = Object.entries(factSnapshot).length;
+            const factNoun = factCount === 1 ? 'Fact' : 'Facts';
+            return (
+              <button
+                type="button"
+                disabled={busyAction === 'confirm_facts' || allFactsConfirmed}
+                onClick={() =>
+                  patchCase(
+                    { action: 'confirm_fact_find' },
+                    'confirm_facts',
+                    `All ${factCount} pre-filled details confirmed and synced across advisor and client views.`
+                  )
+                }
+                className="min-h-[42px] px-4 py-2 rounded text-xs font-bold bg-[#00A758] hover:bg-[#008F4B] disabled:opacity-60 text-white cursor-pointer"
+              >
+                {allFactsConfirmed
+                  ? `✓ ${factCount} ${factNoun} Confirmed`
+                  : busyAction === 'confirm_facts'
+                  ? 'Confirming...'
+                  : `Confirm All ${factCount} Pre-Filled ${factNoun}`}
+              </button>
+            );
+          })()}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -284,10 +317,13 @@ export function AnnualReviewAndFactFind({
       {/* 2-Minute Risk Profile Renewal Modal */}
       {riskModalOpen ? (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4 overscroll-contain"
           role="dialog"
           aria-modal="true"
           aria-label="Renew Suitability Risk Profile"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setRiskModalOpen(false);
+          }}
         >
           <div className="bg-white max-w-md w-full rounded-md border border-[#E2E6EA] border-t-4 border-t-[#00A758] p-6 space-y-4 shadow-2xl">
             <div className="flex items-start justify-between">
@@ -299,6 +335,7 @@ export function AnnualReviewAndFactFind({
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={() => setRiskModalOpen(false)}
                 className="text-xs font-bold text-[#5B6172] px-2 py-1 cursor-pointer"
               >
@@ -365,7 +402,7 @@ export function AnnualReviewAndFactFind({
                 type="button"
                 disabled={busyAction === 'renew_risk'}
                 onClick={async () => {
-                  await patchCase(
+                  const ok = await patchCase(
                     {
                       action: 'renew_risk_profile',
                       risk_profile: selectedRisk,
@@ -374,7 +411,7 @@ export function AnnualReviewAndFactFind({
                     'renew_risk',
                     `Risk profile renewed as "${selectedRisk}" (valid 12 months). Approved proposals are now unlocked.`
                   );
-                  setRiskModalOpen(false);
+                  if (ok) setRiskModalOpen(false);
                 }}
                 className="min-h-[42px] px-4 py-2 rounded text-xs font-bold bg-[#00A758] hover:bg-[#008F4B] text-white cursor-pointer"
               >

@@ -13,6 +13,7 @@ import {
 } from '@/lib/types/one-manulife';
 import { logDemoEvent } from '@/lib/telemetry/demoTelemetry';
 import { isConsentActive } from '@/lib/quant/holisticSummary';
+import { useOneManulifeSync, type OneManulifeSyncMessage } from './useOneManulifeSync';
 
 interface ConsentCentreProps {
   clientId: string;
@@ -30,6 +31,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [showGranular, setShowGranular] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
+  const [bannerIsError, setBannerIsError] = useState(false);
 
   const loadConsents = useCallback(async () => {
     setLoading(true);
@@ -42,7 +44,10 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       const data = await res.json();
       setConsents(Array.isArray(data.consents) ? data.consents : []);
       setEvents(Array.isArray(data.events || data.consent_events) ? data.events || data.consent_events : []);
+      setBanner((prev) => (prev === 'Unable to load consent records.' ? null : prev));
+      setBannerIsError(false);
     } catch {
+      setBannerIsError(true);
       setBanner('Unable to load consent records.');
     } finally {
       setLoading(false);
@@ -53,6 +58,23 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
     loadConsents();
   }, [loadConsents]);
 
+  const handleSync = useCallback(
+    (msg: OneManulifeSyncMessage) => {
+      if (
+        msg.type === 'CONSENT_UPDATED' ||
+        msg.type === 'HEALTH_CLAIM_UPDATED' ||
+        msg.type === 'CLIENT_REFRESH' ||
+        msg.type === 'STAGE_RESET_DEMO'
+      ) {
+        if (!('clientId' in msg) || !msg.clientId || msg.clientId === clientId) {
+          void loadConsents();
+        }
+      }
+    },
+    [clientId, loadConsents]
+  );
+  useOneManulifeSync(handleSync);
+
   const isPillarShared = (p: PillarKey) => isConsentActive(consents, p, 'advisor');
 
   const smartBundleActive = SMART_BUNDLE_PILLARS.every((p) => isPillarShared(p));
@@ -60,8 +82,9 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
   async function toggleSmartBundle(enable: boolean) {
     setSavingKey('smart_bundle');
     setBanner(null);
+    setBannerIsError(false);
     try {
-      await Promise.all(
+      const responses = await Promise.all(
         SMART_BUNDLE_PILLARS.map((pillar) =>
           fetch('/api/consents', {
             method: 'PATCH',
@@ -77,8 +100,12 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
           })
         )
       );
+      if (responses.some((r) => !r.ok)) {
+        throw new Error('One or more consent updates failed');
+      }
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId });
       logDemoEvent(enable ? 'consent_granted' : 'consent_withdrawn', { bundle: 'smart_4_pillar' }, clientId);
+      setBannerIsError(false);
       setBanner(
         enable
           ? 'Annual Review Sharing enabled: Life, ILP, MPF & iFUNDS shared with your advisor. Health claims stay strictly private.'
@@ -87,6 +114,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       await loadConsents();
       await onConsentMutated?.();
     } catch {
+      setBannerIsError(true);
       setBanner('Could not update Annual Review Sharing right now.');
     } finally {
       setSavingKey(null);
@@ -96,6 +124,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
   async function togglePillar(pillar: PillarKey, nextShared: boolean) {
     setSavingKey(pillar);
     setBanner(null);
+    setBannerIsError(false);
     try {
       const res = await fetch('/api/consents', {
         method: 'PATCH',
@@ -111,6 +140,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       if (!res.ok) throw new Error('Failed to update consent');
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar });
       logDemoEvent(nextShared ? 'consent_granted' : 'consent_withdrawn', { pillar }, clientId);
+      setBannerIsError(false);
       setBanner(
         nextShared
           ? `${PILLAR_LABELS[pillar].title} sharing enabled for your advisor.`
@@ -119,6 +149,7 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
       await loadConsents();
       await onConsentMutated?.();
     } catch {
+      setBannerIsError(true);
       setBanner('Could not update sharing preference. Please retry.');
     } finally {
       setSavingKey(null);
@@ -141,8 +172,12 @@ export function ConsentCentre({ clientId, clientName, onConsentMutated }: Consen
 
       {banner ? (
         <div
-          role="status"
-          className="bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] px-4 py-3 text-xs sm:text-sm text-[#1E202B]"
+          role={bannerIsError ? 'alert' : 'status'}
+          className={`border border-l-4 px-4 py-3 text-xs sm:text-sm ${
+            bannerIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#1E202B]'
+          }`}
         >
           {banner}
         </div>

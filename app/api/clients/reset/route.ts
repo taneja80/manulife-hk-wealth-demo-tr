@@ -26,6 +26,12 @@ export async function POST(request: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
+    // Clear ephemeral audit/event logs so repeated resets return to a clean baseline.
+    for (const ephemTable of ['consent_events', 'demo_events'] as const) {
+      const { error } = await supabase.from(ephemTable).delete().not('id', 'is', null)
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    }
+
     // Restore seeded advisor discussion notes — delete non-seed crm_notes only.
     const { error: notesError } = await supabase.from('crm_notes').delete().eq('is_seed_data', false)
     if (notesError) return NextResponse.json({ error: notesError.message }, { status: 500 })
@@ -38,15 +44,21 @@ export async function POST(request: NextRequest) {
             digital_intent_score: person.digital_intent_score,
             annual_income_hkd: person.annual_income_hkd,
             household_summary: person.household_summary ?? null,
+            risk_profile: person.risk_profile,
+            lapse_risk_flag: Boolean(person.lapse_risk_flag),
+            days_since_last_contact: person.days_since_last_contact,
           })
           .eq('id', person.id)
         if (cErr) return { error: cErr }
 
-        await Promise.all([
+        const [delH, delP, delG, delN] = await Promise.all([
           supabase.from('holdings').delete().eq('client_id', person.id),
           supabase.from('policies').delete().eq('client_id', person.id),
           supabase.from('goals').delete().eq('client_id', person.id),
+          supabase.from('crm_notes').delete().eq('client_id', person.id),
         ])
+        const delErr = delH.error || delP.error || delG.error || delN.error
+        if (delErr) return { error: delErr }
 
         if (person.policies.length > 0) {
           const { error: pErr } = await supabase.from('policies').insert(
@@ -121,28 +133,45 @@ export async function POST(request: NextRequest) {
           if (gErr) return { error: gErr }
         }
 
+        if (person.crm_notes.length > 0) {
+          const { error: nErr } = await supabase.from('crm_notes').insert(
+            person.crm_notes.map((n) => ({
+              ...n,
+              client_id: person.id,
+              is_seed_data: true,
+            })),
+          )
+          if (nErr) return { error: nErr }
+        }
+
         return { error: null }
       }),
     )
     const restoreError = restored.find((result) => result.error)?.error
     if (restoreError) return NextResponse.json({ error: restoreError.message }, { status: 500 })
 
-    // Restore Kelvin Wong baseline (holdings, goals, case, initial proposal & consents)
+    // Restore Kelvin Wong baseline (holdings, goals, crm_notes, case, initial proposal & consents)
     const { error: kelvinClientError } = await supabase
       .from('clients')
       .update({
         annual_income_hkd: KELVIN_WONG_PERSONA.annual_income_hkd,
         household_summary: KELVIN_WONG_PERSONA.household_summary,
         digital_intent_score: KELVIN_WONG_PERSONA.digital_intent_score,
+        risk_profile: KELVIN_WONG_PERSONA.risk_profile,
+        lapse_risk_flag: Boolean(KELVIN_WONG_PERSONA.lapse_risk_flag),
+        days_since_last_contact: KELVIN_WONG_PERSONA.days_since_last_contact,
       })
       .eq('id', KELVIN_WONG_PERSONA.id)
     if (kelvinClientError) return NextResponse.json({ error: kelvinClientError.message }, { status: 500 })
 
-    await Promise.all([
+    const [kDelH, kDelP, kDelG, kDelN] = await Promise.all([
       supabase.from('holdings').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
       supabase.from('policies').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
       supabase.from('goals').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
+      supabase.from('crm_notes').delete().eq('client_id', KELVIN_WONG_PERSONA.id),
     ])
+    const kDelErr = kDelH.error || kDelP.error || kDelG.error || kDelN.error
+    if (kDelErr) return NextResponse.json({ error: kDelErr.message }, { status: 500 })
 
     const { error: kelvinPoliciesErr } = await supabase.from('policies').insert(
       KELVIN_WONG_PERSONA.policies.map((p, i) => ({
@@ -175,9 +204,21 @@ export async function POST(request: NextRequest) {
     )
     if (kelvinGoalsErr) return NextResponse.json({ error: kelvinGoalsErr.message }, { status: 500 })
 
+    if (KELVIN_WONG_PERSONA.crm_notes.length > 0) {
+      const { error: kelvinNotesErr } = await supabase.from('crm_notes').insert(
+        KELVIN_WONG_PERSONA.crm_notes.map((n, i) => ({
+          id: deterministicUuid(`kelvin-note:${i}`),
+          ...n,
+          client_id: KELVIN_WONG_PERSONA.id,
+          is_seed_data: true,
+        })),
+      )
+      if (kelvinNotesErr) return NextResponse.json({ error: kelvinNotesErr.message }, { status: 500 })
+    }
+
     if (KELVIN_WONG_PERSONA.initial_proposals?.[0]) {
       const kp = KELVIN_WONG_PERSONA.initial_proposals[0]
-      await supabase.from('proposals').upsert(
+      const { error: kpErr } = await supabase.from('proposals').upsert(
         {
           ...kp,
           id: KELVIN_PROPOSAL_ID,
@@ -187,9 +228,14 @@ export async function POST(request: NextRequest) {
           pillar: 'ilp',
           rail_status: 'Draft',
           external_rail_name: 'LifeCo ILAS Policy Admin',
+          external_rail_ref: null,
+          custom_cover_note: null,
+          no_change_baseline: {},
+          gl27_mode: 'none',
         },
         { onConflict: 'id' },
       )
+      if (kpErr) return NextResponse.json({ error: kpErr.message }, { status: 500 })
     }
 
     const { error: kelvinError } = await supabase.from('cases').upsert(
@@ -204,7 +250,13 @@ export async function POST(request: NextRequest) {
     // Default all consents to shared first
     const { error: shareError } = await supabase
       .from('consents')
-      .update({ shared_with_advisor: true, access_requested_at: null, updated_at: new Date().toISOString() })
+      .update({
+        shared_with_advisor: true,
+        version: 1,
+        expires_at: null,
+        access_requested_at: null,
+        updated_at: new Date().toISOString(),
+      })
       .not('client_id', 'is', null)
     if (shareError) return NextResponse.json({ error: shareError.message }, { status: 500 })
 
@@ -221,7 +273,13 @@ export async function POST(request: NextRequest) {
     if (mpfUnsharedIds.length > 0) {
       const { error: mpfError } = await supabase
         .from('consents')
-        .update({ shared_with_advisor: false, access_requested_at: null, updated_at: new Date().toISOString() })
+        .update({
+          shared_with_advisor: false,
+          version: 1,
+          expires_at: null,
+          access_requested_at: null,
+          updated_at: new Date().toISOString(),
+        })
         .eq('pillar', 'mpf')
         .in('client_id', mpfUnsharedIds)
       if (mpfError) return NextResponse.json({ error: mpfError.message }, { status: 500 })

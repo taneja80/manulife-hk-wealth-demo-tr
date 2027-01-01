@@ -87,6 +87,19 @@ export function resolveCanonicalClientIdentifiers(
   return ids
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Resolve a known client slug to its canonical UUID; pass UUIDs through unchanged. */
+export function resolveClientUuid(idOrSlug: string): string {
+  const trimmed = idOrSlug.trim()
+  if (!trimmed) return ''
+  if (UUID_REGEX.test(trimmed)) return trimmed
+  const lower = trimmed.toLowerCase()
+  const mapped = SLUG_TO_UUID.get(lower)
+  if (mapped) return mapped
+  return deterministicUuid(`client:${lower}`)
+}
+
 function toHex(bytes: ArrayBuffer): string {
   return Array.from(new Uint8Array(bytes))
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -208,8 +221,13 @@ export function isClientAuthorizedForId(
 }
 
 export function isLocalDemoHost(req: NextRequest): boolean {
-  const host = req.headers.get('host') || ''
-  return host.startsWith('localhost') || host.startsWith('127.0.0.1')
+  const host = (req.headers.get('host') || '').trim().toLowerCase()
+  return (
+    host === 'localhost' ||
+    host.startsWith('localhost:') ||
+    host === '127.0.0.1' ||
+    host.startsWith('127.0.0.1:')
+  )
 }
 
 /**

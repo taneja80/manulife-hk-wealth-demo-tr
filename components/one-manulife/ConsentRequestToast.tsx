@@ -20,6 +20,7 @@ export function ConsentRequestToast({
 }: ConsentRequestToastProps) {
   const [dismissedKeys, setDismissedKeys] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const pendingRequests = consents.filter(
     (c) =>
@@ -35,8 +36,9 @@ export function ConsentRequestToast({
 
   async function approveInOneTap() {
     setBusy(true);
+    setErrorMsg(null);
     try {
-      await Promise.all(
+      const responses = await Promise.all(
         pillars.map((pillar) =>
           fetch('/api/consents', {
             method: 'PATCH',
@@ -52,9 +54,12 @@ export function ConsentRequestToast({
           })
         )
       );
+      if (responses.some((r) => !r.ok)) throw new Error('Consent update failed');
       broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar: pillars[0] });
       logDemoEvent('consent_granted', { via: 'live_request_toast', pillars }, clientId);
       await onUpdated?.();
+    } catch {
+      setErrorMsg('Could not approve sharing right now. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -77,6 +82,11 @@ export function ConsentRequestToast({
         <p className="text-[11px] text-[#D7DCE6]">
           Used strictly for your Annual Review &amp; HK tax check. Private health claims remain excluded; withdraw anytime in 1 tap.
         </p>
+        {errorMsg ? (
+          <p role="alert" className="text-[11px] font-semibold text-[#FFB4AB] pt-0.5">
+            {errorMsg}
+          </p>
+        ) : null}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">

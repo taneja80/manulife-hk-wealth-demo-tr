@@ -276,31 +276,48 @@ export function PriorityQueueTable({
                           Request MPF
                         </button>
                       ) : c.priority.filterTags.includes('zero_protection') ? (
-                        <button
-                          type="button"
-                          onClick={() => onOpenClient(c.id, 'xray')}
-                          className="min-h-[30px] px-2.5 py-1 rounded bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
-                        >
-                          Policy X-Ray
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenClient(c.id, 'xray')}
+                            className="min-h-[30px] px-2.5 py-1 rounded bg-[#282B3E] hover:bg-[#191B28] text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Policy X-Ray
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenClient(c.id, 'review')}
+                            className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            Open
+                          </button>
+                        </>
+                      ) : c.priority.isReadyToClose ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onOpenClient(c.id, 'builder')}
+                            className="min-h-[30px] px-2.5 py-1 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Model Plan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenClient(c.id, 'review')}
+                            className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            Open
+                          </button>
+                        </>
                       ) : (
                         <button
                           type="button"
-                          onClick={() =>
-                            onOpenClient(c.id, c.priority.isReadyToClose ? 'builder' : 'review')
-                          }
+                          onClick={() => onOpenClient(c.id, 'review')}
                           className="min-h-[30px] px-2.5 py-1 rounded bg-[#00A758] hover:bg-[#008F4B] text-white text-[11px] font-semibold cursor-pointer"
                         >
-                          {c.priority.isReadyToClose ? 'Model Plan' : 'Review'}
+                          Review
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => onOpenClient(c.id, 'review')}
-                        className="min-h-[30px] px-2.5 py-1 rounded border border-[#D4DAE2] bg-white hover:border-[#282B3E] text-[#282B3E] text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                      >
-                        Open
-                      </button>
                     </div>
                   </td>
                 </tr>

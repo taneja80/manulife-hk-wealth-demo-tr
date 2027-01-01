@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { EnrichedClient } from '@/lib/types';
 import { getActiveCase } from '@/lib/active-case';
 import { calculateProtection360 } from '@/lib/quant/protection360';
@@ -65,6 +65,16 @@ export function ProtectionReviewWorkbench({
 
   const [selectedId, setSelectedId] = useState<string>(defaultId);
   const [filterTag, setFilterTag] = useState<'all' | 'zero' | 'step_up' | 'gaps'>('all');
+
+  useEffect(() => {
+    if (initialClientId && clients.some((c) => c.id === initialClientId)) {
+      setSelectedId(initialClientId);
+    } else if (!selectedId && defaultId) {
+      setSelectedId(defaultId);
+    } else if (selectedId && clients.length > 0 && !clients.some((c) => c.id === selectedId)) {
+      setSelectedId(defaultId);
+    }
+  }, [initialClientId, clients, defaultId, selectedId]);
 
   const activeEntry = useMemo(
     () => rankedClients.find((r) => r.client.id === selectedId) || rankedClients[0] || null,
@@ -265,6 +275,7 @@ export function ProtectionReviewWorkbench({
               <Protection360Wheel report={activeEntry.p360} />
 
               <ProtectionNeedsCalculatorCard
+                key={activeEntry.client.id}
                 clientName={activeEntry.client.full_name}
                 annualIncomeHkd={Number(activeEntry.client.annual_income_hkd || 0)}
                 policies={activeEntry.client.policies || []}

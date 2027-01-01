@@ -46,6 +46,7 @@ export function LifeEventSimulatorCard({
   const [selectedEvent, setSelectedEvent] = useState<LifeEventKey | null>(null);
   const [applying, setApplying] = useState(false);
   const [appliedBanner, setAppliedBanner] = useState<string | null>(null);
+  const [bannerIsError, setBannerIsError] = useState(false);
 
   const preview = useMemo(() => {
     if (!selectedEvent) return null;
@@ -62,6 +63,7 @@ export function LifeEventSimulatorCard({
     if (!selectedEvent) return;
     setApplying(true);
     setAppliedBanner(null);
+    setBannerIsError(false);
     try {
       const res = await fetch('/api/life-events', {
         method: 'POST',
@@ -87,9 +89,11 @@ export function LifeEventSimulatorCard({
         clientId
       );
       emitCaseSync(clientId, `life_event_${selectedEvent}`);
+      setBannerIsError(false);
       setAppliedBanner(copy.lifeEvents.appliedBanner);
       await onMilestoneApplied?.();
     } catch {
+      setBannerIsError(true);
       setAppliedBanner('Could not sync milestone right now. Please retry.');
     } finally {
       setApplying(false);
@@ -227,8 +231,12 @@ export function LifeEventSimulatorCard({
 
       {appliedBanner ? (
         <div
-          role="status"
-          className="p-3 bg-[#E9F7F0] border border-[#BFE8D3] border-l-4 border-l-[#00A758] text-xs font-semibold text-[#007A40]"
+          role={bannerIsError ? 'alert' : 'status'}
+          className={`p-3 border border-l-4 text-xs font-semibold ${
+            bannerIsError
+              ? 'bg-[#FFF3F1] border-[#F5C2BB] border-l-[#EC6453] text-[#C63D2F]'
+              : 'bg-[#E9F7F0] border-[#BFE8D3] border-l-[#00A758] text-[#007A40]'
+          }`}
         >
           {appliedBanner}
         </div>

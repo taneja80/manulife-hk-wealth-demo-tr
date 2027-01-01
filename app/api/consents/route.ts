@@ -6,6 +6,7 @@ import {
   isClientAuthorizedForId,
   localPinBypassEnabled,
   requireDemoMutationAccess,
+  resolveClientUuid,
   resolveDemoSurface,
 } from '@/lib/demo-auth'
 import { getSupabaseAdmin } from '@/lib/supabase'
@@ -20,8 +21,9 @@ export async function GET(req: NextRequest) {
     const authBlock = await requireDemoMutationAccess(req)
     if (authBlock) return authBlock
 
-    const clientId = req.nextUrl.searchParams.get('clientId')
-    if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const rawClientId = req.nextUrl.searchParams.get('clientId')
+    if (!rawClientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const clientId = resolveClientUuid(rawClientId)
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
     if (!isClientAuthorizedForId(session, clientId, localBypass)) {
@@ -48,9 +50,10 @@ export async function PATCH(req: NextRequest) {
     const parsed = await readJsonBody(req)
     if (!parsed.ok) return parsed.response
     const body = parsed.data
-    const clientId = String(body.clientId || body.client_id || '')
+    const rawClientId = String(body.clientId || body.client_id || '')
     const pillar = String(body.pillar || '')
-    if (!clientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    if (!rawClientId) return NextResponse.json({ error: 'clientId is required' }, { status: 400 })
+    const clientId = resolveClientUuid(rawClientId)
     const session = await getDemoSession(req)
     const localBypass = localPinBypassEnabled(req)
     if (!isClientAuthorizedForId(session, clientId, localBypass)) {
@@ -62,10 +65,22 @@ export async function PATCH(req: NextRequest) {
       || body.action === 'granted' || body.action === 'withdrawn'
     const requesting = body.requestAccess === true || body.action === 'requested_by_advisor' || body.requested_by_advisor === true
     if (!toggling && !requesting) return NextResponse.json({ error: 'Provide shared_with_advisor or requestAccess' }, { status: 400 })
+    if (toggling && requesting) {
+      return NextResponse.json(
+        { error: 'Cannot toggle consent and request advisor access in the same request' },
+        { status: 400 },
+      )
+    }
     const surface = await resolveDemoSurface(req)
     if (toggling && surface !== 'client') {
       return NextResponse.json(
         { error: 'Forbidden: only the client surface may grant or withdraw consent' },
+        { status: 403 },
+      )
+    }
+    if (requesting && surface !== 'advisor') {
+      return NextResponse.json(
+        { error: 'Forbidden: only the advisor surface may request consent access' },
         { status: 403 },
       )
     }

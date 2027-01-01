@@ -245,7 +245,7 @@ export function ClientCommandHeader({
               <div className="text-sm font-bold text-[#282B3E] tabular-nums mt-0.5">
                 {formatHkdCompact(aum.endowmentSavingsHkd)}
               </div>
-              <div className="text-[11px] text-[#5B6172]">LifeCo policy savings / maturity</div>
+              <div className="text-[11px] text-[#5B6172]">Manulife policy savings / maturity</div>
             </div>
           ) : null}
         </div>

@@ -92,9 +92,23 @@ export async function generateStructuredJson<T>({
       timer = setTimeout(() => reject(new Error('Vertex AI timeout')), timeoutMs)
     })
     const response = await Promise.race([responsePromise, timeoutPromise])
-    const text = extractVertexResponseText(response)
-    const parsed = JSON.parse(text || '{}') as T
-    return { mode: 'live_vertex_ai', data: parsed, modelUsed: resolvedModel }
+    const rawText = extractVertexResponseText(response)
+    if (!rawText) {
+      return { mode: 'auto_recovered', data: fallbackData, modelUsed: resolvedModel }
+    }
+    const cleaned = rawText
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim()
+    const parsed = JSON.parse(cleaned) as unknown
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) !== Array.isArray(fallbackData)
+    ) {
+      return { mode: 'auto_recovered', data: fallbackData, modelUsed: resolvedModel }
+    }
+    return { mode: 'live_vertex_ai', data: parsed as T, modelUsed: resolvedModel }
   } catch (error) {
     console.error('[Vertex AI Fallback Triggered]:', error instanceof Error ? error.message : 'unknown')
     return { mode: 'auto_recovered', data: fallbackData, modelUsed: resolvedModel }

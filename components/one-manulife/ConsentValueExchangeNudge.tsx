@@ -29,6 +29,7 @@ export function ConsentValueExchangeNudge({
   const [dismissed, setDismissed] = useState(false);
   const [showWhy, setShowWhy] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const unshared = consents.filter(
     (c) => !c.shared_with_advisor && (c.pillar === 'mpf' || c.pillar === 'investment' || c.pillar === 'ilp')
@@ -45,9 +46,10 @@ export function ConsentValueExchangeNudge({
 
   async function handleGrantSelected() {
     setSaving(true);
+    setErrorMsg(null);
     try {
       for (const pillar of targetPillars) {
-        await fetch('/api/consents', {
+        const res = await fetch('/api/consents', {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -65,10 +67,13 @@ export function ConsentValueExchangeNudge({
                 : 'Holistic Annual Review, Fee Overlap & HK Tax Check',
           }),
         });
+        if (!res.ok) throw new Error('Consent update failed');
         broadcastOneManulifeSync({ type: 'CONSENT_UPDATED', clientId, pillar });
         logDemoEvent('consent_granted', { pillar, surface: 'value_exchange_nudge' }, clientId);
       }
       await onUpdated?.();
+    } catch {
+      setErrorMsg('Unable to update sharing preference right now. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -144,6 +149,12 @@ export function ConsentValueExchangeNudge({
             <strong className="text-[#282B3E]">Health Privacy Lock:</strong> Medical claims, diagnoses, and receipts
             are excluded even if all wealth accounts are shared.
           </div>
+        </div>
+      ) : null}
+
+      {errorMsg ? (
+        <div role="alert" className="p-2.5 bg-[#FFF3F1] border border-[#F5C2BB] text-xs text-[#C63D2F] font-medium">
+          {errorMsg}
         </div>
       ) : null}
 

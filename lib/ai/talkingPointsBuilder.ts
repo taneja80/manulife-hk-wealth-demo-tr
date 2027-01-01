@@ -75,6 +75,7 @@ export function buildFallbackTalkingPoints(params: {
   const memorySnippet = formatMemorySnippet(latestMemoryNote);
   const memoryCitationUsed = latestMemoryNote ? latestMemoryNote.citationLabel : null;
 
+  const mpfConsented = !sanitized.excludedPillars.includes('mpf');
   const isMaturity = /matur/i.test(trigger);
   const isStepUp = /step-up|age-50/i.test(trigger);
   const isPreRetire = /pre-retirement/i.test(trigger);
@@ -86,9 +87,13 @@ export function buildFallbackTalkingPoints(params: {
       : isStepUp
       ? `「${firstName} 你好呀！我見到你份定期人壽仲有 24 日就到 50 歲續保期，保費會由九千幾跳到兩萬二蚊以上。其實你份單有免體檢轉換權，我想趁未過生日截數日幫你鎖定保費同補返危疾保障。」`
       : isPreRetire
-      ? `「${firstName} 你好呀！你仲有大約年半就退休，我幫你睇過而家強積金同投連險仲有超過六成放喺中港股票。退休前最怕撞正市況波動，我想用兩分鐘同你睇點樣逐步轉去穩健收息配置。」`
+      ? mpfConsented
+        ? `「${firstName} 你好呀！你仲有大約年半就退休，我幫你睇過而家強積金同投連險仲有超過六成放喺中港股票。退休前最怕撞正市況波動，我想用兩分鐘同你睇點樣逐步轉去穩健收息配置。」`
+        : `「${firstName} 你好呀！你仲有大約年半就退休，我幫你睇過而家已授權嘅投連險仲有較高股票配置。退休前最怕撞正市況波動，我想用兩分鐘同你睇點樣逐步轉去穩健收息配置。」`
       : isZeroProt
-      ? `「${firstName} 你好呀！你喺宏利嘅基金同強積金已經累積到超過兩百萬，打理得好好。不過我留意到你喺宏利仲未有醫療或危疾保障，加上你剛上載咗份現有保單，我已經做好一頁對比，完全唔使取消舊單都可以幫你補位。」`
+      ? mpfConsented
+        ? `「${firstName} 你好呀！你喺宏利嘅基金同強積金已經累積到超過兩百萬，打理得好好。不過我留意到你喺宏利仲未有醫療或危疾保障，加上你剛上載咗份現有保單，我已經做好一頁對比，完全唔使取消舊單都可以幫你補位。」`
+        : `「${firstName} 你好呀！你喺宏利嘅基金組合打理得好好。不過我留意到你喺宏利仲未有醫療或危疾保障，加上你剛上載咗份現有保單，我已經做好一頁對比，完全唔使取消舊單都可以幫你補位。」`
       : `「${firstName} 你好呀！又到你嘅宏利年度檢討，我已經將你授權嘅保障、投連險同投資資料整理成一頁清楚嘅摘要，今日只需幾分鐘幫你睇清楚費用、風險集中度同埋今年嘅扣稅額。」`;
 
     const openerSpoken = memorySnippet
@@ -192,9 +197,13 @@ export function buildFallbackTalkingPoints(params: {
     : isStepUp
     ? `"Hi ${firstName}, I'm calling ahead of your 50th birthday in 24 days because your 10-year renewable term life premium steps up 2.35x at renewal. Your policy has a contractual conversion privilege with zero medical re-underwriting, and we can lock in Critical Illness pricing before the age-50 band kicks in."`
     : isPreRetire
-    ? `"Hi ${firstName}, with retirement now 18 months away, I ran a quick check and noticed over 60% of your MPF and ILP is still exposed to HK/China equities. Let's take two minutes to lock in a capital-preservation glidepath so a late market dip doesn't dent your monthly retirement income."`
+    ? mpfConsented
+      ? `"Hi ${firstName}, with retirement now 18 months away, I ran a quick check and noticed over 60% of your MPF and ILP is still exposed to HK/China equities. Let's take two minutes to lock in a capital-preservation glidepath so a late market dip doesn't dent your monthly retirement income."`
+      : `"Hi ${firstName}, with retirement now 18 months away, I ran a quick check on your shared ILP holdings and noticed elevated equity exposure. Let's take two minutes to review a capital-preservation glidepath so a late market dip doesn't dent your monthly retirement income."`
     : isZeroProt
-    ? `"Hi ${firstName}, your Manulife iFUNDS and MPF portfolio has grown nicely to over HK$2.19M—great discipline. Since you don't hold medical or CI protection with us yet, I ran a clean side-by-side X-Ray on your existing schedule showing how we can layer Manulife VHIS Flexi and multi-stage CI without cancelling your original plan."`
+    ? mpfConsented
+      ? `"Hi ${firstName}, your Manulife iFUNDS and MPF portfolio has grown nicely to over HK$2.19M—great discipline. Since you don't hold medical or CI protection with us yet, I ran a clean side-by-side X-Ray on your existing schedule showing how we can layer Manulife VHIS Flexi and multi-stage CI without cancelling your original plan."`
+      : `"Hi ${firstName}, your Manulife investment portfolio shows strong discipline. Since you don't hold medical or CI protection with us yet, I ran a clean side-by-side X-Ray on your existing schedule showing how we can layer Manulife VHIS Flexi and multi-stage CI without cancelling your original plan."`
     : `"Hi ${firstName}, your annual Manulife review is ready—I've pulled your consented protection, ILP, and wealth snapshot onto one clean page so we can review fees, diversification, and Hong Kong tax headroom in under five minutes."`;
 
   const openerSpoken = memorySnippet
